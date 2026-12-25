@@ -3,14 +3,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import type { Translate } from "@/lib/i18n";
 
-type AccountMode = "login" | "register" | "forgot" | "new-password";
+type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
 type Profile = { full_name: string; role: "customer" | "seller" | "admin" };
 
 type AccountPanelProps = {
   open: boolean;
   onClose: () => void;
   onOpen: () => void;
+  t: Translate;
 };
 
 const roleLabels = {
@@ -19,13 +21,14 @@ const roleLabels = {
   admin: "Administradora",
 } as const;
 
-export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProps) {
+export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [sellerName, setSellerName] = useState("");
@@ -34,6 +37,10 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const supabase = getSupabaseBrowserClient();
+
+  useEffect(() => {
+    setShowPassword(false);
+  }, [mode]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -86,11 +93,25 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
   }, [onClose, onOpen, supabase]);
 
   useEffect(() => {
-    if (open) {
-      setNotice("");
-      setErrorMessage("");
+    if (!open) return;
+    setNotice("");
+    setErrorMessage("");
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("account") !== "verified") return;
+
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    const errorCode = fragment.get("error_code");
+    if (errorCode === "otp_expired" || errorCode === "access_denied") {
+      setMode("verify");
+      setErrorMessage("El enlace de verificación venció o ya fue usado. Escribe tu correo y solicita uno nuevo.");
+    } else if (fragment.has("error")) {
+      setMode("verify");
+      setErrorMessage("No se pudo verificar el correo. Solicita un nuevo enlace e inténtalo otra vez.");
+    } else if (user?.email_confirmed_at) {
+      setNotice("Correo verificado. Ya puedes continuar en Winkel.");
     }
-  }, [open]);
+  }, [open, user]);
 
   if (!open) return null;
 
@@ -160,7 +181,26 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
             console.error("No se pudo cerrar una sesión no verificada.", signOutError);
           }
         }
-        setNotice("Te enviamos un enlace de verificación. Confirma tu correo para poder iniciar sesión; el enlace vence en 5 minutos.");
+        setMode("verify");
+        setNotice("Te enviamos un enlace de verificación. Revisa tu correo y spam. Si el enlace vence, solicita otro aquí.");
+        return;
+      }
+
+      if (mode === "verify") {
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+          options: { emailRedirectTo: `${window.location.origin}/?account=verified` },
+        });
+        if (error) {
+          console.error("No se pudo reenviar la verificación de Winkel.", {
+            status: error.status,
+            code: error.code,
+          });
+          showError("No se pudo reenviar el enlace. Revisa el correo e inténtalo de nuevo; si el registro venció, crea la cuenta otra vez.");
+          return;
+        }
+        setNotice("Enviamos otro enlace de verificación. Revisa tu correo y spam.");
         return;
       }
 
@@ -170,9 +210,20 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
           password,
         });
         if (error) {
-          const message = error.message.toLowerCase().includes("email not confirmed")
-            ? "Primero verifica tu correo desde el enlace que enviamos. Si venció, puedes registrarte de nuevo."
-            : "No pudimos iniciar sesión. Revisa tu correo y contraseña.";
+          console.error("No se pudo iniciar sesión en Winkel.", {
+            status: error.status,
+            code: error.code,
+          });
+          const errorCode = error.code?.toLowerCase() ?? "";
+          const errorText = error.message.toLowerCase();
+          const message =
+            errorCode === "email_not_confirmed" || errorText.includes("email not confirmed")
+              ? "Primero verifica tu correo desde el enlace que enviamos. Si venció, solicita otro enlace o regístrate de nuevo."
+              : errorCode === "invalid_credentials" || errorText.includes("invalid login credentials")
+                ? "El correo o la contraseña no coinciden. Si aún no creaste esta cuenta, regístrate y verifica tu correo; después asigna el rol de administradora en Supabase. Si ya existe, usa «Olvidé mi contraseña»."
+                : error.status === 429
+                  ? "Hubo demasiados intentos. Espera un momento y vuelve a intentarlo."
+                  : "No se pudo conectar con el servicio de cuentas. Comprueba tu conexión e inténtalo de nuevo.";
           showError(message);
           return;
         }
@@ -274,20 +325,22 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
   }
 
   const title = mode === "register"
-    ? "Crear cuenta de cliente"
-    : mode === "forgot"
-      ? "Restablecer contraseña"
-      : mode === "new-password"
-        ? "Nueva contraseña"
-        : "Iniciar sesión";
+    ? t("Crear cuenta de cliente")
+    : mode === "verify"
+      ? t("Verificar correo")
+      : mode === "forgot"
+        ? t("Restablecer contraseña")
+        : mode === "new-password"
+          ? t("Nueva contraseña")
+          : t("Iniciar sesión");
 
   return (
     <div className="drawer-backdrop account-backdrop">
-      <button className="backdrop-dismiss" type="button" aria-label="Cerrar cuenta" onClick={onClose} />
+      <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar cuenta")} onClick={onClose} />
       <aside className="cart-drawer account-drawer" role="dialog" aria-modal="true" aria-labelledby="account-title">
         <div className="drawer-heading">
-          <div><span className="eyebrow">WINKEL</span><h2 id="account-title">{user ? "Mi cuenta" : title}</h2></div>
-          <button className="close-button" type="button" aria-label="Cerrar" onClick={onClose}>×</button>
+          <div><span className="eyebrow">WINKEL</span><h2 id="account-title">{user ? t("Mi cuenta") : title}</h2></div>
+          <button className="close-button" type="button" aria-label={t("Cerrar")} onClick={onClose}>×</button>
         </div>
 
         {!supabase ? (
@@ -299,55 +352,68 @@ export default function AccountPanel({ open, onClose, onOpen }: AccountPanelProp
           </p>
         ) : user ? (
           <div className="account-content">
-            <p className="account-welcome">Hola, <strong>{profile?.full_name || user.email}</strong></p>
-            <p className="account-role">Tipo de cuenta: <strong>{profile ? roleLabels[profile.role] : "Cargando…"}</strong></p>
+            <p className="account-welcome">{t("Hola,")} <strong>{profile?.full_name || user.email}</strong></p>
+            <p className="account-role">{t("Tipo de cuenta:")} <strong>{profile ? t(roleLabels[profile.role]) : t("Cargando…")}</strong></p>
+            <a className="admin-products-link" href="#catalogo" onClick={onClose}>{t("Explorar y comprar en la tienda →")}</a>
             {profile?.role === "admin" && (
-              <form className="order-form seller-invite-form" onSubmit={inviteSeller}>
-                <h3>Crear cuenta de vendedora</h3>
-                <label>Nombre completo<input required minLength={2} maxLength={100} value={sellerName} onChange={(event) => setSellerName(event.target.value)} /></label>
-                <label>Correo electrónico<input required type="email" autoComplete="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} /></label>
-                <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar invitación"}</button>
-              </form>
+              <>
+                <a className="admin-products-link" href="/admin/productos">{t("Abrir Productos e inventario →")}</a>
+                <form className="order-form seller-invite-form" onSubmit={inviteSeller}>
+                  <h3>{t("Crear cuenta de vendedora")}</h3>
+                  <label>{t("Nombre completo")}<input required minLength={2} maxLength={100} value={sellerName} onChange={(event) => setSellerName(event.target.value)} /></label>
+                  <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} /></label>
+                  <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Enviando…") : t("Enviar invitación")}</button>
+                </form>
+              </>
             )}
-            {profile?.role === "seller" && <p className="account-role">Ya puedes usar tu cuenta de vendedora.</p>}
-            <button className="account-secondary" type="button" onClick={() => void signOut()}>Cerrar sesión</button>
+            {profile?.role === "seller" && <p className="account-role">{t("Ya puedes usar tu cuenta de vendedora.")}</p>}
+            <button className="account-secondary" type="button" onClick={() => void signOut()}>{t("Cerrar sesión")}</button>
           </div>
         ) : (
           <>
             <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "register" && (
                 <>
-                  <label>Nombre completo<input required minLength={2} maxLength={100} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
-                  <label>Correo electrónico<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-                  <label>Confirma tu correo<input required type="email" autoComplete="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} /></label>
-                  <label>Teléfono<input required type="tel" autoComplete="tel" placeholder="+1 809 555 1234" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+                  <label>{t("Nombre completo")}<input required minLength={2} maxLength={100} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label>
+                  <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+                  <label>{t("Confirma tu correo")}<input required type="email" autoComplete="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} /></label>
+                  <label>{t("Teléfono")}<input required type="tel" autoComplete="tel" placeholder="+1 809 555 1234" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
                 </>
               )}
               {mode !== "register" && (
-                <label>Correo electrónico<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+                <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
               )}
               {(mode === "login" || mode === "register" || mode === "new-password") && (
-                <label>{mode === "new-password" ? "Nueva contraseña" : "Contraseña"}<input required type="password" minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+                <div className="account-password-field">
+                  <label htmlFor="account-password">{mode === "new-password" ? t("Nueva contraseña") : t("Contraseña")}</label>
+                  <div className="account-password-input">
+                    <input id="account-password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
+                    <button type="button" aria-label={showPassword ? t("Ocultar contraseña") : t("Mostrar contraseña")} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+                      {showPassword ? t("Ocultar") : t("Mostrar")}
+                    </button>
+                  </div>
+                </div>
               )}
               <button className="primary-button checkout-button" type="submit" disabled={busy}>
-                {busy ? "Un momento…" : mode === "register" ? "Crear cuenta" : mode === "forgot" ? "Enviar enlace" : mode === "new-password" ? "Guardar contraseña" : "Iniciar sesión"}
+                {busy ? t("Un momento…") : mode === "register" ? t("Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Iniciar sesión")}
               </button>
             </form>
             <div className="account-links">
               {mode === "login" && <>
-                <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>Olvidé mi contraseña</button>
-                <button type="button" onClick={() => { setMode("register"); setNotice(""); setErrorMessage(""); }}>Crear cuenta de cliente</button>
+                <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>{t("Olvidé mi contraseña")}</button>
+                <button type="button" onClick={() => { setMode("verify"); setNotice(""); setErrorMessage(""); }}>{t("Reenviar verificación")}</button>
+                <button type="button" onClick={() => { setMode("register"); setNotice(""); setErrorMessage(""); }}>{t("Crear cuenta de cliente")}</button>
               </>}
-              {mode !== "login" && mode !== "new-password" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>Volver a iniciar sesión</button>}
-              {mode === "new-password" && <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>Solicitar otro enlace</button>}
-              {mode === "register" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>¿Ya tienes cuenta? Inicia sesión</button>}
+              {mode !== "login" && mode !== "new-password" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>{t("Volver a iniciar sesión")}</button>}
+              {mode === "new-password" && <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>{t("Solicitar otro enlace")}</button>}
+              {mode === "register" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>{t("¿Ya tienes cuenta? Inicia sesión")}</button>}
             </div>
-            {mode === "register" && <p className="account-footnote">La cuenta solo estará disponible después de verificar tu correo.</p>}
+            {mode === "register" && <p className="account-footnote">{t("La cuenta solo estará disponible después de verificar tu correo.")}</p>}
           </>
         )}
 
-        {errorMessage && <p className="account-message account-error" role="alert">{errorMessage}</p>}
-        {notice && <p className="account-message account-success" role="status">{notice}</p>}
+        {errorMessage && <p className="account-message account-error" role="alert">{t(errorMessage)}</p>}
+        {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
       </aside>
     </div>
   );

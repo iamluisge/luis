@@ -11,6 +11,6 @@ select cron.schedule(
     delete from auth.users
     where email_confirmed_at is null
       and invited_at is null
-      and created_at < now() - interval '5 minutes';
+      and created_at < now() - interval '1 hour';
   $job$
 );

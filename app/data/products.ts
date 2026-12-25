@@ -1,5 +1,18 @@
 export type Category = "Hogar" | "Tecnología" | "Moda" | "Accesorios";
 
+export type ProductVariant = {
+  color: string;
+  design: string;
+  size: string;
+  stock: number;
+};
+
+export type ProductPhoto = {
+  color: string;
+  url: string;
+  sort_order: number;
+};
+
 export type Product = {
   id: string;
   name: string;
@@ -9,6 +22,8 @@ export type Product = {
   emoji: string;
   color: string;
   badge?: string;
+  variants?: ProductVariant[];
+  photos?: ProductPhoto[];
 };
 
 export const products: Product[] = [

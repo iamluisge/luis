@@ -18,6 +18,20 @@ npm run dev
 
 Abre <http://localhost:3000>.
 
+## Búsqueda por foto
+
+La búsqueda visual necesita una clave de API de OpenAI. Añade `OPENAI_API_KEY`
+a `.env.local` y reinicia el servidor:
+
+```dotenv
+OPENAI_API_KEY=tu_clave_de_api
+```
+
+Mantén esta clave solo en el servidor: no uses el prefijo `NEXT_PUBLIC_` ni la
+compartas en el navegador o en el código. En producción, configura la misma
+variable en el panel de variables de entorno del proveedor de hosting. Sin la
+clave, el endpoint responde que la búsqueda por foto no está configurada.
+
 ## Recibir pedidos
 
 El cierre de pedido se hace por WhatsApp. Añade a `.env.local` el número del
@@ -55,19 +69,28 @@ los guardes en el código fuente.
    `NEXT_PUBLIC_` ni compartirse en el navegador.**
 2. En Supabase, abre **SQL Editor** y ejecuta
    `supabase/migrations/20261224010000_profiles.sql`.
-3. En **Authentication → URL Configuration**, configura el Site URL de la
-   tienda y permite `http://localhost:3000/**` y el dominio de producción como
-   Redirect URLs.
-4. En **Authentication → Providers → Email**, exige confirmación de correo y
-   configura la expiración del enlace/OTP a **300 segundos (5 minutos)**.
+3. Ejecuta en el mismo SQL Editor, en este orden:
+   `supabase/migrations/20261224020000_inventory.sql` y después
+   `supabase/migrations/20261225010000_product_cost_and_variant_photos.sql`.
+   La segunda migración agrega costo privado, fotos por color y opciones de
+   diseño/talla; crea también el bucket de fotos y sus permisos.
+4. En **Authentication → URL Configuration**, configura el Site URL de la
+   tienda y permite `http://localhost:3000/**`,
+   `http://127.0.0.1:3000/**` y el dominio de producción como Redirect URLs.
+5. En **Authentication → Providers → Email**, exige confirmación de correo y
+   configura la expiración del enlace/OTP a **3600 segundos (1 hora)**.
    Supabase aplica ese plazo a sus enlaces de autenticación por correo (incluidos
    recuperación e invitaciones). Configura SMTP propio para que los mensajes
    lleguen a tus clientes.
-5. Ejecuta `supabase/cleanup_unverified.sql` en SQL Editor. Activa `pg_cron` si
+6. Ejecuta `supabase/cleanup_unverified.sql` en SQL Editor. Activa `pg_cron` si
    Supabase lo solicita. La tarea elimina cada minuto registros de clientes
-   que aún no verificaron su correo y superaron los cinco minutos.
-6. Crea tu propia cuenta de cliente, verifica el correo y, en SQL Editor,
-   conviértela en administradora reemplazando el correo:
+   que aún no verificaron su correo y superaron una hora. Si un enlace vence,
+   solicita otro desde **Reenviar verificación** en el panel de cuenta.
+7. Crea la cuenta que usarás como administradora desde **Crear cuenta de
+   cliente**, verifica el correo y, en SQL Editor, asígnale el rol
+   `admin` reemplazando el correo en esta consulta. Hasta completar estos
+   pasos, ese correo no tendrá una cuenta administrativa ni podrá iniciar
+   sesión con una contraseña que no haya creado:
 
    ```sql
    update public.profiles
@@ -77,12 +100,30 @@ los guardes en el código fuente.
    );
    ```
 
-7. Completa `NEXT_PUBLIC_SITE_URL`, reinicia el servidor y usa **Ingresa o crea
+8. Completa `NEXT_PUBLIC_SITE_URL`, reinicia el servidor y usa **Ingresa o crea
    una cuenta**. La administradora verá la opción para invitar vendedoras; ellas
    reciben una invitación por correo y los clientes se registran desde el mismo
    panel. Los teléfonos se guardan normalizados y no se pueden repetir.
 
+El costo solo se devuelve al panel administrativo; nunca se publica en el
+catálogo. El precio de venta y los precios por mayor deben ser iguales o mayores
+que el costo. Las fotos se cargan en Supabase Storage y se asocian al color, por
+lo que se comparten entre las tallas de una misma variante.
+
+Al registrar un producto, escribe colores, diseños y tallas separados por
+comas. Se generará una combinación con sus existencias para cada opción. Elige
+varias fotos en el recuadro de cada color; al publicar, cada color debe tener al
+menos una foto. En la tienda, los clientes pueden seleccionar color, diseño y
+talla; el carrito conserva cada combinación por separado.
+
 La cuenta no permite iniciar sesión antes de verificar el correo. Si el enlace
-vence, el registro pendiente se elimina al siguiente ciclo de limpieza y el
-cliente puede registrarse otra vez. La recuperación de contraseña envía un
-enlace al correo registrado.
+vence, usa **Reenviar verificación**; si el registro pendiente ya fue eliminado,
+puedes crear la cuenta de nuevo. La recuperación de contraseña envía un enlace
+al correo registrado.
+
+Todos los roles inician sesión desde el mismo panel y pueden comprar en la
+tienda. Las opciones de inventario e invitación de vendedoras solo aparecen en
+una cuenta con rol `admin`. Si no puedes iniciar sesión, verifica el correo y
+usa **Olvidé mi contraseña** si no recuerdas la clave. Para habilitar el acceso
+administrativo, primero crea y verifica la cuenta y luego asígnale el rol
+`admin` con la consulta SQL anterior.
