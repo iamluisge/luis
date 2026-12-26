@@ -1,24 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { prepareFaceReader } from "@/lib/face-reader";
 
 export type FaceCapture = { descriptor: number[]; photo: string };
 
-const modelPath = "/rostro";
 const timeLimit = 60_000;
-
-// Uno reconoce de quién es el rostro; el otro mide los gestos: si parpadea y si sonríe.
-async function loadReaders() {
-  const [api, vision] = await Promise.all([import("@vladmandic/face-api/dist/face-api.esm.js"), import("@mediapipe/tasks-vision")]);
-  const [gestures] = await Promise.all([
-    vision.FaceLandmarker.createFromOptions(
-      { wasmLoaderPath: `${modelPath}/vision_wasm_internal.js`, wasmBinaryPath: `${modelPath}/vision_wasm_internal.wasm` },
-      { baseOptions: { modelAssetPath: `${modelPath}/face_landmarker.task` }, runningMode: "VIDEO", numFaces: 2, outputFaceBlendshapes: true },
-    ),
-    ...(api.nets.faceRecognitionNet.isLoaded ? [] : [api.nets.tinyFaceDetector, api.nets.faceLandmark68Net, api.nets.faceRecognitionNet].map((net) => net.loadFromUri(modelPath))),
-  ]);
-  return { api, gestures };
-}
 
 type Step = "front" | "blink" | "smile" | "check";
 const messages: Record<Step, string> = { front: "Mira de frente a la cámara", blink: "Parpadea una vez", smile: "¡Bien! Ahora sonríe", check: "¡Listo! Quédate un segundo…" };
@@ -57,24 +44,23 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
   useEffect(() => {
     let active = true;
     let stream: MediaStream | null = null;
-    let close = () => {};
     const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
 
     async function read() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no puede usar la cámara.");
-      const [readers, opened] = await Promise.all([loadReaders(), navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } }).then((value) => {
-        stream = value;
-        if (!active) value.getTracks().forEach((track) => track.stop());
-        return value;
-      })]);
-      const { api, gestures } = readers;
-      close = () => gestures.close();
+      // La cámara se ve de una vez, aunque el lector todavía se esté preparando.
+      const preparing = prepareFaceReader();
+      preparing.catch(() => {});
+      const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+      stream = opened;
       const video = videoRef.current;
-      if (!active || !video) return;
+      if (!active || !video) return opened.getTracks().forEach((track) => track.stop());
       video.srcObject = opened;
       await video.play();
+      setMessage("Preparando el lector…");
+      const reader = await preparing;
+      if (!active) return;
 
-      const options = new api.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
       const front: number[][] = [];
       const after: number[][] = [];
       let step: Step = "front";
@@ -87,7 +73,7 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
       while (active && Date.now() - started < timeLimit) {
         await pause(15);
         if (!active) return;
-        const { faceLandmarks: faces, faceBlendshapes: shapes } = gestures.detectForVideo(video, performance.now());
+        const { faceLandmarks: faces, faceBlendshapes: shapes } = reader.look(video);
         const xs = faces[0]?.map((point) => point.x) ?? [];
         if (faces.length !== 1) setMessage(faces.length > 1 ? "Debe salir una sola persona" : "Acércate y mira a la cámara");
         else if (Math.max(...xs) - Math.min(...xs) < 0.15) setMessage("Acércate un poco más");
@@ -114,16 +100,16 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
           if (smiling >= 4) step = "check";
         } else if (step === "check" || eyes < 0.5) {
           if (step === "front") open = Math.min(open, eyes);
-          const described = await api.detectSingleFace(video, options).withFaceLandmarks().withFaceDescriptor();
+          const descriptor = await reader.describe(video, faces[0], video.videoWidth, video.videoHeight);
           if (!active) return;
-          if (!described) continue;
-          (step === "front" ? front : after).push([...described.descriptor]);
-          if (step === "front" && front.length === 5) {
-            photo = snapshot(video, described.detection.box);
+          (step === "front" ? front : after).push(descriptor);
+          if (step === "front" && front.length === 3) {
+            const ys = faces[0].map((point) => point.y);
+            photo = snapshot(video, { x: Math.min(...xs) * video.videoWidth, y: Math.min(...ys) * video.videoHeight, width: (Math.max(...xs) - Math.min(...xs)) * video.videoWidth, height: (Math.max(...ys) - Math.min(...ys)) * video.videoHeight });
             step = "blink";
           }
         }
-        if (after.length >= 2) {
+        if (after.length >= 1) {
           const one = average(front);
           const other = average(after);
           if (Math.hypot(...one.map((value, index) => value - other[index])) > 0.55) throw new Error("Cambió la persona frente a la cámara. Inténtalo otra vez.");
@@ -140,10 +126,7 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
       if (!active) return;
       console.warn("No se pudo leer el rostro.", error);
       setProblem(cameraErrors[error?.name] ?? (error?.constructor === Error ? error.message : "No se pudo abrir la cámara. Inténtalo otra vez."));
-    }).finally(() => {
-      stream?.getTracks().forEach((track) => track.stop());
-      close();
-    });
+    }).finally(() => stream?.getTracks().forEach((track) => track.stop()));
     return () => {
       active = false;
       stream?.getTracks().forEach((track) => track.stop());

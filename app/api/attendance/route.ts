@@ -10,6 +10,7 @@ const maxAge = 2 * 60_000;
 const errors: Record<string, string> = {
   FACE_UNKNOWN: "No te reconocimos. Ponte de frente, con buena luz, e inténtalo otra vez. Si eres nuevo, el administrador principal debe registrar tu rostro en Empleados.",
   TOO_SOON: "Ya quedó marcado hace un momento.",
+  DAY_DONE: "Ya tienes todos tus registros de hoy. ¡Hasta mañana!",
 };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 

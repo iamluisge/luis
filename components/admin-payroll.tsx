@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { clock, clockField, dayStates, hoursText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type PayrollEmployee } from "@/lib/attendance";
+import { clockField, dayStates, faultsText, hoursText, marksText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, dayMarks, type DayMark, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -12,11 +12,11 @@ import { isStaffRole, staffRoleNames } from "@/lib/staff";
 
 const errors: Record<string, string> = {
   OWN_ACCOUNT: "No puedes cambiar tus propias horas ni tu propio pago.",
-  INVALID_HOURS: "Revisa las horas: la salida va después de la llegada, y el día no puede ser futuro.",
+  INVALID_HOURS: "Revisa las horas: cada registro va después del anterior, y el día no puede ser futuro.",
   PERIOD_PAID: "Esa quincena ya está pagada. Deshaz el pago para corregirla.",
   INVALID_SALARY: "Ponle primero el sueldo en Empleados.",
 };
-type Photos = { came: string | null; left: string | null };
+type Photos = Partial<Record<DayMark, string | null>>;
 
 export default function AdminPayroll() {
   const staff = useStaff();
@@ -99,7 +99,7 @@ export default function AdminPayroll() {
     if (!person || !day) return;
     const form = new FormData(event.currentTarget);
     const saved = await send("admin_set_attendance", {
-      p_account: person.id, p_day: day.day, p_came: form.get("came") || null, p_left: form.get("left") || null, p_excused: form.get("excused") === "on", p_note: form.get("note"),
+      p_account: person.id, p_day: day.day, p_came: form.get("came") || null, p_lunch_out: form.get("lunch_out") || null, p_lunch_in: form.get("lunch_in") || null, p_left: form.get("left") || null, p_excused: form.get("excused") === "on", p_note: form.get("note"),
     }, "Día corregido.");
     if (saved) setDay(null);
   }
@@ -124,14 +124,15 @@ export default function AdminPayroll() {
         {payroll && payroll.employees.length > 0 && (
           <div className="settlement-table payroll-table">
             <table>
-              <thead><tr><th>Empleado</th><th>Trabajó</th><th>Tarde</th><th>Faltas</th><th>Sueldo</th><th>Descuento</th><th>A pagar</th><th /></tr></thead>
+              <thead><tr><th>Empleado</th><th>Trabajó</th><th>Faltas</th><th>Le faltó</th><th>Extra</th><th>Sueldo</th><th>Descuento</th><th>A pagar</th><th /></tr></thead>
               <tbody>
                 {payroll.employees.map((employee) => (
                   <tr key={employee.id}>
                     <td data-label="Empleado"><button className="payroll-name" type="button" onClick={() => { setOpenId(employee.id); setDay(null); setNotice(""); setErrorMessage(""); }}>{employee.name}</button><small>{isStaffRole(employee.role) ? staffRoleNames[employee.role] : "Sin acceso"}{employee.no_exit > 0 && ` · ${employee.no_exit} sin salida`}</small></td>
                     <td data-label="Trabajó">{hoursText(employee.worked)}</td>
-                    <td data-label="Tarde">{employee.late ? hoursText(employee.late) : "—"}</td>
                     <td data-label="Faltas">{employee.absences || "—"}</td>
+                    <td data-label="Le faltó">{employee.missing ? hoursText(employee.missing) : "—"}{employee.covered > 0 && <small>{employee.owed > 0 ? `repuso ${hoursText(employee.covered)}` : "cumplidas ✓"}</small>}</td>
+                    <td data-label="Extra">{employee.extra ? hoursText(employee.extra) : "—"}</td>
                     <td data-label="Sueldo">{employee.salary === null ? <Link href="/admin/empleados">Poner sueldo</Link> : money(employee.salary)}</td>
                     <td data-label="Descuento">{employee.discount ? money(employee.discount) : "—"}</td>
                     <td data-label="A pagar"><strong>{employee.pay === null ? "—" : money(employee.pay)}</strong></td>
@@ -139,11 +140,11 @@ export default function AdminPayroll() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td data-label="">Total</td><td /><td /><td /><td /><td /><td data-label="A pagar">{money(total)}</td><td /></tr></tfoot>
+              <tfoot><tr><td data-label="">Total</td><td /><td /><td /><td /><td /><td /><td data-label="A pagar">{money(total)}</td><td /></tr></tfoot>
             </table>
           </div>
         )}
-        <p>Se descuentan las faltas y las tardanzas de más de {payroll?.settings.grace ?? 10} minutos. Las horas extra se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
+        <p>Cuentan como faltantes las faltas, llegar más de {payroll?.settings.grace ?? 10} minutos tarde, pasarse del almuerzo y salir antes. Las horas extra de la misma quincena las reponen; las que sobran se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
       </section>
 
       {person && payroll && (
@@ -155,15 +156,15 @@ export default function AdminPayroll() {
             {day ? (
               <form key={day.day} onSubmit={saveDay}>
                 <h3>{longDay(day.day)}</h3>
-                {(photos?.came || photos?.left || person.face_photo) && (
+                {(person.face_photo || Object.values(photos ?? {}).some(Boolean)) && (
                   <div className="payroll-photos">
                     {person.face_photo && <figure><Image src={person.face_photo} alt="" width={110} height={110} unoptimized /><figcaption>Registrada</figcaption></figure>}
-                    {photos?.came && <figure><Image src={photos.came} alt="" width={110} height={110} unoptimized /><figcaption>Al llegar</figcaption></figure>}
-                    {photos?.left && <figure><Image src={photos.left} alt="" width={110} height={110} unoptimized /><figcaption>Al salir</figcaption></figure>}
+                    {(Object.keys(dayMarks) as DayMark[]).map((mark) => photos?.[mark] && <figure key={mark}><Image src={photos[mark]} alt="" width={110} height={110} unoptimized /><figcaption>{dayMarks[mark]}</figcaption></figure>)}
                   </div>
                 )}
-                <label className="staff-field">Llegó<input type="time" name="came" defaultValue={clockField(day.came_at)} /></label>
-                <label className="staff-field">Salió<input type="time" name="left" defaultValue={clockField(day.left_at)} /></label>
+                <div className="payroll-times">
+                  {(Object.keys(dayMarks) as DayMark[]).map((mark) => <label className="staff-field" key={mark}>{dayMarks[mark]}<input type="time" name={mark} defaultValue={clockField(day[`${mark}_at`])} /></label>)}
+                </div>
                 <label className="payroll-check"><input type="checkbox" name="excused" defaultChecked={day.state === "excused"} /> Justificado: se le paga el día completo</label>
                 <label className="staff-field">Nota (opcional)<input name="note" maxLength={200} defaultValue={day.state === "closed" ? "" : day.note ?? ""} /></label>
                 <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button><button className="staff-button is-light" type="button" onClick={() => { setDay(null); setErrorMessage(""); }}>Volver</button></div>
@@ -172,11 +173,11 @@ export default function AdminPayroll() {
               <>
                 {person.salary !== null && <p>Quincena {money(person.salary)} · Mes {money(person.monthly!)} · Día {money(person.day_rate!)} · Hora {money(person.hour_rate!)}</p>}
                 {person.paid_at && <p>Pagado el {shortDate(person.paid_at)}.</p>}
-                {person.extra > 0 && <p>Horas extra: {hoursText(person.extra)}.</p>}
+                {(person.missing > 0 || person.extra > 0) && <p>Le faltaron {hoursText(person.missing)} · Hizo {hoursText(person.extra)} extra.{person.covered > 0 && person.owed === 0 && <strong> Las horas que debía ya están cumplidas ✓</strong>}{person.covered > 0 && person.owed > 0 && ` Repuso ${hoursText(person.covered)}; debe ${hoursText(person.owed)}.`}{person.extra_left > 0 && ` Le sobran ${hoursText(person.extra_left)} extra.`}</p>}
                 <ul className="staff-list">
                   {person.days.filter((item) => item.state !== "not_hired" && item.day <= payroll.today).map((item) => (
                     <li key={item.day}>
-                      <span><strong>{longDay(item.day)}</strong><small>{item.came_at ? `${clock(item.came_at)} a ${item.left_at ? clock(item.left_at) : "—"} · ` : ""}{dayStates[item.state]}{item.worked > 0 && ` · ${hoursText(item.worked)}`}{item.edited && " · Corregido"}{item.note && ` · ${item.note}`}</small>{item.missing > 0 && <small className="order-due">Se descuentan {hoursText(item.missing)}</small>}</span>
+                      <span><strong>{longDay(item.day)}</strong><small>{item.came_at ? `${marksText(item)} · ` : ""}{dayStates[item.state]}{item.worked > 0 && ` · ${hoursText(item.worked)}`}{item.edited && " · Corregido"}{item.note && ` · ${item.note}`}</small>{item.missing > 0 && <small className="order-due">Le faltaron {hoursText(item.missing)}{faultsText(item) && `: ${faultsText(item).toLocaleLowerCase("es")}`}</small>}{item.extra > 0 && item.state !== "extra" && <small className="is-extra">Hizo {hoursText(item.extra)} extra</small>}</span>
                       {!person.paid_at && person.id !== staff.id && item.day <= payroll.today && <span className="staff-row-buttons"><button type="button" onClick={() => void openDay(item)}>Corregir</button></span>}
                     </li>
                   ))}

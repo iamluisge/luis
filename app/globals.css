@@ -1524,9 +1524,6 @@ body { background: #fff; }
 .punch-clock .punch-time { margin: 0; color: #fff; font-size: 46px; font-weight: 800; }
 .punch-clock .face-camera { width: min(520px, 100%); margin: 0; }
 .punch-clock .face-camera p { margin: 0; color: #fff; font-size: 22px; font-weight: 700; }
-.punch-clock .scan-result { margin: 0; padding: 16px 22px; border-radius: 12px; font-size: 24px; font-weight: 700; }
-.punch-clock .scan-result.is-good { background: #e4f5ea; color: #17603a; }
-.punch-clock .scan-result.is-bad { background: #b42318; color: #fff; font-size: 18px; }
 .attendance-closed { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 8px; }
 .attendance-closed .staff-field { flex: 1; min-width: 170px; margin: 0; }
 .payroll-period { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1549,3 +1546,18 @@ body { background: #fff; }
   .payroll-period h2 { order: -1; width: 100%; }
   .staff-card > header:has(a.staff-button) { flex-wrap: wrap; }
 }
+.punch-result { margin-bottom: 14px; padding: 22px; display: grid; justify-items: center; gap: 12px; border-radius: 16px; background: #f1f1f3; color: #111; font-size: 18px; text-align: center; }
+.punch-result img { border-radius: 50%; object-fit: cover; }
+.punch-result.is-good { background: #17803d; color: #fff; }
+.punch-result.is-bad { background: #b42318; color: #fff; }
+.punch-clock .punch-result { width: min(520px, 100%); padding: 28px; font-size: 26px; }
+.punch-clock .punch-result span { font-size: 40px; font-weight: 800; }
+.punch-clock .punch-wait { font-size: 26px; font-weight: 700; }
+.punch-steps { margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; list-style-position: inside; color: #b9b9c0; font-size: 14px; }
+.payroll-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.payroll-detail .is-extra { color: #17603a; }
+.attendance-closed > .staff-button { min-height: 42px; }
+.attendance-closed :is(input, select) { width: 100%; min-width: 0; }
+.payroll-table :is(th, td) { white-space: nowrap; }
+.payroll-table { overflow-x: auto; }
+.payroll-table .staff-button { min-height: 36px; padding: 0 10px; font-size: 13px; }

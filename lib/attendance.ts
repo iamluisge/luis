@@ -1,19 +1,19 @@
 export type AttendanceDay = {
-  day: string; state: keyof typeof dayStates; came_at: string | null; left_at: string | null;
-  worked: number; late: number; missing: number; extra: number; note: string | null; edited: boolean;
+  day: string; state: keyof typeof dayStates; came_at: string | null; lunch_out_at: string | null; lunch_in_at: string | null; left_at: string | null;
+  worked: number; late: number; lunch_over: number; early: number; missing: number; extra: number; note: string | null; edited: boolean;
 };
 export type PayrollEmployee = {
   id: string; name: string; role: string; hired_on: string | null; paid_at: string | null; has_face: boolean; face_photo: string | null;
   salary: number | null; monthly: number | null; day_rate: number | null; hour_rate: number | null; discount: number | null; pay: number | null;
-  missing: number; worked: number; late: number; extra: number; absences: number; no_exit: number; days: AttendanceDay[];
+  missing: number; worked: number; late: number; lunch_over: number; early: number; extra: number; covered: number; owed: number; extra_left: number; absences: number; no_exit: number; days: AttendanceDay[];
 };
 export type Payroll = {
-  today: string; ends: string; employees: PayrollEmployee[]; closed: { day: string; note: string }[];
+  today: string; ends: string; employees: PayrollEmployee[]; closed: { day: string; note: string; closes: string | null }[];
   settings: { opens: string; closes: string; lunch: number; grace: number };
 };
 
 export const dayStates = {
-  present: "Trabajó", working: "Trabajando", no_exit: "No marcó la salida", absent: "Faltó", pending: "No ha llegado", excused: "Justificado",
+  present: "Trabajó", working: "Trabajando", lunch: "En su almuerzo", no_return: "Falta: no regresó del almuerzo", no_exit: "No marcó la salida", absent: "Faltó", pending: "No ha llegado", excused: "Justificado",
   closed: "Tienda cerrada", extra: "Día extra", untracked: "Sin control todavía", not_hired: "No había empezado",
 };
 
@@ -43,3 +43,21 @@ export const payRates = (biweekly: number, fullDay: number) => {
 
 export const needsDatabase = (error: { code?: string }) => error.code === "PGRST202";
 export const missingDatabase = "Falta un paso: ejecuta en Supabase el código de asistencia y nómina.";
+
+/** Los cuatro registros del día, en su orden. */
+export const dayMarks = { came: "Llegada", lunch_out: "Salida a almorzar", lunch_in: "Regreso del almuerzo", left: "Salida" };
+export type DayMark = keyof typeof dayMarks;
+
+/** "8:00 a. m. · almuerzo 12:00 p. m. a 1:15 p. m. · 6:00 p. m.", con raya en lo que no marcó. */
+export function marksText(day: AttendanceDay) {
+  if (!day.came_at) return "";
+  const time = (date: string | null) => date ? clock(date) : "—";
+  return `${time(day.came_at)}${day.lunch_out_at ? ` · almuerzo ${time(day.lunch_out_at)} a ${time(day.lunch_in_at)}` : ""} · ${time(day.left_at)}`;
+}
+
+/** Lo que no cumplió ese día, en palabras. */
+export const faultsText = (day: AttendanceDay) => [
+  day.late > 0 && `Llegó ${hoursText(day.late)} tarde`,
+  day.lunch_over > 0 && `Se pasó ${hoursText(day.lunch_over)} del almuerzo`,
+  day.early > 0 && `Salió ${hoursText(day.early)} antes`,
+].filter(Boolean).join(" · ");

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import { prepareFaceReader } from "@/lib/face-reader";
 import { missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
 import { money } from "@/lib/orders";
 import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
@@ -58,6 +59,7 @@ export default function AdminStaff() {
   const [hired, setHired] = useState("");
   const [facing, setFacing] = useState<{ id: string; name: string } | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [faceResult, setFaceResult] = useState<{ status: "saving" | "saved" | "error"; text: string; photo: string } | null>(null);
   const isAdmin = staff.role === "admin";
 
   const load = useCallback(async () => {
@@ -114,18 +116,23 @@ export default function AdminStaff() {
 
   function openFace(person: { id: string; name: string }) {
     setAgreed(false);
+    setFaceResult(null);
     setFacing(person);
+    // Mientras se lee el aviso, el lector se va preparando.
+    prepareFaceReader().catch((error) => console.warn("El lector de rostros se preparará al abrir la cámara.", error));
   }
 
   async function saveFace(capture: FaceCapture) {
     if (!supabase || !facing) return;
-    const { name } = facing;
-    setFacing(null);
-    setNotice("");
-    setErrorMessage("");
-    const { error } = await supabase.rpc("owner_save_face", { p_account: facing.id, p_descriptor: capture.descriptor, p_photo: capture.photo });
-    if (error) return showError(error, "No se pudo registrar el rostro. Inténtalo otra vez.");
-    setNotice(`Rostro de ${name} registrado. Ya puede marcar en Asistencia.`);
+    const { photo } = capture;
+    setFaceResult({ status: "saving", text: "Guardando el rostro…", photo });
+    const { error } = await supabase.rpc("owner_save_face", { p_account: facing.id, p_descriptor: capture.descriptor, p_photo: photo });
+    if (error) {
+      const known = Object.keys(errors).find((code) => error.message.includes(code));
+      if (!known) console.error("No se pudo registrar el rostro.", error);
+      return setFaceResult({ status: "error", text: known ? errors[known] : "No se pudo registrar el rostro. Inténtalo otra vez.", photo });
+    }
+    setFaceResult({ status: "saved", text: `Rostro de ${facing.name} registrado. Ya puede marcar en Asistencia.`, photo });
     await load();
   }
 
@@ -310,14 +317,22 @@ export default function AdminStaff() {
         <div className="staff-dialog">
           <div role="dialog" aria-modal="true" aria-labelledby="face-title">
             <h2 id="face-title">Rostro de {facing.name}</h2>
-            {agreed ? <FaceCamera onCapture={(capture) => void saveFace(capture)} /> : (
+            {faceResult ? (
+              <div className={`punch-result ${faceResult.status === "saved" ? "is-good" : faceResult.status === "error" ? "is-bad" : ""}`} role="alert">
+                <Image src={faceResult.photo} alt="" width={120} height={120} unoptimized />
+                <strong>{faceResult.status === "saved" && "✓ "}{faceResult.text}</strong>
+              </div>
+            ) : agreed ? <FaceCamera onCapture={(capture) => void saveFace(capture)} /> : (
               <>
                 {files?.employees.find((file) => file.id === facing.id)?.face_photo && <Image className="face-saved" src={files.employees.find((file) => file.id === facing.id)!.face_photo!} alt="Rostro registrado" width={110} height={110} unoptimized />}
                 <p>{facing.name} debe estar frente a la cámara. Se guardan las medidas de su rostro y una foto pequeña, solo para marcar su asistencia, y puedes borrarlas cuando quieras.</p>
                 <label className="payroll-check"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} /> {facing.name} está de acuerdo</label>
               </>
             )}
-            <button className="staff-button is-light" type="button" onClick={() => setFacing(null)}>{agreed ? "Volver" : "Ahora no"}</button>
+            <div className="staff-form-buttons">
+              {faceResult?.status === "error" && <button className="staff-button" type="button" onClick={() => setFaceResult(null)}>Intentar otra vez</button>}
+              {faceResult?.status !== "saving" && <button className={`staff-button${faceResult?.status === "saved" ? "" : " is-light"}`} type="button" onClick={() => setFacing(null)}>{faceResult?.status === "saved" ? "Listo" : agreed ? "Volver" : "Ahora no"}</button>}
+            </div>
           </div>
         </div>
       )}
