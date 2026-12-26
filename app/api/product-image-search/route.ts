@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { products } from "@/app/data/products";
 
@@ -14,16 +15,49 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function getOutputText(payload: unknown): string | null {
-  if (!isRecord(payload) || typeof payload.output_text !== "string") return null;
-  return payload.output_text;
+  // "output_text" solo existe en los SDK; la API devuelve una lista de elementos.
+  if (!isRecord(payload) || !Array.isArray(payload.output)) return null;
+  const text = payload.output
+    .flatMap((item: unknown) => isRecord(item) && item.type === "message" && Array.isArray(item.content) ? item.content : [])
+    .flatMap((part: unknown) => isRecord(part) && part.type === "output_text" && typeof part.text === "string" ? [part.text] : [])
+    .join("");
+  return text || null;
+}
+
+type CatalogEntry = { id: string; name: string; description: string; category: string; colors?: string[] };
+
+async function loadCatalog(): Promise<CatalogEntry[]> {
+  const samples = products.map(({ id, name, description, category }) => ({ id, name, description, category }));
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return samples;
+
+  const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await client
+    .from("inventory_products")
+    .select("id, name, description, category, inventory_variants(color)")
+    .eq("is_listed", true)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) {
+    console.error("No se pudieron cargar los productos publicados para la búsqueda por foto.", error);
+    return samples;
+  }
+  const published = data.map(({ id, name, description, category, inventory_variants: variants }) => ({
+    id: String(id),
+    name: String(name),
+    description: String(description ?? ""),
+    category: String(category),
+    colors: [...new Set(variants.map((variant) => String(variant.color)).filter(Boolean))],
+  }));
+  return [...samples, ...published];
 }
 
 export async function POST(request: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    return NextResponse.json({
-      error: "La búsqueda por foto requiere OPENAI_API_KEY en .env.local. Configúrala y reinicia el servidor.",
-    }, { status: 503 });
+    console.error("Falta OPENAI_API_KEY para la búsqueda por foto.");
+    return NextResponse.json({ error: "La búsqueda por foto todavía no está disponible." }, { status: 503 });
   }
 
   let formData: FormData;
@@ -45,7 +79,7 @@ export async function POST(request: Request) {
   }
 
   const imageBase64 = Buffer.from(await image.arrayBuffer()).toString("base64");
-  const productCatalog = products.map(({ id, name, description, category }) => ({ id, name, description, category }));
+  const productCatalog = await loadCatalog();
 
   let openAiResponse: Response;
   try {
@@ -57,9 +91,10 @@ export async function POST(request: Request) {
       },
       signal: AbortSignal.timeout(25_000),
       body: JSON.stringify({
-        model: "gpt-4.1-mini",
+        model: "gpt-6-luna",
+        reasoning: { effort: "low" },
         store: false,
-        max_output_tokens: 160,
+        max_output_tokens: 4000,
         input: [
           {
             role: "system",
@@ -87,7 +122,7 @@ export async function POST(request: Request) {
               properties: {
                 productIds: {
                   type: "array",
-                  items: { type: "string", enum: products.map((product) => product.id) },
+                  items: { type: "string", enum: productCatalog.map((product) => product.id) },
                 },
               },
               required: ["productIds"],
@@ -146,7 +181,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No recibimos resultados válidos. Inténtalo otra vez." }, { status: 502 });
   }
 
-  const validIds = new Set(products.map((product) => product.id));
+  const validIds = new Set(productCatalog.map((product) => product.id));
   const productIds = [...new Set(
     parsedOutput.productIds.filter((id): id is string => typeof id === "string" && validIds.has(id)),
   )].slice(0, maxMatches);

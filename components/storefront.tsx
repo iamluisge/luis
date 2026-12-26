@@ -553,7 +553,6 @@ export default function Storefront() {
               className="photo-search-input"
               type="file"
               accept="image/*"
-              capture="environment"
               aria-label={t("Tomar o subir una foto del artículo")}
               onChange={handlePhotoSelection}
             />

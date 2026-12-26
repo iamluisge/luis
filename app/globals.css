@@ -459,6 +459,8 @@ body { background: #fff; }
   font-size: 10px;
   transform: translateY(-50%);
 }
+.order-form .account-remember { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.order-form .account-remember input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: #111; cursor: pointer; }
 .account-links { margin-top: 15px; display: flex; flex-wrap: wrap; gap: 12px 18px; }
 .account-links button, .account-secondary {
   padding: 0;

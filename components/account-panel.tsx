@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { getRememberedEmail, getSupabaseBrowserClient, setRememberSession, shouldRememberSession } from "@/lib/supabase-browser";
 import type { Translate } from "@/lib/i18n";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
@@ -29,6 +29,7 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [sellerName, setSellerName] = useState("");
@@ -41,6 +42,11 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
   useEffect(() => {
     setShowPassword(false);
   }, [mode]);
+
+  useEffect(() => {
+    setRemember(shouldRememberSession());
+    setEmail((current) => current || getRememberedEmail());
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -205,6 +211,7 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
       }
 
       if (mode === "login") {
+        setRememberSession(remember, normalizedEmail);
         const { data, error } = await supabase.auth.signInWithPassword({
           email: normalizedEmail,
           password,
@@ -381,18 +388,24 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
                 </>
               )}
               {mode !== "register" && (
-                <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+                <label>{t("Correo electrónico")}<input required type="email" name="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
               )}
               {(mode === "login" || mode === "register" || mode === "new-password") && (
                 <div className="account-password-field">
                   <label htmlFor="account-password">{mode === "new-password" ? t("Nueva contraseña") : t("Contraseña")}</label>
                   <div className="account-password-input">
-                    <input id="account-password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
+                    <input id="account-password" name="password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
                     <button type="button" aria-label={showPassword ? t("Ocultar contraseña") : t("Mostrar contraseña")} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
                       {showPassword ? t("Ocultar") : t("Mostrar")}
                     </button>
                   </div>
                 </div>
+              )}
+              {mode === "login" && (
+                <label className="account-remember">
+                  <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                  {t("Recordar mi sesión en este dispositivo")}
+                </label>
               )}
               <button className="primary-button checkout-button" type="submit" disabled={busy}>
                 {busy ? t("Un momento…") : mode === "register" ? t("Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Iniciar sesión")}
