@@ -2,19 +2,43 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Image from "next/image";
-import { products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
+import { categories, products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
 import AccountPanel from "@/components/account-panel";
+import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
+import FavoritesPanel from "@/components/favorites-panel";
+import ProblemReport from "@/components/problem-report";
+import RemoveButton from "@/components/remove-button";
+import { RejectedPayment } from "@/components/my-orders";
+import StockAlerts, { type StockAlert } from "@/components/stock-alerts";
+import ColorCircle from "@/components/color-circle";
+import { compressPhoto } from "@/lib/photo";
+import { daysSince, reminderDays, reservedUntil } from "@/lib/orders";
+import { longDay } from "@/lib/calendar";
+import { productLimit } from "@/lib/limits";
+import { offerNames, type Promotion } from "@/lib/offers";
+import { useCart } from "@/lib/use-cart";
+import { askOrderNotices } from "@/lib/ask-notices";
+import { useCustomerPrices, wholesaleMinimum } from "@/lib/use-customer-prices";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { WhatsAppChat } from "@/components/whatsapp-chat";
+import { orderCharges, promotionMinimum, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
 import { isRegionCode, regionCodes, regions, translate, type RegionCode, type Translate } from "@/lib/i18n";
 
-const categories = ["Todo", "Hogar", "Tecnología", "Moda", "Accesorios"] as const;
-type CategoryFilter = (typeof categories)[number];
+type CategoryFilter = Category | "Todo";
 type ProductSelection = { color: string; design: string; size: string; photoIndex: number };
 
 const formatPrice = (amount: number) =>
-  new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", maximumFractionDigits: 0 }).format(amount);
+  new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
 
 function uniqueOptions(values: string[]) {
   return [...new Set(values.filter(Boolean))];
+}
+
+// Las fotos van por color; si el producto no viene por color, por diseño.
+function photosFor(product: Product, { color, design }: { color: string; design: string }) {
+  return (product.photos ?? [])
+    .filter((photo) => photo.color === (color || design))
+    .sort((first, second) => first.sort_order - second.sort_order);
 }
 
 function selectionFor(product: Product, requested?: Partial<ProductSelection>): ProductSelection {
@@ -27,7 +51,7 @@ function selectionFor(product: Product, requested?: Partial<ProductSelection>): 
   const designVariants = colorVariants.filter((variant) => variant.design === design);
   const sizes = uniqueOptions(designVariants.map((variant) => variant.size));
   const size = sizes.includes(requested?.size ?? "") ? requested?.size ?? "" : sizes[0] ?? "";
-  const colorPhotos = (product.photos ?? []).filter((photo) => photo.color === color);
+  const colorPhotos = photosFor(product, { color, design });
   const photoIndex = Math.min(requested?.photoIndex ?? 0, Math.max(0, colorPhotos.length - 1));
   return { color, design, size, photoIndex };
 }
@@ -52,6 +76,15 @@ function parseCartLineKey(key: string) {
   }
 }
 
+const noProducts: Product[] = [];
+const favoritesKey = "winkel-favorites";
+
+/** "Agotado" solo si no queda ninguna unidad; "Reservado" si las que quedan están en carritos. */
+function stateOf(variants: Product["variants"]): "" | "Reservado" | "Agotado" {
+  if (!variants?.length || variants.some((variant) => variant.stock > 0)) return "";
+  return variants.some((variant) => variant.reserved) ? "Reservado" : "Agotado";
+}
+
 const productPhotos: Record<string, string> = {
   "termo-nomada": "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=85",
   "lampara-nube": "https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?auto=format&fit=crop&w=900&q=85",
@@ -63,61 +96,8 @@ const productPhotos: Record<string, string> = {
   "gafas-sol": "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=85",
 };
 
-const MAX_SOURCE_IMAGE_SIZE = 20 * 1024 * 1024;
-const MAX_COMPRESSED_IMAGE_SIZE = 3 * 1024 * 1024;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function compressSearchImage(file: File): Promise<Blob> {
-  if (!file.type.startsWith("image/")) {
-    throw new Error("Elige un archivo de imagen para buscar.");
-  }
-  if (file.size > MAX_SOURCE_IMAGE_SIZE) {
-    throw new Error("La foto debe pesar menos de 20 MB.");
-  }
-  if (typeof createImageBitmap !== "function") {
-    throw new Error("Este navegador no puede procesar la foto. Prueba con una imagen JPG o PNG.");
-  }
-
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    throw new Error("No pudimos leer la foto. Prueba con una imagen JPG o PNG.");
-  }
-
-  const maxDimension = 1200;
-  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) {
-    bitmap.close();
-    throw new Error("No pudimos preparar la foto. Inténtalo otra vez.");
-  }
-
-  try {
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  } finally {
-    bitmap.close();
-  }
-
-  const compressed = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => blob ? resolve(blob) : reject(new Error("No pudimos preparar la foto. Inténtalo otra vez.")),
-      "image/jpeg",
-      0.8,
-    );
-  });
-  if (compressed.size > MAX_COMPRESSED_IMAGE_SIZE) {
-    throw new Error("La foto quedó demasiado pesada. Elige una imagen más pequeña.");
-  }
-  return compressed;
 }
 
 function isStoredCart(value: unknown): value is Record<string, number> {
@@ -129,6 +109,24 @@ function isStoredCart(value: unknown): value is Record<string, number> {
       typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0;
   });
 }
+
+const orderErrors: Record<string, string> = {
+  PRODUCT_LIMIT: "El máximo es de 24 unidades de un mismo producto por pedido.",
+  OUT_OF_STOCK: "Ya no quedan tantas unidades de ese artículo. Revisa las cantidades de tu carrito.",
+  PRODUCT_NOT_AVAILABLE: "Un artículo ya no está disponible. Lo quitamos de tu carrito.",
+  BELOW_DEPOSIT: "Tu pedido no puede quedar por debajo de lo que ya abonaste. Comunícate con Winkel.",
+  CART_EXPIRED: "Tu apartado venció y sus artículos volvieron a la tienda. Agrégalos otra vez.",
+  INVALID_CHECKOUT: "Elige cómo recibir y pagar tu pedido.",
+  INVALID_TRANSFER: "La parte por transferencia debe ser menor que el total.",
+  VOUCHER_REQUIRED: "Agrega la foto del comprobante de la transferencia.",
+  PRICE_CHANGED: "Un precio cambió. Revisa el total y haz el pedido otra vez.",
+  CUSTOMER_CODE_CANCELLED: "Tu cuenta no tiene un código de cliente activo. Comunícate con Winkel para hacer pedidos.",
+  CUSTOMER_REQUIRED: "Tu cuenta no tiene un código de cliente activo. Comunícate con Winkel para hacer pedidos.",
+  CUSTOMER_DATA_INCOMPLETE: "Faltan datos en tu cuenta de cliente. Comunícate con Winkel para completarlos.",
+};
+
+const orderErrorText = (message: string) =>
+  orderErrors[Object.keys(orderErrors).find((code) => message.includes(code)) ?? ""] ?? "No pudimos guardar los cambios. Inténtalo otra vez.";
 
 function CountryFlag({ country }: { country: RegionCode }) {
   return (
@@ -163,31 +161,39 @@ function CountryFlag({ country }: { country: RegionCode }) {
 export default function Storefront() {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("Todo");
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
   const [favoriteProductIds, setFavoriteProductIds] = useState<Set<string>>(() => new Set());
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState<RegionCode>("do");
   const language = regions[selectedRegion].language;
   const t = useCallback<Translate>((text, values) => translate(language, text, values), [language]);
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
-  const [publishedProducts, setPublishedProducts] = useState<Product[]>([]);
+  const [publishedProducts, setPublishedProducts] = useState<Product[] | null>(null);
   const [selectionByProduct, setSelectionByProduct] = useState<Record<string, ProductSelection>>({});
-  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [quickViewOpened, setQuickViewProduct] = useState<Product | null>(null);
   const [quickViewQuantity, setQuickViewQuantity] = useState(1);
+  const [quickViewAdded, setQuickViewAdded] = useState<{ id: number; text: string } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [customerName, setCustomerName] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [delivery, setDelivery] = useState(emptyDelivery);
+  const [orderError, setOrderError] = useState("");
+  const [sendingOrder, setSendingOrder] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState<{ number: number; total: number; inReview: boolean; date: string | null } | null>(null);
+  const [customerCode, setCustomerCode] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [reminderSeen, setReminderSeen] = useState(false);
+  const [stockAlerts, setStockAlerts] = useState<StockAlert[]>([]);
+  const [alertError, setAlertError] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoSearchState, setPhotoSearchState] = useState<"idle" | "searching" | "results">("idle");
   const [photoMatches, setPhotoMatches] = useState<string[]>([]);
+  const [exactPhotoMatches, setExactPhotoMatches] = useState<string[]>([]);
   const [photoSearchError, setPhotoSearchError] = useState("");
   const photoInputRef = useRef<HTMLInputElement>(null);
   const regionSelectorRef = useRef<HTMLDivElement>(null);
   const quickViewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const quickViewCloseRef = useRef<HTMLButtonElement>(null);
-  const [hydrated, setHydrated] = useState(false);
-  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") ?? "";
-  const canSendOrder = whatsappNumber.length >= 8 && whatsappNumber.length <= 15;
   const openAccount = useCallback(() => setAccountOpen(true), []);
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const toggleFavorite = (productId: string) => {
@@ -195,13 +201,41 @@ export default function Storefront() {
       const next = new Set(current);
       if (next.has(productId)) next.delete(productId);
       else next.add(productId);
+      window.localStorage.setItem(favoritesKey, JSON.stringify([...next]));
       return next;
     });
   };
-  const availableProducts = useMemo(() => [
-    ...products,
-    ...publishedProducts.filter((published) => !products.some((product) => product.id === published.id)),
-  ], [publishedProducts]);
+  // Los favoritos se guardan en este navegador.
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(favoritesKey) ?? "[]");
+      if (Array.isArray(saved)) setFavoriteProductIds(new Set(saved.filter((id) => typeof id === "string")));
+    } catch (error) {
+      console.warn("No se pudieron leer los favoritos.", error);
+    }
+  }, []);
+  // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
+  const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
+  const { cart, reserved, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, clear: clearCart } = useCart({
+    customerCode,
+    signedIn,
+    ready: publishedProducts !== null,
+    version: catalogVersion,
+    isStoredCart,
+    keyOf: (item) => cartLineKey(item.product_id, { ...item, photoIndex: 0 }),
+    variantOf: (key) => {
+      const line = parseCartLineKey(key);
+      return catalog.find((product) => product.id === line?.productId)?.variants?.find((variant) =>
+        variant.color === line?.color && variant.design === line.design && variant.size === line.size
+      )?.id;
+    },
+  });
+  // Lo que el cliente ya tiene apartado sigue contando como disponible para él.
+  const availableProducts = useMemo(() => catalog.map((product) => product.variants ? {
+    ...product,
+    variants: product.variants.map((variant) => ({ ...variant, stock: available[variant.id ?? ""] ?? variant.stock })),
+  } : product), [available, catalog]);
+  const quickViewProduct = quickViewOpened && (availableProducts.find((product) => product.id === quickViewOpened.id) ?? quickViewOpened);
 
   useEffect(() => {
     let active = true;
@@ -211,6 +245,7 @@ export default function Storefront() {
         const result: unknown = await response.json();
         if (!response.ok || !isRecord(result) || !Array.isArray(result.products)) {
           console.warn("No se pudieron cargar los productos publicados.", result);
+          if (active) setPublishedProducts((current) => current ?? []);
           return;
         }
         const validCategories = new Set<string>(categories);
@@ -239,10 +274,12 @@ export default function Storefront() {
                   variant.stock < 0
                 ) return [];
                 return [{
+                  id: typeof variant.id === "string" ? variant.id : undefined,
                   color: variant.color,
                   design: variant.design,
                   size: variant.size,
                   stock: variant.stock,
+                  reserved: variant.reserved === true,
                 }];
               })
             : [];
@@ -256,7 +293,12 @@ export default function Storefront() {
                   typeof photo.sort_order !== "number" ||
                   !Number.isSafeInteger(photo.sort_order)
                 ) return [];
-                return [{ color: photo.color, url: photo.url, sort_order: photo.sort_order }];
+                return [{
+                  color: photo.color,
+                  url: photo.url,
+                  sort_order: photo.sort_order,
+                  swatch: typeof photo.swatch === "string" && /^#[0-9a-f]{6}$/.test(photo.swatch) ? photo.swatch : undefined,
+                }];
               })
             : [];
           return [{
@@ -265,8 +307,11 @@ export default function Storefront() {
             description: item.description,
             category: item.category as Category,
             price: item.price,
+            offerPrice: typeof item.offerPrice === "number" ? item.offerPrice : undefined,
             emoji: "📦",
             color: "sand",
+            offerEndsAt: typeof item.offerEndsAt === "string" ? item.offerEndsAt : undefined,
+            badge: typeof item.offerPrice === "number" ? offerNames[item.offerKind === "clearance" ? "clearance" : "offer"] : item.isHot === true ? "🔥 Más vendido" : item.isNew === true ? "Nuevo" : undefined,
             variants,
             photos,
           }];
@@ -274,12 +319,36 @@ export default function Storefront() {
         if (active) setPublishedProducts(dynamicProducts);
       } catch (error) {
         console.error("Falló la carga de los productos publicados.", error);
+        if (active) setPublishedProducts((current) => current ?? []);
       }
     }
 
     void loadPublishedProducts();
     return () => { active = false; };
-  }, []);
+  }, [catalogVersion]);
+
+  // Los combos de hoy. Sin ellos la tienda funciona igual.
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    let active = true;
+    void supabase.rpc("current_promotions").then(({ data, error }) => {
+      if (error) console.warn("No se pudieron cargar los combos.", error);
+      else if (active) setPromotions(data as Promotion[]);
+    });
+    return () => { active = false; };
+  }, [catalogVersion]);
+
+  // Los correos enlazan directo a un producto con ?producto=.
+  useEffect(() => {
+    if (!publishedProducts) return;
+    const url = new URL(window.location.href);
+    const linked = publishedProducts.find((product) => product.id === url.searchParams.get("producto"));
+    if (!linked) return;
+    url.searchParams.delete("producto");
+    window.history.replaceState(null, "", url);
+    setQuickViewProduct(linked);
+  }, [publishedProducts]);
 
   useEffect(() => {
     const accountAction = new URLSearchParams(window.location.search).get("account");
@@ -317,29 +386,12 @@ export default function Storefront() {
   }, [regionMenuOpen]);
 
   useEffect(() => {
-    const storedCart = window.localStorage.getItem("winkel-cart");
-    if (!storedCart) { setHydrated(true); return; }
-    try {
-      const parsed: unknown = JSON.parse(storedCart);
-      if (isStoredCart(parsed)) setCart(parsed);
-      else window.localStorage.removeItem("winkel-cart");
-    } catch {
-      window.localStorage.removeItem("winkel-cart");
-    }
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (hydrated) window.localStorage.setItem("winkel-cart", JSON.stringify(cart));
-  }, [cart, hydrated]);
-
-  useEffect(() => {
     if (!photoPreview) return;
     return () => URL.revokeObjectURL(photoPreview);
   }, [photoPreview]);
 
   useEffect(() => {
-    if (!quickViewProduct) return;
+    if (!quickViewOpened) return;
 
     const previousOverflow = document.body.style.overflow;
     const trigger = quickViewTriggerRef.current;
@@ -356,7 +408,10 @@ export default function Storefront() {
       trigger?.focus();
       quickViewTriggerRef.current = null;
     };
-  }, [quickViewProduct]);
+  }, [quickViewOpened]);
+
+  // En la tienda solo salen las categorías que tienen algún producto.
+  const shownCategories: CategoryFilter[] = ["Todo", ...categories.filter((category) => availableProducts.some((product) => product.category === category))];
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("es");
@@ -373,7 +428,8 @@ export default function Storefront() {
   const productsToDisplay = useMemo(() => {
     if (photoSearchState === "searching") return [];
     if (photoSearchState === "results") {
-      return availableProducts.filter((product) => photoMatches.includes(product.id));
+      // En el orden de la búsqueda: primero el mismo artículo y luego los parecidos.
+      return photoMatches.flatMap((id) => availableProducts.find((product) => product.id === id) ?? []);
     }
     return visibleProducts;
   }, [availableProducts, photoMatches, photoSearchState, visibleProducts]);
@@ -381,14 +437,68 @@ export default function Storefront() {
   const cartLines = Object.entries(cart).flatMap(([key, quantity]) => {
     const selection = parseCartLineKey(key);
     if (!selection) return [];
-    const product = availableProducts.find((item) => item.id === selection.productId);
-    return product ? [{ key, product, quantity, selection }] : [];
+    // La tienda puede agregarle al apartado algo que no está publicado en la web.
+    const stored = reserved?.items.find((item) => item.product_id === selection.productId && item.color === selection.color && item.design === selection.design && item.size === selection.size);
+    const product: Product | undefined = availableProducts.find((item) => item.id === selection.productId) ?? (stored && {
+      id: stored.product_id, name: stored.product_name, description: "", category: "Hogar", price: Number(stored.unit_price), emoji: "📦", color: "sand",
+      variants: [{ id: stored.variant_id, color: stored.color, design: stored.design, size: stored.size, stock: stored.available }],
+    });
+    return product ? [{ key, product, quantity, selection, price: stored && Number(stored.unit_price) }] : [];
   });
-  const itemCount = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
-  const subtotal = cartLines.reduce((total, line) => total + line.product.price * line.quantity, 0);
+  const itemCount = cartLines.reduce((total, line) => total + line.quantity, 0);
+  const unitsInCart = (productId: string) => cartLines.reduce((total, line) => total + (line.product.id === productId ? line.quantity : 0), 0);
+  const { customer, customerCode: accountCode, signedIn: hasSession, loading: pricesLoading, failed: pricesFailed, unitPrice } = useCustomerPrices(itemCount + (quickViewProduct ? quickViewQuantity : 0), catalogVersion);
+  useEffect(() => {
+    setCustomerCode(accountCode);
+    setSignedIn(hasSession);
+  }, [accountCode, hasSession]);
+  const loadStockAlerts = useCallback(async () => {
+    const { data, error } = await getSupabaseBrowserClient()!.rpc("my_stock_alerts");
+    if (error) console.error("No se pudieron cargar los avisos de disponibilidad.", error);
+    else setStockAlerts(data as StockAlert[]);
+  }, []);
+  useEffect(() => {
+    if (accountCode) void loadStockAlerts();
+    else setStockAlerts([]);
+  }, [accountCode, loadStockAlerts]);
+  const arrivedAlerts = stockAlerts.filter((alert) => alert.stock > 0);
+
+  const longDate = (date: string) => new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "America/Santo_Domingo" }).format(new Date(date));
+  const cartPrice = (product: Product) => unitPrice(product, unitsInCart(product.id));
+  const deliveryRates = useDeliveryRates(accountCode !== null);
+  const shippingRate = accountCode && reserved ? rateFor(deliveryRates, delivery.other ? delivery.address : reserved) : null;
+  // Con cuenta manda el apartado guardado en el sistema: sus precios, sus combos y lo que puso administración.
+  const charges = reserved
+    ? orderCharges(
+      reserved.items.map((item) => ({ amount: item.unit_price * item.quantity, onOffer: item.on_offer })), shippingRate,
+      { shipping: reserved.shipping_override, discount: reserved.discount_override },
+      reserved.promotions.map((promotion) => ({ amount: promotion.amount, onOffer: reserved.items.some((item) => item.product_id === promotion.product_id && item.on_offer) })),
+    )
+    : orderCharges(cartLines.map(({ product, quantity }) => ({ amount: cartPrice(product) * quantity, onOffer: product.offerPrice !== undefined })), shippingRate);
+  const promotionsOf = (productId: string) => promotions.filter((promotion) => promotion.products.includes(productId));
+  const guestPromotions = reserved ? [] : promotions.filter((promotion) => cartLines.some((line) => promotion.products.includes(line.product.id)));
+  // Cuándo llegaría si lo finaliza ahora.
+  const [deliveryDate, setDeliveryDate] = useState<string | null>(null);
+  const cartId = reserved?.id;
+  const { province: otherProvince, municipality: otherMunicipality } = delivery.address;
+  useEffect(() => {
+    if (!cartId || (delivery.other && !otherMunicipality)) return setDeliveryDate(null);
+    let active = true;
+    void getSupabaseBrowserClient()!.rpc("my_delivery_date", delivery.other ? { p_province: otherProvince, p_municipality: otherMunicipality } : {}).then(({ data, error }) => {
+      if (error) console.error("No se pudo calcular la fecha de entrega.", error);
+      if (active) setDeliveryDate(error ? null : data as string | null);
+    });
+    return () => { active = false; };
+  }, [cartId, delivery.other, otherMunicipality, otherProvince]);
+  const deposit = reserved?.paid ?? 0;
+  const credit = Math.max(0, Math.min(reserved?.credit ?? 0, Math.round((charges.total - deposit) * 100) / 100));
+  const toPay = Math.max(0, Math.round((charges.total - deposit - credit) * 100) / 100);
   const quickViewSelection = quickViewProduct
     ? selectionFor(quickViewProduct, selectionByProduct[quickViewProduct.id])
     : null;
+  const quickViewPrice = quickViewProduct
+    ? unitPrice(quickViewProduct, unitsInCart(quickViewProduct.id) + quickViewQuantity)
+    : 0;
   const quickViewVariants = quickViewProduct?.variants ?? [];
   const quickViewColors = uniqueOptions(quickViewVariants.map((variant) => variant.color));
   const quickViewColorVariants = quickViewVariants.filter((variant) => variant.color === quickViewSelection?.color);
@@ -407,13 +517,17 @@ export default function Storefront() {
   const quickViewRemainingStock = quickViewVariant
     ? Math.max(0, quickViewVariant.stock - quickViewCartQuantity)
     : undefined;
+  const quickViewAllowed = quickViewProduct ? Math.max(0, productLimit - unitsInCart(quickViewProduct.id)) : 0;
+  // Todo lo que queda está en carritos ajenos: no es "Agotado", puede volver.
+  const quickViewReserved = quickViewVariant?.stock === 0 && quickViewVariant.reserved === true;
+  const quickViewUnavailable = quickViewVariant?.id !== undefined && quickViewVariant.stock === 0;
+  const quickViewWaiting = stockAlerts.some((alert) => alert.variant_id === quickViewVariant?.id);
   const quickViewCanAdd = quickViewProduct !== null &&
+    quickViewQuantity <= quickViewAllowed &&
     quickViewSelection !== null &&
     (quickViewRemainingStock === undefined || quickViewRemainingStock >= quickViewQuantity);
   const quickViewPhotos = quickViewProduct && quickViewSelection
-    ? (quickViewProduct.photos ?? [])
-        .filter((photo) => photo.color === quickViewSelection.color)
-        .sort((first, second) => first.sort_order - second.sort_order)
+    ? photosFor(quickViewProduct, quickViewSelection)
     : [];
   const quickViewImage = quickViewPhotos[quickViewSelection?.photoIndex ?? 0]?.url ??
     (quickViewProduct ? productPhotos[quickViewProduct.id] : undefined);
@@ -431,7 +545,7 @@ export default function Storefront() {
     setActiveCategory("Todo");
 
     try {
-      const image = await compressSearchImage(file);
+      const image = await compressPhoto(file);
       const formData = new FormData();
       formData.append("image", image, "winkel-search.jpg");
       const response = await fetch("/api/product-image-search", { method: "POST", body: formData });
@@ -449,8 +563,9 @@ export default function Storefront() {
       const productIds = new Set(availableProducts.map((product) => product.id));
       const matches = [...new Set(
         result.productIds.filter((id): id is string => typeof id === "string" && productIds.has(id)),
-      )].slice(0, 4);
+      )];
       setPhotoMatches(matches);
+      setExactPhotoMatches(Array.isArray(result.exactIds) ? matches.filter((id) => (result.exactIds as unknown[]).includes(id)) : []);
       setPhotoSearchState("results");
       document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
@@ -467,20 +582,16 @@ export default function Storefront() {
   }
 
   function changeSelectedQuantity(product: Product, delta: number, selection: ProductSelection) {
+    setOrderError("");
     const key = cartLineKey(product.id, selection);
-    setCart((current) => {
-      const quantity = (current[key] ?? 0) + delta;
-      const selectedVariant = (product.variants ?? []).find((variant) =>
-        variant.color === selection.color &&
-        variant.design === selection.design &&
-        variant.size === selection.size
-      );
-      if (delta > 0 && selectedVariant && quantity > selectedVariant.stock) return current;
-      const next = { ...current };
-      if (quantity <= 0) delete next[key];
-      else next[key] = quantity;
-      return next;
-    });
+    const quantity = (cart[key] ?? 0) + delta;
+    const selectedVariant = (product.variants ?? []).find((variant) =>
+      variant.color === selection.color &&
+      variant.design === selection.design &&
+      variant.size === selection.size
+    );
+    if (delta > 0 && ((selectedVariant && quantity > selectedVariant.stock) || unitsInCart(product.id) + delta > productLimit)) return;
+    setQuantity(key, quantity);
   }
 
   function updateProductSelection(product: Product, selection: ProductSelection) {
@@ -490,6 +601,7 @@ export default function Storefront() {
   function openQuickView(product: Product, trigger: HTMLButtonElement) {
     quickViewTriggerRef.current = trigger;
     setQuickViewQuantity(1);
+    setQuickViewAdded(null);
     setQuickViewProduct(product);
   }
 
@@ -502,19 +614,106 @@ export default function Storefront() {
   function addQuickViewToCart() {
     if (!quickViewProduct || !quickViewSelection || !quickViewCanAdd) return;
     changeSelectedQuantity(quickViewProduct, quickViewQuantity, quickViewSelection);
+    // La ventana se queda abierta para que el cliente pueda añadir otro color, diseño o talla.
+    const option = [quickViewSelection.color, quickViewSelection.design, quickViewSelection.size].filter(Boolean).join(" · ") || quickViewProduct.name;
+    setQuickViewAdded((current) => ({ id: (current?.id ?? 0) + 1, text: `${quickViewQuantity} × ${option}` }));
+    setQuickViewQuantity(1);
+  }
+
+  const favorites = availableProducts.filter((product) => favoriteProductIds.has(product.id)).map((product) => {
+    const selection = selectionFor(product, selectionByProduct[product.id]);
+    const waitingFor = new Set(stockAlerts.map((alert) => alert.variant_id));
+    return {
+      product,
+      photo: (photosFor(product, selection)[0] ?? product.photos?.[0])?.url ?? productPhotos[product.id],
+      price: formatPrice(unitPrice(product, 1)),
+      state: stateOf(product.variants),
+      waiting: (product.variants ?? []).every((variant) => waitingFor.has(variant.id ?? "")),
+    };
+  });
+
+  async function askStockAlert(variants: Product["variants"]) {
+    const ids = (variants ?? []).flatMap((variant) => variant.id && variant.stock === 0 ? [variant.id] : []);
+    if (ids.length === 0) return;
+    if (!customerCode) {
+      setFavoritesOpen(false);
+      return openAccount();
+    }
+    setAlertError(false);
+    const { error } = await getSupabaseBrowserClient()!.rpc("request_stock_alert", { p_variants: ids });
+    if (error) {
+      console.error("No se pudo pedir el aviso.", error);
+      setAlertError(true);
+      return;
+    }
+    await loadStockAlerts();
+  }
+
+  async function closeStockAlerts(seen: StockAlert[]) {
+    setStockAlerts((current) => current.filter((alert) => !seen.includes(alert)));
+    const { error } = await getSupabaseBrowserClient()!.rpc("dismiss_stock_alerts", { p_alerts: seen.map((alert) => alert.id) });
+    if (error) console.error("No se pudieron cerrar los avisos.", error);
+  }
+
+  function seeArrived(alert: StockAlert) {
+    void closeStockAlerts(arrivedAlerts.filter((item) => item.product_id === alert.product_id));
+    const product = availableProducts.find((item) => item.id === alert.product_id);
+    if (!product) return;
+    updateProductSelection(product, { color: alert.color, design: alert.design, size: alert.size, photoIndex: 0 });
+    showProduct(product);
+  }
+
+  function showProduct(product: Product) {
+    setQuickViewQuantity(1);
+    setQuickViewAdded(null);
+    setAlertError(false);
+    setQuickViewProduct(product);
+  }
+
+  function openCartFromQuickView() {
     setQuickViewProduct(null);
     setCartOpen(true);
   }
 
-  function sendOrder(event: FormEvent<HTMLFormElement>) {
+  async function sendOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSendOrder || cartLines.length === 0) return;
-    const lines = cartLines.map(({ product, quantity, selection }) => {
-      const options = [selection.color, selection.design, selection.size].filter(Boolean).join(" · ");
-      return `• ${product.name}${options ? ` (${options})` : ""} x${quantity} — ${formatPrice(product.price * quantity)}`;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !reserved || sendingOrder || savingCart || pricesLoading) return;
+    setOrderError("");
+    setSendingOrder(true);
+    let checkout;
+    try {
+      checkout = await checkoutData(delivery, toPay);
+    } catch (error) {
+      setSendingOrder(false);
+      setOrderError(error instanceof Error ? error.message : "No se pudo subir la foto del comprobante. Inténtalo otra vez.");
+      return;
+    }
+    const { data, error } = await supabase.rpc("confirm_order", {
+      p_order: reserved.id,
+      p_total: charges.total,
+      p_note: delivery.note,
+      p_checkout: checkout,
+      p_delivery: deliveryData(delivery),
     });
-    const message = ["¡Hola! Quiero hacer este pedido en Winkel:", "", ...lines, "", `Subtotal: ${formatPrice(subtotal)}`, `Nombre: ${customerName.trim()}`, `Dirección: ${deliveryAddress.trim()}`].join("\n");
-    window.open(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+    setSendingOrder(false);
+    if (error) {
+      console.error("No se pudo hacer el pedido.", error);
+      setOrderError(orderErrorText(error.message));
+      setCatalogVersion((version) => version + 1);
+      return;
+    }
+    void askOrderNotices();
+    setPlacedOrder({ number: Number(data), total: charges.total, inReview: delivery.method === "agency", date: delivery.method === "delivery" ? deliveryDate : null });
+    clearCart();
+    setDelivery(emptyDelivery);
+    setCatalogVersion((version) => version + 1);
+  }
+
+  function closeCart() {
+    setCartOpen(false);
+    setPlacedOrder(null);
+    setOrderError("");
   }
 
   return (
@@ -598,7 +797,7 @@ export default function Storefront() {
           <button className="header-icon account-button" type="button" aria-label={t("Mi cuenta")} title={t("Mi cuenta")} onClick={openAccount}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" /><path d="M5.5 20c.8-4 3-6 6.5-6s5.7 2 6.5 6" /></svg>
           </button>
-          <button className="header-icon favorites-button" type="button" aria-label={t("Favoritos")} title={t("Favoritos")}>
+          <button className="header-icon favorites-button" type="button" aria-label={`${t("Favoritos")} (${favorites.length})`} title={t("Favoritos")} onClick={() => { setAlertError(false); setFavoritesOpen(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
           <button className="header-icon cart-button" type="button" aria-label={t("Abrir carrito, {count} artículos", { count: itemCount })} onClick={() => setCartOpen(true)}>
@@ -613,7 +812,7 @@ export default function Storefront() {
           <button className="filter-main" type="button">{t("Todo Mujeres")} <span>⌄</span></button>
           <button className="filter-pill" type="button"><span className="filter-icon">≛</span> {t("Filtrar")}</button>
           <button className="filter-pill" type="button"><span className="sort-icon">↕</span> {t("Ordenar")}</button>
-          {categories.map((category) => (
+          {shownCategories.map((category) => (
             <button
               key={category}
               className={`filter-pill category-pill${activeCategory === category ? " selected" : ""}`}
@@ -632,6 +831,15 @@ export default function Storefront() {
           <button className="filter-pill" type="button">{t("Largo")}</button>
         </div>
 
+        {promotions.length > 0 && photoSearchState === "idle" && !search && (
+          <ul className="promo-strip" aria-label={t("Combos de hoy")}>
+            {promotions.map((promotion) => {
+              const product = availableProducts.find((item) => promotion.products.includes(item.id));
+              return product && <li key={promotion.id}><button type="button" onClick={(event) => openQuickView(product, event.currentTarget)}><span aria-hidden="true">🎁</span> <strong>{t(promotion.name)}</strong>{promotion.ends_at && <small>{t("Hasta el {date}", { date: longDate(promotion.ends_at) })}</small>}</button></li>;
+            })}
+          </ul>
+        )}
+
         {photoPreview && (
           <div className="photo-search-panel" aria-live="polite">
             <Image className="photo-search-preview" src={photoPreview} alt={t("Foto elegida para buscar artículos")} width={88} height={88} unoptimized />
@@ -648,7 +856,7 @@ export default function Storefront() {
                 {photoSearchState === "searching"
                   ? t("Estamos comparando tu foto con los artículos de Winkel.")
                   : photoSearchState === "results"
-                    ? t("Encontramos estas opciones en la tienda.")
+                    ? t(exactPhotoMatches.length > 0 ? "Encontramos el mismo artículo." : photoMatches.length > 0 ? "Encontramos estas opciones en la tienda." : "Por ahora no tenemos ese artículo ni uno parecido.")
                     : t("Prueba con otra foto más clara o vuelve a intentarlo.")}
               </p>
               <small>{t("La foto se envía a OpenAI para analizarla. Winkel no la guarda; OpenAI aplica sus propias políticas de retención.")}</small>
@@ -668,9 +876,7 @@ export default function Storefront() {
           <div className="product-grid">
             {productsToDisplay.map((product) => {
               const selection = selectionFor(product, selectionByProduct[product.id]);
-              const colorPhotos = (product.photos ?? [])
-                .filter((photo) => photo.color === selection.color)
-                .sort((first, second) => first.sort_order - second.sort_order);
+              const colorPhotos = photosFor(product, selection);
               const selectedPhoto = colorPhotos[selection.photoIndex];
               const productImage = selectedPhoto?.url ?? productPhotos[product.id];
 
@@ -680,7 +886,9 @@ export default function Storefront() {
                     {productImage
                       ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
                       : <span className="product-emoji">{product.emoji}</span>}
-                    {product.badge && <span className="product-badge">{t(product.badge)}</span>}
+                    {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
+                      ? <span className="product-badge is-exact">{t("El mismo artículo")}</span>
+                      : (stateOf(product.variants) || product.badge || promotionsOf(product.id).length > 0) && <span className="product-badge">{t(stateOf(product.variants) || product.badge || "Combo")}</span>}
                     <button
                       className={`product-favorite-button${favoriteProductIds.has(product.id) ? " is-favorite" : ""}`}
                       type="button"
@@ -694,7 +902,7 @@ export default function Storefront() {
                   <div className="product-info">
                     <div className="product-title-row"><h3>{t(product.name)}</h3></div>
                     <p>{t(product.description)}</p>
-                    <strong className="product-price">{formatPrice(product.price)}</strong>
+                    <strong className="product-price">{product.offerPrice !== undefined && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(unitPrice(product, 1))}</strong>
                     <button
                       className="product-add-button"
                       type="button"
@@ -707,8 +915,8 @@ export default function Storefront() {
               );
             })}
           </div>
-        ) : photoSearchState === "searching" ? null : (
-          <div className="empty-search"><strong>{t("No encontramos ese producto")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); }}>{t("Ver todos")}</button></div>
+        ) : photoSearchState === "searching" ? null : publishedProducts === null ? <p>{t("Cargando…")}</p> : (
+          <div className="empty-search"><strong>{t("No encontramos ese producto")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); clearPhotoSearch(); }}>{t("Ver todos")}</button></div>
         )}
       </section>
 
@@ -756,25 +964,32 @@ export default function Storefront() {
               <span className="eyebrow">{t("DETALLES DEL PRODUCTO")}</span>
               <span className="quick-view-category">{t(quickViewProduct.category)}</span>
               <h2 id="quick-view-title">{t(quickViewProduct.name)}</h2>
-              <strong className="quick-view-price">{formatPrice(quickViewProduct.price)}</strong>
+              <strong className="quick-view-price">{quickViewPrice < quickViewProduct.price && <del>{formatPrice(quickViewProduct.price)}</del>} {formatPrice(quickViewPrice)}</strong>
+              {customer?.wholesale
+                ? <p className="cart-price-note is-active" role="status">✓ {t("Precio al por mayor")}</p>
+                : customer?.price_type !== "retail" && <p className="cart-price-note">{t("Desde {count} artículos, iguales o distintos, todo te sale al por mayor.", { count: wholesaleMinimum })}</p>}
+              {quickViewProduct.offerEndsAt && <p className="cart-price-note is-active">{t("Oferta válida hasta el {date}.", { date: longDate(quickViewProduct.offerEndsAt) })}</p>}
+              {promotionsOf(quickViewProduct.id).map((promotion) => <p className="cart-price-note is-active" key={promotion.id}><span aria-hidden="true">🎁</span> {t(promotion.name)}</p>)}
               <p className="quick-view-description">{t(quickViewProduct.description)}</p>
 
               {quickViewColors.length > 0 && (
                 <fieldset className="quick-view-option">
                   <legend>{t("Color")} <strong>{t(quickViewSelection.color)}</strong></legend>
-                  <div className="quick-view-choices">
+                  <div className="quick-view-choices color-choices">
                     {quickViewColors.map((color) => {
-                      const inStock = quickViewVariants.some((variant) => variant.color === color && variant.stock > 0);
+                      const [photo] = photosFor(quickViewProduct, { color, design: "" });
+                      const state = stateOf(quickViewVariants.filter((variant) => variant.color === color));
                       return (
                         <button
-                          className={quickViewSelection.color === color ? "selected" : ""}
+                          className={`${quickViewSelection.color === color ? "selected" : ""}${state === "Agotado" ? " is-out" : ""}`}
                           key={color}
                           type="button"
                           aria-pressed={quickViewSelection.color === color}
-                          disabled={!inStock}
+                          aria-label={state ? `${t(color)}: ${t(state)}` : t(color)}
+                          title={state ? `${t(color)}: ${t(state)}` : t(color)}
                           onClick={() => updateQuickViewSelection({ color, photoIndex: 0 })}
                         >
-                          {t(color)}
+                          <ColorCircle name={color} photo={photo?.url} swatch={photo?.swatch} />
                         </button>
                       );
                     })}
@@ -787,15 +1002,14 @@ export default function Storefront() {
                   <legend>{t("Diseño")} <strong>{t(quickViewSelection.design)}</strong></legend>
                   <div className="quick-view-choices">
                     {quickViewDesigns.map((design) => {
-                      const inStock = quickViewColorVariants.some((variant) => variant.design === design && variant.stock > 0);
+                      const state = stateOf(quickViewColorVariants.filter((variant) => variant.design === design));
                       return (
                         <button
-                          className={quickViewSelection.design === design ? "selected" : ""}
+                          className={`${quickViewSelection.design === design ? "selected" : ""}${state === "Agotado" ? " is-out" : ""}`}
                           key={design}
                           type="button"
                           aria-pressed={quickViewSelection.design === design}
-                          disabled={!inStock}
-                          onClick={() => updateQuickViewSelection({ design, size: "" })}
+                          onClick={() => updateQuickViewSelection({ design, size: "", ...(quickViewSelection.color ? {} : { photoIndex: 0 }) })}
                         >
                           {t(design)}
                         </button>
@@ -813,11 +1027,11 @@ export default function Storefront() {
                       const variant = quickViewDesignVariants.find((item) => item.size === size);
                       return (
                         <button
-                          className={quickViewSelection.size === size ? "selected" : ""}
+                          className={`${quickViewSelection.size === size ? "selected" : ""}${variant && stateOf([variant]) === "Agotado" ? " is-out" : ""}`}
                           key={size}
                           type="button"
                           aria-pressed={quickViewSelection.size === size}
-                          disabled={!variant || variant.stock === 0}
+                          disabled={!variant}
                           onClick={() => updateQuickViewSelection({ size })}
                         >
                           {size}
@@ -833,7 +1047,7 @@ export default function Storefront() {
                   {quickViewVariant
                     ? quickViewRemainingStock
                       ? t("{count} disponible(s)", { count: quickViewRemainingStock })
-                      : t("Agotado")
+                      : t(quickViewReserved ? "Reservado por otro cliente. Si se libera, volverá a estar disponible." : quickViewVariant.stock > 0 ? "Ya tienes en tu carrito todas las unidades disponibles." : "Agotado")
                     : t("Disponible para pedido")}
                 </div>
                 <div className="quick-view-quantity">
@@ -851,18 +1065,34 @@ export default function Storefront() {
                     <button
                       type="button"
                       aria-label={t("Aumentar cantidad")}
-                      disabled={quickViewRemainingStock !== undefined && quickViewQuantity >= quickViewRemainingStock}
+                      disabled={quickViewQuantity >= Math.min(quickViewRemainingStock ?? productLimit, quickViewAllowed)}
                       onClick={() => setQuickViewQuantity((quantity) => quantity + 1)}
                     >
                       +
                     </button>
                   </div>
                 </div>
-                <button className="product-add-button quick-view-add" type="button" disabled={!quickViewCanAdd} onClick={addQuickViewToCart}>
+                {quickViewUnavailable ? (
+                  <>
+                    <button className="product-add-button quick-view-add" type="button" disabled={quickViewWaiting} onClick={() => void askStockAlert([quickViewVariant])}>
+                      {t(quickViewWaiting ? "✓ Te avisaremos cuando vuelva" : customerCode ? "Notificarme cuando esté disponible" : "Inicia sesión para que te avisemos")}
+                    </button>
+                    {alertError && <p className="cart-price-note is-error" role="alert">{t("No pudimos guardar tu aviso. Inténtalo otra vez.")}</p>}
+                  </>
+                ) : <button className="product-add-button quick-view-add" type="button" disabled={!quickViewCanAdd} onClick={addQuickViewToCart}>
                   {quickViewCanAdd
-                    ? t("Añadir al carrito · {price}", { price: formatPrice(quickViewProduct.price * quickViewQuantity) })
-                    : t("Sin existencias disponibles")}
-                </button>
+                    ? t("Añadir al carrito · {price}", { price: formatPrice(quickViewPrice * quickViewQuantity) })
+                    : t(quickViewAllowed === 0 ? "Ya tienes el máximo de {count}" : "Sin existencias disponibles", { count: productLimit })}
+                </button>}
+                {quickViewAllowed <= quickViewQuantity && !quickViewUnavailable && <p className="cart-price-note">{t("El máximo es de {count} unidades de un mismo producto por pedido.", { count: productLimit })}</p>}
+                <div aria-live="polite">
+                  {quickViewAdded && (
+                    <div className="quick-view-added" key={quickViewAdded.id}>
+                      <span>✓ {t("Añadido al carrito")}: <strong>{quickViewAdded.text}</strong></span>
+                      <button type="button" onClick={openCartFromQuickView}>{t("Ver carrito")} ({itemCount})</button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </section>
@@ -871,17 +1101,34 @@ export default function Storefront() {
 
       <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} t={t} />
 
+      {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
+      {favoritesOpen && <FavoritesPanel favorites={favorites} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
+      {arrivedAlerts.length > 0 && !favoritesOpen && !cartOpen && !accountOpen && !quickViewProduct && <StockAlerts alerts={arrivedAlerts.filter((alert, index) => arrivedAlerts.findIndex((item) => item.product_id === alert.product_id) === index)} onSee={seeArrived} onClose={() => void closeStockAlerts(arrivedAlerts)} t={t} />}
+      {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
+        <div className="staff-dialog">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="reminder-title">
+            <h2 id="reminder-title">{t("Tu apartado está por vencer")}</h2>
+            <p>{t("Guardamos tus {count} artículos hasta el {date}. Finaliza tu pedido para no perderlos.", { count: reserved.units, date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>
+            <div className="staff-form-buttons">
+              <button className="staff-button" type="button" autoFocus onClick={() => { setReminderSeen(true); setQuickViewProduct(null); setCartOpen(true); }}>{t("Ver mi carrito")}</button>
+              <button className="staff-button is-light" type="button" onClick={() => setReminderSeen(true)}>{t("Ahora no")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer className="store-footer"><ProblemReport t={t} /></footer>
+      <WhatsAppChat product={quickViewProduct} t={t} />
+
       {cartOpen && (
         <div className="drawer-backdrop">
-          <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar carrito")} onClick={() => setCartOpen(false)} />
+          <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar carrito")} onClick={closeCart} />
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
-            <div className="drawer-heading"><div><span className="eyebrow">{t("TU SELECCIÓN")}</span><h2 id="cart-title">{t("Mi carrito")} <span>({itemCount})</span></h2></div><button className="close-button" type="button" aria-label={t("Cerrar")} onClick={() => setCartOpen(false)}>×</button></div>
+            <div className="drawer-heading"><div><span className="eyebrow">{t("TU SELECCIÓN")}</span><h2 id="cart-title">{t("Mi carrito")} <span>({itemCount})</span></h2></div><button className="close-button" type="button" aria-label={t("Cerrar")} onClick={closeCart}>×</button></div>
             {cartLines.length > 0 ? (
               <>
-                <div className="cart-items">{cartLines.map(({ key, product, quantity, selection }) => {
-                  const photo = (product.photos ?? [])
-                    .filter((item) => item.color === selection.color)
-                    .sort((first, second) => first.sort_order - second.sort_order)[0];
+                <div className="cart-items">{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {
+                  const photo = photosFor(product, selection)[0];
                   const normalizedSelection = selectionFor(product, selection);
                   const stockVariant = (product.variants ?? []).find((variant) =>
                     variant.color === normalizedSelection.color &&
@@ -899,21 +1146,73 @@ export default function Storefront() {
                       <div className="cart-item-details">
                         <strong>{t(product.name)}</strong>
                         {optionText && <span>{optionText}</span>}
-                        <span>{formatPrice(product.price)}</span>
+                        <span>{price < product.price && <del>{formatPrice(product.price)}</del>} {formatPrice(price)}</span>
                         <div className="quantity-control">
                           <button type="button" aria-label={t("Quitar una unidad de {name}", { name: t(product.name) })} onClick={() => changeSelectedQuantity(product, -1, normalizedSelection)}>−</button>
                           <span>{quantity}</span>
-                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={stockVariant !== undefined && quantity >= stockVariant.stock} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
+                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={(stockVariant !== undefined && quantity >= stockVariant.stock) || unitsInCart(product.id) >= productLimit} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
                         </div>
                       </div>
-                      <strong className="line-total">{formatPrice(product.price * quantity)}</strong>
+                      <div className="cart-item-end">
+                        <strong className="line-total">{formatPrice(price * quantity)}</strong>
+                        <RemoveButton label={t("Quitar {name} del carrito", { name: t(product.name) })} onClick={() => setQuantity(key, 0)} />
+                      </div>
                     </div>
                   );
                 })}</div>
-                <div className="cart-summary"><div className="subtotal-row"><span>{t("Subtotal")}</span><strong>{formatPrice(subtotal)}</strong></div><form className="order-form" onSubmit={sendOrder}><label>{t("Tu nombre")}<input required value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label><label>{t("Dirección de entrega")}<textarea required value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)} rows={2} /></label>{canSendOrder && <button className="primary-button checkout-button" type="submit">{t("Enviar pedido por WhatsApp")}</button>}</form></div>
+                <div className="cart-summary">
+                  {!signedIn && !customer?.wholesale && <p className="cart-price-note">{t("¿Ya eres cliente mayorista?")} <button type="button" onClick={openAccount}>{t("Iniciar sesión")}</button></p>}
+                  {cartError && <p className="cart-price-note is-error" role="alert">{t(orderErrorText(cartError))}</p>}
+                  {pricesFailed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus precios. Recarga la página.")}</p>}
+                  {customer?.wholesale && <p className="cart-price-note is-active" role="status">✓ {t("Tienes precios al por mayor en todos los productos.")}</p>}
+                  {itemCount < wholesaleMinimum && (!signedIn || (customer && !customer.price_type && !customer.wholesale)) && <p className="cart-price-note" role="status">{t(wholesaleMinimum - itemCount === 1 ? "Añade 1 artículo más, igual o distinto, y todo te sale al por mayor." : "Añade {count} artículos más, iguales o distintos, y todo te sale al por mayor.", { count: wholesaleMinimum - itemCount })}</p>}
+                  <p className={`cart-price-note${charges.promotion ? " is-active" : ""}`} role="status">
+                    {charges.promotion
+                      ? <>✓ {t("Tienes {percent}% de descuento y envío gratis.", { percent: promotionPercent })}</>
+                      : t("Añade {missing} más en productos sin oferta y recibe {percent}% de descuento y envío gratis. Es desde {minimum}.", { missing: formatPrice(charges.missing), percent: promotionPercent, minimum: formatPrice(promotionMinimum) })}
+                    {cartLines.some((line) => line.product.offerPrice !== undefined) && <> {t("Los productos en oferta no suman ni llevan descuento.")}</>}
+                  </p>
+                  {guestPromotions.map((promotion) => <p className="cart-price-note is-active" key={promotion.id}><span aria-hidden="true">🎁</span> {t(promotion.name)}. {t("Se aplica al entrar a tu cuenta.")}</p>)}
+                  {reserved?.promotions.filter((promotion) => promotion.missing > 0 && promotion.variants.length > 0).map((promotion) => (
+                    <div className="cart-gift" key={promotion.id}>
+                      <strong><span aria-hidden="true">🎁</span> {t(promotion.name)}</strong>
+                      <span>{t("Agrega {count} × {gift} de tu combo:", { count: promotion.missing, gift: t(promotion.gift) })}</span>
+                      <div>{promotion.variants.map((variant) => <button type="button" key={variant.id} disabled={savingCart} onClick={() => setVariant(variant.id, variant.quantity + Math.min(promotion.missing, variant.stock))}>{variant.name ? variant.name.split(" · ").map((text) => t(text)).join(" · ") : t("Agregar")}</button>)}</div>
+                    </div>
+                  ))}
+                  <div className="subtotal-row"><span>{t("Subtotal")}</span><strong>{formatPrice(charges.subtotal)}</strong></div>
+                  {reserved?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div className="subtotal-row" key={promotion.id}><span>🎁 {t(promotion.name)}</span><strong>−{formatPrice(promotion.amount)}</strong></div>)}
+                  {charges.discount > 0 && <div className="subtotal-row"><span>{t("Descuento")}</span><strong>−{formatPrice(charges.discount)}</strong></div>}
+                  <div className="subtotal-row"><span>{t("Envío")}</span><strong>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
+                  {deliveryDate && delivery.method === "delivery" && <p className="cart-price-note is-active">🚚 {t("Si finalizas tu pedido hoy, te llega aproximadamente el {date}.", { date: longDay(deliveryDate, language) })}</p>}
+                  {(charges.promotion || shippingRate !== null || reserved?.shipping_override != null) && <div className="subtotal-row is-total"><span>{t("Total")}</span><strong>{formatPrice(charges.total)}</strong></div>}
+                  {deposit > 0 && <div className="subtotal-row"><span>{t("Abonado")}</span><strong>−{formatPrice(deposit)}</strong></div>}
+                  {credit > 0 && <div className="subtotal-row"><span>{t("Tu saldo a favor")}</span><strong>−{formatPrice(credit)}</strong></div>}
+                  {deposit + credit > 0 && <div className="subtotal-row is-total"><span>{t("Por pagar")}</span><strong>{formatPrice(toPay)}</strong></div>}
+                  {!signedIn ? (
+                    <button className="primary-button checkout-button" type="button" onClick={openAccount}>{t("Inicia sesión para hacer tu pedido")}</button>
+                  ) : customer && !customer.code ? (
+                    <p className="cart-price-note is-error">{t("Tu cuenta no tiene un código de cliente activo. Comunícate con Winkel para hacer pedidos.")}</p>
+                  ) : (
+                    <form className="order-form" onSubmit={sendOrder}>
+                      {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}
+                      <DeliveryFields total={toPay} formatPrice={formatPrice} value={delivery} onChange={setDelivery} t={t} savedAddress={customer?.address} />
+                      {orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
+                      <button className="primary-button checkout-button" type="submit" disabled={!reserved || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : "Hacer pedido")}</button>
+                    </form>
+                  )}
+                </div>
               </>
+            ) : placedOrder ? (
+              <div className="empty-cart" role="status">
+                <strong>✓ {t("¡Pedido recibido!")}</strong>
+                <p>{t("Tu pedido es el número {number}, por un total de {total}.", { number: placedOrder.number, total: formatPrice(placedOrder.total) })}</p>
+                {placedOrder.date && <p>🚚 {t("Fecha aproximada de entrega:")} <strong>{longDay(placedOrder.date, language)}</strong></p>}
+                {placedOrder.inReview && <p>{t("Tu pago está en revisión. Puedes ver el estado en Mi cuenta.")}</p>}
+                <button className="primary-button" type="button" onClick={closeCart}>{t("Seguir comprando")}</button>
+              </div>
             ) : (
-              <div className="empty-cart"><strong>{t("Tu carrito está vacío")}</strong><button className="primary-button" type="button" onClick={() => setCartOpen(false)}>{t("Ir a la tienda")}</button></div>
+              <div className="empty-cart"><strong>{t("Tu carrito está vacío")}</strong><button className="primary-button" type="button" onClick={closeCart}>{t("Ir a la tienda")}</button></div>
             )}
           </aside>
         </div>

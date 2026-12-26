@@ -3,24 +3,58 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const rememberKey = "winkel-remember-session";
-const emailKey = "winkel-account-email";
+const accountsKey = "winkel-saved-accounts";
+
+// "token" es la llave de la sesión que se cerró en este dispositivo: permite volver
+// a entrar sin contraseña. Vacía, hay que escribirla. La contraseña nunca se guarda.
+export type SavedAccount = { email: string; name: string; token: string };
 
 let client: SupabaseClient | null | undefined;
+let sessionKey = "";
 
 export function shouldRememberSession() {
   return window.localStorage.getItem(rememberKey) !== "0";
 }
 
-export function getRememberedEmail() {
-  return window.localStorage.getItem(emailKey) ?? "";
+export function setRememberSession(remember: boolean) {
+  window.localStorage.setItem(rememberKey, remember ? "1" : "0");
 }
 
-// Solo se recuerda el correo. La contraseña nunca se guarda aquí: de eso se
-// encarga el gestor de contraseñas del navegador.
-export function setRememberSession(remember: boolean, email: string) {
-  window.localStorage.setItem(rememberKey, remember ? "1" : "0");
-  if (remember) window.localStorage.setItem(emailKey, email);
-  else window.localStorage.removeItem(emailKey);
+export function getSavedAccounts(): SavedAccount[] {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(accountsKey) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+export function forgetAccount(email: string) {
+  const accounts = getSavedAccounts().filter((account) => account.email !== email);
+  window.localStorage.setItem(accountsKey, JSON.stringify(accounts));
+  return accounts;
+}
+
+export function saveAccount(account: SavedAccount) {
+  const name = account.name || getSavedAccounts().find((saved) => saved.email === account.email)?.name || "";
+  const accounts = [{ ...account, name }, ...forgetAccount(account.email)];
+  window.localStorage.setItem(accountsKey, JSON.stringify(accounts));
+  return accounts;
+}
+
+// Con "recordar", la sesión se retira de la página pero no se anula en Supabase,
+// para poder elegir la cuenta de la lista. Sin "recordar", se anula.
+export async function signOutOfDevice(supabase: SupabaseClient, name: string) {
+  const { data } = await supabase.auth.getSession();
+  const email = data.session?.user.email;
+  if (data.session && email && shouldRememberSession()) {
+    saveAccount({ email, name, token: data.session.refresh_token });
+    sessionStore.removeItem(sessionKey);
+    return;
+  }
+  if (email) forgetAccount(email);
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) throw error;
 }
 
 // Con "recordar" la sesión sobrevive al cierre del navegador (localStorage);
@@ -50,6 +84,15 @@ export function getSupabaseBrowserClient() {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+  // Es el nombre que Supabase usa por defecto; aquí hace falta conocerlo.
+  if (url) sessionKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
+  if (url && typeof window !== "undefined") {
+    // Si la sesión se cierra en otra pestaña, esta no debe seguir abierta.
+    window.addEventListener("storage", (event) => {
+      if (event.key === sessionKey && event.newValue === null) window.location.reload();
+    });
+  }
+
   client = url && key
     ? createClient(url, key, {
         auth: {
@@ -57,6 +100,7 @@ export function getSupabaseBrowserClient() {
           detectSessionInUrl: true,
           persistSession: true,
           storage: sessionStore,
+          storageKey: sessionKey,
         },
       })
     : null;

@@ -1,0 +1,157 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useStaff } from "@/components/admin-shell";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+
+type PricedProduct = {
+  id: string;
+  name: string;
+  retail_price: number | null;
+  web_wanted: boolean;
+  needs_data: boolean;
+  cost_price: number | null;
+  offer_price: number | null;
+  inventory_wholesale_tiers: { min_quantity: number; price: number }[];
+};
+
+const tiers = [
+  { from: 1, label: "Precio 1", range: "1 a 2" },
+  { from: 3, label: "Precio 2", range: "3 a 5" },
+  { from: 6, label: "Precio 3", range: "6 a 11" },
+  { from: 12, label: "Precio 4", range: "12 o más" },
+] as const;
+const pageSize = 30;
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
+
+function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
+  const supabase = getSupabaseBrowserClient();
+  const [retail, setRetail] = useState(product.retail_price === null ? "" : String(Number(product.retail_price)));
+  const [prices, setPrices] = useState<string[]>(() => tiers.map((tier) => {
+    const saved = product.inventory_wholesale_tiers.find((item) => item.min_quantity === tier.from);
+    return saved ? String(Number(saved.price)) : "";
+  }));
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    const retailPrice = Number(retail);
+    const values = prices.map(Number);
+    const fail = (text: string) => setMessage({ text, failed: true });
+    if ([retailPrice, ...values].some((price) => !Number.isFinite(price) || price <= 0)) return fail("Escribe los cinco precios.");
+    if (values.some((price, index) => index > 0 && price > values[index - 1])) return fail("Al comprar más, el precio no puede subir. Revisa los precios 1 a 4.");
+    if (product.cost_price !== null && [retailPrice, ...values].some((price) => price < Number(product.cost_price))) return fail(`Ningún precio puede ser menor que el costo (${money(Number(product.cost_price))}).`);
+    if (product.offer_price !== null && Number(product.offer_price) >= retailPrice) return fail(`Está en oferta a ${money(Number(product.offer_price))}: el precio al detalle debe ser mayor. Quita antes la oferta en Ofertas.`);
+    setBusy(true);
+    setMessage(null);
+    const { error } = await supabase.rpc("admin_set_product_prices", { p_product: product.id, p_retail: retailPrice, p_prices: values });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudieron guardar los precios.", error);
+      return fail("No se pudieron guardar los precios. Inténtalo otra vez.");
+    }
+    setMessage({ text: product.web_wanted && !product.needs_data ? "Precios guardados. Este producto sale en la página web." : "Precios guardados. Este producto no sale en la página web.", failed: false });
+    onSaved({
+      ...product,
+      retail_price: retailPrice,
+      inventory_wholesale_tiers: tiers.map((tier, index) => ({ min_quantity: tier.from, price: values[index] })),
+    });
+  }
+
+  function priceInput(label: string, range: string, value: string, change: (value: string) => void) {
+    return (
+      <label key={label}>{label}<small>{range}</small>
+        <input required type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" aria-label={`${label} de ${product.name}`} value={value} onChange={(event) => { change(event.target.value); setMessage(null); }} />
+      </label>
+    );
+  }
+
+  return (
+    <li>
+      <form className="staff-prices" onSubmit={save}>
+        <div className="staff-price-name">
+          <strong>{product.name}</strong>
+          <small>{product.cost_price === null ? "Sin costo" : `Costo ${money(Number(product.cost_price))}`}</small>
+          {product.retail_price === null && <span className="staff-pill">Sin precio</span>}
+          {product.offer_price !== null && <Link className="staff-pill is-out" href="/admin/ofertas">Oferta: {money(Number(product.offer_price))}</Link>}
+        </div>
+        {priceInput("Al detalle", "Venta normal", retail, setRetail)}
+        {tiers.map((tier, index) => priceInput(tier.label, tier.range, prices[index], (value) => setPrices((current) => current.map((price, position) => position === index ? value : price))))}
+        <button className="staff-button" type="submit" disabled={busy} aria-label={`Guardar precios de ${product.name}`}>{busy ? "…" : "Guardar"}</button>
+      </form>
+      {message && <p className={message.failed ? "staff-price-error" : undefined} role={message.failed ? "alert" : "status"}>{message.text}</p>}
+    </li>
+  );
+}
+
+export default function AdminPrices() {
+  const staff = useStaff();
+  const supabase = getSupabaseBrowserClient();
+  const [products, setProducts] = useState<PricedProduct[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [limit, setLimit] = useState(pageSize);
+  const [errorMessage, setErrorMessage] = useState("");
+  // Al filtrar "sin precio", el que se acaba de guardar sigue a la vista.
+  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const isAdmin = staff.role === "admin";
+
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch("/api/inventory/products", {
+        headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+        cache: "no-store",
+      });
+      const result = await response.json() as { products?: PricedProduct[]; error?: string };
+      if (!response.ok || !result.products) throw new Error(result.error ?? `HTTP ${response.status}`);
+      setProducts(result.products.sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true })));
+    } catch (error) {
+      console.error("No se pudo cargar la lista de precios.", error);
+      setErrorMessage("No se pudo cargar la lista de precios. Recarga la página.");
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    if (isAdmin) void load();
+  }, [isAdmin, load]);
+
+  if (!isAdmin) return <p>Solo la administración puede cambiar los precios.</p>;
+
+  const query = plain(search.trim());
+  const visible = (products ?? []).filter((product) => plain(product.name).includes(query) && (!onlyMissing || product.retail_price === null || saved.has(product.id)));
+  const missing = (products ?? []).filter((product) => product.retail_price === null).length;
+
+  return (
+    <>
+      <h1>Lista de precios</h1>
+      <p className="staff-lead">{products ? `${products.length.toLocaleString("es-DO")} productos · ${missing.toLocaleString("es-DO")} sin precio` : "Cargando…"}</p>
+      {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      <section className="staff-card">
+        <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></label>
+        <label className="staff-check"><input type="checkbox" checked={onlyMissing} onChange={(event) => { setOnlyMissing(event.target.checked); setSaved(new Set()); setLimit(pageSize); }} />Solo sin precio</label>
+        <p>Los precios 1 a 4 son al por mayor: el precio de cada unidad según cuántas compre el cliente.</p>
+        <p>Las ofertas, liquidaciones y combos se ponen en <Link href="/admin/ofertas">Ofertas</Link>.</p>
+        <ul className="staff-price-list">
+          {visible.slice(0, limit).map((product) => (
+            <PriceRow
+              key={product.id}
+              product={product}
+              onSaved={(changed) => {
+                setSaved((current) => new Set(current).add(changed.id));
+                setProducts((current) => current?.map((item) => item.id === changed.id ? changed : item) ?? null);
+              }}
+            />
+          ))}
+        </ul>
+        {products && visible.length === 0 && <p>{products.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>}
+        {visible.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}
+      </section>
+    </>
+  );
+}

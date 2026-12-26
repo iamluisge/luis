@@ -1,0 +1,377 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { loadReminders, type Reminders } from "@/lib/load-reminders";
+import { loadNews } from "@/lib/staff-news";
+import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
+import { isStaffRole, markStaffDevice, staffRoleNames, type StaffRole } from "@/lib/staff";
+
+type Staff = { id: string; name: string; role: StaffRole };
+type Status = "loading" | "ready" | "forbidden" | "unavailable";
+type MenuLink = { label: string; href?: string; roles?: StaffRole[] };
+type MenuItem = { label: string; icon: string; href?: string; links?: MenuLink[]; roles?: StaffRole[]; notAdmin?: boolean };
+
+// "roles" indica quién lo ve además de la administración; una sección sale si se ve alguno de sus enlaces.
+// Un enlace sin "href" todavía no está construido y se muestra como "Pronto".
+const menu: MenuItem[] = [
+  { label: "Dashboard", icon: "M4 18a9 9 0 1 1 16 0ZM12 14l4-5", href: "/admin", roles: ["packer", "seller", "delivery"] },
+  { label: "Mis entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", href: "/admin/entregas", roles: ["delivery"], notAdmin: true },
+  { label: "Ruta del día", icon: "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7", href: "/admin/ruta", roles: ["delivery"], notAdmin: true },
+  { label: "Mi cuadre", icon: "M3 7h18v12H3ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 10h.01M18 16h.01", href: "/admin/cuadres", roles: ["delivery"], notAdmin: true },
+  { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
+  { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
+  { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
+  { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
+  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Entregar al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
+  { label: "Compras", icon: "M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01", links: [{ label: "Registrar compra", href: "/admin/compras" }, { label: "Historial de compras", href: "/admin/compras/historial" }] },
+  { label: "Cuentas x Cobrar", icon: "M4 4h16v16H4ZM12 8v8M8 12h8", links: [{ label: "Balances de clientes" }, { label: "Registrar cobro" }] },
+  { label: "Inventario", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [{ label: "Productos", href: "/admin/productos" }, { label: "Existencias", href: "/admin/existencias", roles: ["seller"] }, { label: "Lista de precios", href: "/admin/precios" }, { label: "Ofertas", href: "/admin/ofertas" }, { label: "Códigos de barra", href: "/admin/codigos" }, { label: "Ajustes de inventario" }] },
+  { label: "Cuentas x Pagar", icon: "M4 4h16v16H4ZM8 12h8", links: [{ label: "Balances de suplidores" }, { label: "Registrar pago" }] },
+  { label: "Finanzas/Banco", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [{ label: "Cuentas bancarias", href: "/admin/cuentas" }, { label: "Gastos" }] },
+  { label: "Contabilidad", icon: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 18h15M9 7h6", links: [{ label: "Catálogo de cuentas" }] },
+  { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Pagos de nómina" }] },
+  { label: "Caja", icon: "M3 8h18v12H3ZM9 8V5h6v3M3 13h18", links: [{ label: "Cuadres de delivery", href: "/admin/cuadres" }, { label: "Apertura y cierre" }, { label: "Movimientos" }] },
+  { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [{ label: "Datos de la empresa" }] },
+  { label: "Ayuda", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01", links: [{ label: "Problemas reportados", href: "/admin/problemas" }, { label: "Config. impresora", href: "/admin/impresora", roles: ["packer"] }] },
+];
+
+// La ventana de avisos sale al entrar: una vez por sesión del navegador y otra si cambia el día.
+const welcomeKey = "winkel-avisos-vistos";
+const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
+
+const StaffContext = createContext<Staff | null>(null);
+
+export function useStaff() {
+  const staff = useContext(StaffContext);
+  if (!staff) throw new Error("useStaff solo funciona dentro del sistema interno.");
+  return staff;
+}
+
+function Logo() {
+  return <Image className="staff-logo" src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority />;
+}
+
+function Icon({ path }: { path: string }) {
+  return <svg className="staff-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
+}
+
+function InstallNotice({ isAdmin, file }: { isAdmin: boolean; file: string }) {
+  if (!isAdmin) return <section className="staff-card"><h2>Panel en preparación</h2><p>La administración está terminando de configurarlo. Vuelve a entrar más tarde.</p></section>;
+  const project = process.env.NEXT_PUBLIC_SUPABASE_URL?.match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] ?? "_";
+  return (
+    <section className="staff-card">
+      <h2>Falta un paso: preparar la base de datos</h2>
+      <ol>
+        <li>Abre el archivo <strong>{file}</strong> del proyecto y copia todo su contenido.</li>
+        <li>Pégalo en el editor SQL de Supabase y pulsa <strong>Run</strong> una sola vez.</li>
+        <li>Vuelve aquí y pulsa <strong>Comprobar</strong>.</li>
+      </ol>
+      <div className="staff-form-buttons">
+        <a className="staff-button" href={`https://supabase.com/dashboard/project/${project}/sql/new`} target="_blank" rel="noreferrer">Abrir Supabase</a>
+        <button className="staff-button is-light" type="button" onClick={() => window.location.reload()}>Comprobar</button>
+      </div>
+    </section>
+  );
+}
+
+function normalize(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+}
+
+export default function AdminShell({ children }: { children: ReactNode }) {
+  const supabase = getSupabaseBrowserClient();
+  const pathname = usePathname();
+  const [status, setStatus] = useState<Status>("loading");
+  const [staff, setStaff] = useState<Staff | null>(null);
+  const [missingFile, setMissingFile] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [pendingOrders, setPendingOrders] = useState(0);
+  const [dueOrders, setDueOrders] = useState(0);
+  const [news, setNews] = useState(0);
+  const [paymentsToReview, setPaymentsToReview] = useState(0);
+  const [transfersToReview, setTransfersToReview] = useState(0);
+  const [undelivered, setUndelivered] = useState(0);
+  const [reminders, setReminders] = useState<Reminders | null>(null);
+  const [welcomed, setWelcomed] = useState(true);
+  const [menuSearch, setMenuSearch] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!supabase) {
+      setStatus("unavailable");
+      return;
+    }
+    let active = true;
+    async function loadStaff(client: NonNullable<typeof supabase>) {
+      const { data, error } = await client.auth.getSession();
+      if (!active) return;
+      if (error) {
+        console.error("No se pudo recuperar la sesión del sistema interno.", error);
+        setStatus("unavailable");
+        return;
+      }
+      if (!data.session) {
+        markStaffDevice(false);
+        window.location.replace("/?account=login");
+        return;
+      }
+      const { user } = data.session;
+      const { data: profile, error: profileError } = await client
+        .from("profiles")
+        .select("full_name, role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (!active) return;
+      if (profileError) {
+        console.error("No se pudo comprobar el rol del sistema interno.", profileError);
+        setStatus("unavailable");
+        return;
+      }
+      if (!isStaffRole(profile?.role)) {
+        markStaffDevice(false);
+        setStatus("forbidden");
+        return;
+      }
+      markStaffDevice(true);
+      const { error: installError } = await client.from("staff_news_seen").select("kind").limit(1);
+      if (!active) return;
+      setMissingFile(installError?.code === "PGRST205" ? "supabase/migrations/20261226200000_news_center.sql" : "");
+      setStaff({ id: user.id, name: profile.full_name || user.email || "", role: profile.role });
+      setStatus("ready");
+    }
+    void loadStaff(supabase);
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "SIGNED_OUT") return;
+      markStaffDevice(false);
+      window.location.replace("/?account=login");
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [supabase]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setMenuSearch("");
+  }, [pathname]);
+
+  // Avisa de los pedidos confirmados y de los apartados por vencer: al cambiar de pantalla y cada minuto.
+  const isAdmin = staff?.role === "admin";
+  const seesOrders = status === "ready" && !missingFile && staff !== null && staff.role !== "delivery";
+  useEffect(() => {
+    if (!supabase || !seesOrders) return;
+    let active = true;
+    async function count(client: NonNullable<typeof supabase>) {
+      const { data, error } = await client.rpc("order_counts");
+      if (error) return console.error("No se pudieron contar los pedidos.", error);
+      if (!active) return;
+      const counts = data as { confirmed?: number; payment_review?: number; due: number; transfers: number };
+      setPendingOrders(counts.confirmed ?? 0);
+      setDueOrders(counts.due);
+      setPaymentsToReview(counts.payment_review ?? 0);
+      setTransfersToReview(counts.transfers);
+      if (!isAdmin) return;
+      const { count: failed, error: failedError } = await client.from("delivery_attempts").select("id", { count: "exact", head: true }).is("reviewed_at", null);
+      if (failedError) console.error("No se pudieron contar los pedidos no entregados.", failedError);
+      else if (active) setUndelivered(failed ?? 0);
+    }
+    const refresh = () => void count(supabase);
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("winkel-orders", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("winkel-orders", refresh);
+    };
+  }, [isAdmin, pathname, seesOrders, supabase]);
+
+  // Rutas que se confirman hoy, apartados por vencer y clientes que ya respondieron.
+  const contactsCustomers = seesOrders && staff !== null && staff.role !== "packer";
+  useEffect(() => {
+    if (!contactsCustomers) return;
+    let active = true;
+    const refresh = () => void loadReminders().then((next) => {
+      if (!active) return;
+      setReminders(next);
+      setWelcomed(window.sessionStorage.getItem(welcomeKey) === storeDay());
+    }, (error) => console.error("No se pudieron cargar los avisos de hoy.", error));
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [contactsCustomers]);
+
+  // Las novedades pendientes de cada quien.
+  const seesNews = status === "ready" && !missingFile;
+  const staffId = staff?.id;
+  useEffect(() => {
+    if (!supabase || !seesNews || !staffId) return;
+    let active = true;
+    const refresh = async () => {
+      const [{ count, error }, topics] = await Promise.all([
+        supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("recipient_id", staffId).is("done_at", null),
+        loadNews().catch((cause) => { console.error("No se pudieron cargar las noticias.", cause); return []; }),
+      ]);
+      if (error) console.error("No se pudieron contar las novedades.", error);
+      else if (active) setNews((count ?? 0) + topics.filter((topic) => topic.unseen > 0).length);
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("winkel-news", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("winkel-news", refresh);
+    };
+  }, [pathname, seesNews, staffId, supabase]);
+
+  useEffect(() => setCollapsed(window.localStorage.getItem("winkel-menu") === "collapsed"), []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
+
+  async function signOut() {
+    if (!supabase || !staff) return;
+    try {
+      await signOutOfDevice(supabase, staff.name);
+    } catch (error) {
+      console.error("No se pudo cerrar la sesión del sistema interno.", error);
+      return;
+    }
+    window.sessionStorage.removeItem(welcomeKey);
+    markStaffDevice(false);
+    window.location.replace("/?account=login");
+  }
+
+  function closeWelcome() {
+    window.sessionStorage.setItem(welcomeKey, storeDay());
+    setWelcomed(true);
+  }
+
+  function toggleCollapsed() {
+    window.localStorage.setItem("winkel-menu", collapsed ? "open" : "collapsed");
+    setCollapsed(!collapsed);
+  }
+
+  function toggleGroup(label: string, open: boolean) {
+    if (collapsed) toggleCollapsed();
+    setOpenGroups((groups) => ({ ...groups, [label]: collapsed || !open }));
+  }
+
+  if (status !== "ready" || !staff) {
+    return (
+      <main className="staff-gate">
+        <Logo />
+        {status === "loading" && <p>Verificando acceso…</p>}
+        {status === "unavailable" && (
+          <>
+            <strong>No se pudo verificar tu acceso.</strong>
+            <p>Comprueba tu conexión e inténtalo otra vez.</p>
+            <button className="staff-button" type="button" onClick={() => window.location.reload()}>Reintentar</button>
+          </>
+        )}
+        {status === "forbidden" && (
+          <>
+            <strong>Esta cuenta no tiene acceso al sistema.</strong>
+            <p>Pide a la administración de Winkel que autorice tu cuenta.</p>
+            <Link className="staff-button" href="/">Ir a la tienda</Link>
+          </>
+        )}
+      </main>
+    );
+  }
+
+  const allowed = (entry: MenuLink | MenuItem) => staff.role === "admin" ? !("notAdmin" in entry) : entry.roles?.includes(staff.role) ?? false;
+  const pages = menu.flatMap((item) => item.links ?? [item]).filter((entry) => entry.href === pathname);
+  const denied = pages.length > 0 && !pages.some(allowed);
+  const query = normalize(menuSearch.trim());
+  const items = menu
+    .map((item) => ({ ...item, links: item.links?.filter(allowed) }))
+    .filter((item) => item.links ? item.links.length > 0 : allowed(item))
+    .flatMap((item) => {
+      if (!query || normalize(item.label).includes(query)) return [item];
+      const links = item.links?.filter((link) => normalize(link.label).includes(query)) ?? [];
+      return links.length > 0 ? [{ ...item, links }] : [];
+    });
+  const section = menu.find((item) => (item.href === pathname && allowed(item)) || item.links?.some((link) => link.href === pathname));
+  const pageName = section?.links?.find((link) => link.href === pathname)?.label ?? section?.label;
+  const answered = reminders?.routes.flatMap((route) => route.customers).filter((order) => order.reply === "yes" || order.reply === "more").length ?? 0;
+  const showWelcome = !welcomed && reminders !== null && (reminders.routes.length > 0 || reminders.due.length > 0);
+  const initials = staff.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+
+  return (
+    <StaffContext.Provider value={staff}>
+      <div className={`staff-app${menuOpen ? " menu-open" : ""}${collapsed ? " menu-collapsed" : ""}`}>
+        <aside className="staff-sidebar" id="staff-menu">
+          <Link className="staff-logo-link" href="/admin" aria-label="Winkel, ir al inicio"><Logo /></Link>
+          <label className="staff-search">
+            <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l4 4" />
+            <input type="search" aria-label="Buscar en el menú" placeholder="Buscar en el menú" value={menuSearch} onChange={(event) => setMenuSearch(event.target.value)} />
+          </label>
+          <nav aria-label="Menú principal">
+            {items.map((item) => {
+              if (item.href) {
+                return <Link key={item.label} className="staff-item" href={item.href} title={item.label} aria-current={pathname === item.href ? "page" : undefined}><Icon path={item.icon} /><span>{item.label}{news > 0 && item.href === "/admin/novedades" && <b className="staff-count">{news}</b>}</span></Link>;
+              }
+              const active = item.label === section?.label;
+              const open = query !== "" || (openGroups[item.label] ?? active);
+              return (
+                <div key={item.label}>
+                  <button className={`staff-item${active ? " is-active" : ""}`} type="button" title={item.label} aria-expanded={open} onClick={() => toggleGroup(item.label, open)}>
+                    <Icon path={item.icon} /><span>{item.label}{pendingOrders > 0 && item.label === "Facturación" && <b className="staff-count">{pendingOrders}</b>}</span><Icon path="M9 6l6 6-6 6" />
+                  </button>
+                  {open && (
+                    <div className="staff-sublist">
+                      {item.links?.map((link) => link.href
+                        ? <Link key={link.label} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>{link.label}{pendingOrders > 0 && link.href === "/admin/pedidos" && <b className="staff-count">{pendingOrders}</b>}</Link>
+                        : <span key={link.label}>{link.label} <small>Pronto</small></span>)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {items.length === 0 && <p>No hay opciones con ese nombre.</p>}
+          </nav>
+        </aside>
+        <button className="staff-backdrop" type="button" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} />
+        <div className="staff-main">
+          <header className="staff-topbar">
+            <button className="staff-icon-button staff-menu-toggle" type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="staff-menu" onClick={() => setMenuOpen(true)}><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
+            <button className="staff-icon-button staff-collapse" type="button" aria-label={collapsed ? "Ampliar menú" : "Reducir menú"} aria-expanded={!collapsed} aria-controls="staff-menu" onClick={toggleCollapsed}><Icon path="M4 5h16v14H4ZM10 5v14" /></button>
+            <strong className="staff-page-name">{pageName}</strong>
+            <Link className="staff-icon-button" href="/?ver=tienda" target="_blank" aria-label="Ver la tienda web" title="Ver la tienda web"><Icon path="M4 10v10h16V10M3 10l2-6h14l2 6ZM10 20v-6h4v6" /></Link>
+            <span className="staff-avatar" aria-hidden="true">{initials || "W"}</span>
+            <span className="staff-user"><strong>{staff.name}</strong><small>{staffRoleNames[staff.role]}</small></span>
+            <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
+          </header>
+          <main className="staff-content">{news > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
+        </div>
+        {showWelcome && (
+          <div className="staff-dialog">
+            <div className="welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+              <h2 id="welcome-title">{reminders.routes.length > 0 ? "Hoy se están preparando los pedidos de:" : "Avisos de hoy"}</h2>
+              {reminders.routes.length > 0 && <ul>{reminders.routes.map((route) => <li key={route.id}><strong>{route.name}</strong><span>{route.customers.length === 0 ? "Sin apartados abiertos" : route.customers.length === 1 ? "1 cliente con apartado" : `${route.customers.length} clientes con apartado`}</span></li>)}</ul>}
+              {reminders.routes.length > 0 && <p>Comunícate con tus clientes de estas zonas para finalizar sus pedidos hoy.</p>}
+              {reminders.due.length > 0 && <p className="voucher-alert"><strong>{reminders.due.length === 1 ? "Tienes 1 apartado próximo a vencer." : `Tienes ${reminders.due.length} apartados próximos a vencer.`}</strong> Puedes avisarles a todos a la vez por WhatsApp.</p>}
+              <div className="staff-form-buttons"><Link className="staff-button" href="/admin/avisos" onClick={closeWelcome}>Ver la lista y escribirles</Link><button className="staff-button is-light" type="button" autoFocus onClick={closeWelcome}>Ahora no</button></div>
+            </div>
+          </div>
+        )}
+      </div>
+    </StaffContext.Provider>
+  );
+}

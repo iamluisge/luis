@@ -1,0 +1,192 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useStaff } from "@/components/admin-shell";
+import { ReturnRow } from "@/components/admin-returns";
+import ProofPhoto from "@/components/proof-photo";
+import { attemptText, type Attempt } from "@/lib/deliveries";
+import { invoiceName, money, shortDate } from "@/lib/orders";
+import type { ReturnRequest } from "@/lib/returns";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+
+type Row = { id: string; number: number; invoice_number: number; collected_at: string; customer: string; payment_method: "cash" | "transfer" | "mixed"; cash: number; transfer: number; deposit: number; total: number };
+type Settlement = { id: string; number: number; created_at: string; cash: number; received: number; note: string | null; created_by_name: string | null; rows: Row[] };
+type Undelivered = { id: string; number: number; customer: string; total: number; attempt: Attempt | null };
+type Report = { pending: Row[]; settlements: Settlement[]; undelivered: Undelivered[]; returns: ReturnRequest[] };
+
+const methods = { cash: "Efectivo", transfer: "Transferencia", mixed: "Mixto" };
+const sum = (rows: Row[], key: "cash" | "transfer" | "deposit" | "total") => Math.round(rows.reduce((total, row) => total + Number(row[key]) * 100, 0)) / 100;
+// El día en República Dominicana, como "2026-12-26".
+const dayOf = (date: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date(date));
+
+function Invoices({ rows }: { rows: Row[] }) {
+  return (
+    <div className="settlement-table">
+      <table>
+        <thead><tr><th>Factura</th><th>Cobrado</th><th>Cliente</th><th>Pago</th><th>Efectivo</th><th>Transferencia</th><th>Abonos antes</th><th>Total</th></tr></thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td data-label="Factura"><strong>{invoiceName(row.invoice_number)}</strong><small>Pedido {row.number}</small></td>
+              <td data-label="Cobrado">{shortDate(row.collected_at)}</td>
+              <td data-label="Cliente">{row.customer}</td>
+              <td data-label="Pago"><span className="staff-pill is-route">{Number(row.cash) === 0 && Number(row.transfer) === 0 ? "Pagado antes" : methods[row.payment_method]}</span></td>
+              <td data-label="Efectivo"><strong>{money(Number(row.cash))}</strong></td>
+              <td data-label="Transferencia">{money(Number(row.transfer))}</td>
+              <td data-label="Abonos antes">{money(Number(row.deposit))}</td>
+              <td data-label="Total">{money(Number(row.total))}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr><td data-label="">Total · {rows.length} {rows.length === 1 ? "factura" : "facturas"}</td><td /><td /><td /><td data-label="Efectivo">{money(sum(rows, "cash"))}</td><td data-label="Transferencia">{money(sum(rows, "transfer"))}</td><td data-label="Abonos antes">{money(sum(rows, "deposit"))}</td><td data-label="Total">{money(sum(rows, "total"))}</td></tr></tfoot>
+      </table>
+    </div>
+  );
+}
+
+/** Lo que cada delivery cobró y debe llevar a la tienda. */
+export default function AdminSettlements() {
+  const staff = useStaff();
+  const supabase = getSupabaseBrowserClient();
+  const isAdmin = staff.role === "admin";
+  const canUse = isAdmin || staff.role === "delivery";
+  const [drivers, setDrivers] = useState<{ id: string; full_name: string }[]>([]);
+  const [driver, setDriver] = useState("");
+  const [report, setReport] = useState<Report | null>(null);
+  const [until, setUntil] = useState("");
+  const [received, setReceived] = useState("");
+  const [note, setNote] = useState("");
+  const [seen, setSeen] = useState<Undelivered | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const lastRequest = useRef(0);
+
+  useEffect(() => {
+    if (!isAdmin || !supabase) return;
+    void supabase.from("profiles").select("id, full_name").eq("role", "delivery").order("full_name").then(({ data, error }) => {
+      if (error) {
+        console.error("No se pudieron cargar los delivery.", error);
+        setErrorMessage("No se pudieron cargar los delivery. Recarga la página.");
+      }
+      setDrivers(data ?? []);
+      if (data?.length === 1) setDriver(data[0].id);
+    });
+  }, [isAdmin, supabase]);
+
+  const load = useCallback(async () => {
+    if (!supabase || (isAdmin && !driver)) return;
+    const request = ++lastRequest.current;
+    const { data, error } = await supabase.rpc("delivery_report", { p_driver: driver || null });
+    if (request !== lastRequest.current) return;
+    if (error) {
+      console.error("No se pudo cargar el cuadre.", error);
+      setErrorMessage("No se pudo cargar el cuadre. Recarga la página.");
+    } else setReport(data as Report);
+  }, [driver, isAdmin, supabase]);
+
+  useEffect(() => {
+    if (canUse) void load();
+  }, [canUse, load]);
+
+  if (!canUse) return <p>Tu puesto no tiene acceso a los cuadres.</p>;
+
+  const pending = (report?.pending ?? []).filter((row) => !until || dayOf(row.collected_at) <= until);
+  const cash = sum(pending, "cash");
+  const difference = received.trim() === "" ? 0 : Math.round((Number(received) - cash) * 100) / 100;
+
+  async function close(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || pending.length === 0) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { data, error } = await supabase.rpc("admin_close_settlement", { p_driver: driver, p_orders: pending.map((row) => row.id), p_received: Number(received), p_note: note });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo cerrar el cuadre.", error);
+      setErrorMessage(error.message.includes("WRONG_STATUS") ? "Alguna factura cambió. Recarga la página y revísalo otra vez." : "No se pudo cerrar el cuadre. Inténtalo otra vez.");
+      return;
+    }
+    setNotice(`Cuadre N.º ${data} cerrado. Sus pedidos quedaron facturados.`);
+    setReceived("");
+    setNote("");
+    window.dispatchEvent(new Event("winkel-orders"));
+    await load();
+  }
+
+  return (
+    <>
+      <div className="staff-heading"><h1>{isAdmin ? "Cuadres de delivery" : "Mi cuadre"}</h1><button className="staff-button is-light" type="button" onClick={() => void load()}>Actualizar</button></div>
+      {notice && <p className="staff-card" role="status">{notice}</p>}
+      {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {isAdmin && (
+        <section className="staff-card settlement-filters">
+          <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setReport(null); setNotice(""); setErrorMessage(""); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
+          <label className="staff-field">Cobrado hasta (opcional)<input type="date" value={until} onChange={(event) => setUntil(event.target.value)} /></label>
+        </section>
+      )}
+      {report && (
+        <>
+          <section className="staff-card">
+            <div className="settlement-total">
+              <span>{isAdmin ? "Debe entregar en efectivo" : "Debes entregar a la tienda"}<strong>{money(cash)}</strong></span>
+              <span>Por transferencia, ya confirmado<strong>{money(sum(pending, "transfer"))}</strong></span>
+              <span>Entregados<strong>{pending.length}</strong></span>
+              <span>Sin entregar<strong>{report.undelivered.length}</strong></span>
+            </div>
+            {pending.length === 0 ? <p>No hay pedidos cobrados por entregar a la tienda.</p> : <Invoices rows={pending} />}
+          </section>
+          {report.returns.length > 0 && (
+            <section className="staff-card">
+              <h2>Artículos de devolución que {isAdmin ? "tiene el delivery" : "debes entregar en la tienda"}</h2>
+              <ul className="return-list">{report.returns.map((request) => <ReturnRow key={request.id} request={request} onChanged={(text) => { setNotice(text); void load(); }} />)}</ul>
+            </section>
+          )}
+          {report.undelivered.length > 0 && (
+            <section className="staff-card">
+              <h2>Pedidos sin entregar</h2>
+              {report.undelivered.some((order) => !order.attempt) && <p className="voucher-warning">{isAdmin ? "Hay pedidos sin la prueba de por qué no se entregaron." : "Si no pudiste entregar alguno, sube la prueba en Mis entregas."}</p>}
+              <ul className="staff-list">
+                {report.undelivered.map((order) => <li key={order.id}><span><strong>N.º {order.number} · {order.customer}</strong><small>{order.attempt ? `${attemptText(order.attempt)} · ${shortDate(order.attempt.created_at)}` : "Sin prueba todavía"}</small></span><span>{order.attempt ? <button className="staff-button is-light" type="button" onClick={() => setSeen(order)}>Ver prueba</button> : money(Number(order.total))}</span></li>)}
+              </ul>
+            </section>
+          )}
+          {isAdmin && pending.length > 0 && (
+            <form className="staff-card staff-form" onSubmit={close}>
+              <h2>Recibir el dinero y cerrar</h2>
+              <label>Dinero recibido (RD$)<input required type="number" inputMode="decimal" min={0} step="0.01" placeholder={String(cash)} value={received} onChange={(event) => setReceived(event.target.value)} /></label>
+              <label>Nota (opcional)<input maxLength={500} placeholder="Por ejemplo: lo depositó en el banco" value={note} onChange={(event) => setNote(event.target.value)} /></label>
+              {difference !== 0 && <p className="order-due" role="status">{difference < 0 ? `Faltan ${money(-difference)}.` : `Sobran ${money(difference)}.`} Quedará anotado en el cuadre.</p>}
+              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
+            </form>
+          )}
+          {report.settlements.length > 0 && (
+            <section className="staff-card">
+              <h2>Cuadres anteriores</h2>
+              {report.settlements.map((settlement) => {
+                const gap = Math.round((Number(settlement.received) - Number(settlement.cash)) * 100) / 100;
+                return (
+                  <details className="settlement-past" key={settlement.id}>
+                    <summary><strong>N.º {settlement.number}</strong><span>{shortDate(settlement.created_at)}</span><span>{money(Number(settlement.received))} recibidos{gap !== 0 && <small className="order-due">{gap < 0 ? `Faltaron ${money(-gap)}` : `Sobraron ${money(gap)}`}</small>}</span></summary>
+                    <p>Lo recibió {settlement.created_by_name}.{settlement.note && ` Nota: ${settlement.note}`}</p>
+                    <Invoices rows={settlement.rows} />
+                  </details>
+                );
+              })}
+            </section>
+          )}
+        </>
+      )}
+      {seen?.attempt && (
+        <div className="staff-dialog">
+          <div role="dialog" aria-modal="true" aria-labelledby="attempt-title">
+            <h2 id="attempt-title">Pedido N.º {seen.number} · {seen.customer}</h2>
+            <p>{attemptText(seen.attempt)}<br />{shortDate(seen.attempt.created_at)}</p>
+            <ProofPhoto path={seen.attempt.photo_path} alt="Prueba de que no se entregó" />
+            <button className="staff-button is-light" type="button" autoFocus onClick={() => setSeen(null)}>Cerrar</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

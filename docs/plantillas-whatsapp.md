@@ -1,0 +1,59 @@
+# Plantillas de WhatsApp de Winkel
+
+Se crean en WhaTicket con la conexión oficial, en idioma español. Meta las revisa antes de permitir su uso.
+Copia cada texto tal cual, con los números entre llaves. Meta pide un ejemplo para cada número: están debajo de cada texto.
+Cuando estén aprobadas, el identificador de cada una se pone en Vercel, en la variable indicada.
+
+## 1. Pedir la ubicación
+- Nombre: winkel_ubicacion
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_LOCATION
+
+Hola, {{1}}. Somos Winkel. Tu pedido número {{2}} sale para entrega {{3}}. Toca este enlace y envíanos la ubicación donde lo vas a recibir: {{4}} Así llegamos más rápido.
+
+Ejemplos: 1 = María, 2 = 125, 3 = mañana, 4 = https://www.winkel.com.do/ubicacion/ejemplo
+
+## 2. Prefactura y cambios del pedido
+- Nombre: winkel_pedido
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_ORDER
+
+Hola, {{1}}. Te escribimos de Winkel sobre tu compra. {{2}} Aquí puedes ver tu prefactura con todos los artículos y el total: {{3}} Gracias por comprar en Winkel.
+
+Ejemplos: 1 = María, 2 = Confirmamos tu pedido N.º 125 por RD$4,150.00., 3 = https://www.winkel.com.do/prefactura/ejemplo
+
+## 3. Apartado por vencer
+- Nombre: winkel_apartado_por_vencer
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_DUE
+
+Hola, {{1}}. Tu apartado número {{2}} en Winkel, de {{3}}, vence el {{4}}. Después de esa fecha se elimina. Responde a este mensaje para finalizar tu pedido y no perderlo.
+
+Ejemplos: 1 = María, 2 = 125, 3 = 6 artículos, 4 = domingo, 27 de diciembre
+
+## 4. Hoy se prepara la ruta
+- Nombre: winkel_ruta_de_hoy
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_ROUTE
+
+Hola, {{1}}. Hoy estamos preparando los pedidos de tu zona en Winkel. ¿Deseas recibir tu apartado número {{2}}, de {{3}}, en esta entrega? Responde hoy en este enlace: {{4}} Ahí mismo puedes decirnos si quieres agregar algo más.
+
+Ejemplos: 1 = María, 2 = 125, 3 = 6 artículos, 4 = https://www.winkel.com.do/confirmar/ejemplo
+
+## 5. Mayorista sin comprar
+- Nombre: winkel_te_esperamos
+- Categoría: Marketing
+- Variable en Vercel: WHATICKET_TEMPLATE_INACTIVE
+
+Hola, {{1}}. Hace unos días que no pasas por Winkel y queremos saber si todo va bien. Tenemos mercancía disponible con tus precios de mayorista. Mira lo que hay en {{2}} o responde a este mensaje y te ayudamos con tu próximo pedido.
+
+Ejemplos: 1 = María, 2 = https://www.winkel.com.do
+
+## 6. Problema reportado en la página (opcional, llega a administración)
+- Nombre: winkel_problema
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_PROBLEM
+
+Hola, {{1}}. Un cliente reportó el problema número {{2}} en la página de Winkel. Lo que escribió: {{3}} Lo reportó: {{4}}. Mira las fotos y videos aquí: {{5}} Es un aviso automático del sistema.
+
+Ejemplos: 1 = Administración, 2 = 1, 3 = No puedo agregar un producto al carrito., 4 = María, 5 = https://www.winkel.com.do/admin/problemas

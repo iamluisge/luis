@@ -1,0 +1,211 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AppliedPromotion } from "@/lib/offers";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+
+export type ServerCart = {
+  id: string;
+  number: number;
+  created_at: string;
+  units: number;
+  wholesale: boolean;
+  total: number;
+  source: "web" | "store";
+  discount: number;
+  shipping_cost: number;
+  promo_discount: number;
+  /** "variants": con qué opciones puede completar el regalo que le falta. */
+  promotions: (AppliedPromotion & { gift: string; variants: { id: string; name: string; stock: number; quantity: number }[] })[];
+  /** Abonos del cliente. */
+  paid: number;
+  /** Saldo a favor del cliente: se descuenta solo al confirmar. */
+  credit: number;
+  /** Lo que puso administración a mano; null es automático. */
+  shipping_override: number | null;
+  discount_override: number | null;
+  note: string | null;
+  province: string | null;
+  municipality: string | null;
+  delivery: { province: string; municipality: string; sector: string; address: string } | null;
+  items: {
+    variant_id: string;
+    product_id: string;
+    color: string;
+    design: string;
+    size: string;
+    product_name: string;
+    option_name: string;
+    quantity: number;
+    unit_price: number;
+    on_offer: boolean;
+    available: number;
+  }[];
+};
+type Cart = Record<string, number>;
+
+const storageKey = "winkel-cart";
+
+// Sin cuenta, el carrito vive en este navegador. Con cuenta de cliente es su
+// apartado: se guarda en el sistema y las unidades quedan reservadas.
+export function useCart({ customerCode, signedIn, ready, version, keyOf, variantOf, isStoredCart }: {
+  customerCode: string | null;
+  signedIn: boolean;
+  ready: boolean;
+  version: number;
+  keyOf: (item: ServerCart["items"][number]) => string;
+  variantOf: (key: string) => string | undefined;
+  isStoredCart: (value: unknown) => value is Cart;
+}) {
+  const [cart, setCartState] = useState<Cart>({});
+  const [reserved, setReserved] = useState<ServerCart | null>(null);
+  const [available, setAvailable] = useState<Record<string, number>>({});
+  const [errorCode, setErrorCode] = useState("");
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [saving, setSaving] = useState(0);
+  const cartRef = useRef<Cart>({});
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingRef = useRef(0);
+  const helpers = useRef({ keyOf, variantOf, isStoredCart });
+  helpers.current = { keyOf, variantOf, isStoredCart };
+
+  const show = useCallback((next: Cart) => {
+    cartRef.current = next;
+    setCartState(next);
+  }, []);
+
+  const readStored = useCallback((): Cart => {
+    try {
+      const stored: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "{}");
+      return helpers.current.isStoredCart(stored) ? stored : {};
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const showServer = useCallback((server: ServerCart | null) => {
+    setReserved(server);
+    show(Object.fromEntries((server?.items ?? []).map((item) => [helpers.current.keyOf(item), item.quantity])));
+    setAvailable((current) => ({ ...current, ...Object.fromEntries((server?.items ?? []).map((item) => [item.variant_id, item.available])) }));
+  }, [show]);
+
+  // Los cambios se guardan uno por uno y en orden, aunque se pulse muy rápido.
+  const enqueue = useCallback((work: () => Promise<void>) => {
+    pendingRef.current += 1;
+    setSaving((count) => count + 1);
+    queueRef.current = queueRef.current.then(work).catch((error: unknown) => {
+      console.error("No se pudo guardar el carrito.", error);
+      setErrorCode("SAVE_FAILED");
+    }).finally(() => {
+      pendingRef.current -= 1;
+      setSaving((count) => count - 1);
+    });
+    return queueRef.current;
+  }, []);
+
+  const save = useCallback(async (variantId: string, quantity: number) => {
+    const { data, error } = await getSupabaseBrowserClient()!.rpc("set_cart_item", { p_variant: variantId, p_quantity: quantity });
+    if (error) throw error;
+    const result = data as { cart: ServerCart | null; available: number };
+    setReserved(result.cart);
+    setAvailable((current) => ({ ...current, [variantId]: result.available }));
+    return result.cart;
+  }, []);
+
+  const reload = useCallback(async () => {
+    const { data, error } = await getSupabaseBrowserClient()!.rpc("get_cart");
+    if (error) throw error;
+    return data as ServerCart | null;
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setReserved(null);
+      setAvailable({});
+      setLoadedFor(null);
+      show(readStored());
+    }
+  }, [readStored, show, signedIn]);
+
+  useEffect(() => {
+    if (!customerCode || !ready) return;
+    let active = true;
+    void enqueue(async () => {
+      let server = await reload();
+      // Lo que eligió antes de entrar se suma a su apartado una sola vez.
+      const guest = readStored();
+      window.localStorage.removeItem(storageKey);
+      for (const [key, quantity] of Object.entries(guest)) {
+        const variantId = helpers.current.variantOf(key);
+        if (!variantId) continue;
+        const already = server?.items.find((item) => item.variant_id === variantId)?.quantity ?? 0;
+        try {
+          server = await save(variantId, already + quantity);
+        } catch (error) {
+          const { message = "", details } = error as { message?: string; details?: string };
+          console.warn("Un artículo del carrito no se pudo apartar.", error);
+          setErrorCode(message);
+          // Entre lo de antes y lo nuevo pasa del máximo: se aparta lo que cabe.
+          if (message.includes("PRODUCT_LIMIT") && Number(details) > already) server = await save(variantId, Number(details));
+        }
+      }
+      if (!active) return;
+      showServer(server);
+      setLoadedFor(customerCode);
+    });
+    return () => { active = false; };
+  }, [customerCode, enqueue, readStored, ready, reload, save, showServer, version]);
+
+  const isReserved = customerCode !== null && loadedFor === customerCode;
+
+  function setQuantity(key: string, quantity: number) {
+    const next = { ...cartRef.current };
+    if (quantity <= 0) delete next[key];
+    else next[key] = quantity;
+    show(next);
+    setErrorCode("");
+    if (!customerCode) {
+      window.localStorage.setItem(storageKey, JSON.stringify(next));
+      return;
+    }
+    // Lo que agregó la tienda puede no estar en el catálogo de la web.
+    const variantId = variantOf(key) ?? reserved?.items.find((item) => keyOf(item) === key)?.variant_id;
+    if (!variantId) return;
+    void enqueue(async () => {
+      try {
+        const server = await save(variantId, Math.max(0, quantity));
+        if (pendingRef.current === 1) showServer(server);
+      } catch (error) {
+        console.error("No se pudo apartar el artículo.", error);
+        setErrorCode((error as { message?: string }).message || "SAVE_FAILED");
+        showServer(await reload());
+      }
+    });
+  }
+
+  /** Deja un artículo en esa cantidad por su opción: sirve para los que no están en el catálogo. */
+  function setVariant(variantId: string, quantity: number) {
+    setErrorCode("");
+    void enqueue(async () => {
+      try {
+        const server = await save(variantId, Math.max(0, quantity));
+        if (pendingRef.current === 1) showServer(server);
+      } catch (error) {
+        console.error("No se pudo cambiar el artículo.", error);
+        setErrorCode((error as { message?: string }).message || "SAVE_FAILED");
+        showServer(await reload());
+      }
+    });
+  }
+
+  return {
+    cart,
+    reserved: isReserved ? reserved : null,
+    available,
+    errorCode,
+    saving: saving > 0,
+    setQuantity,
+    setVariant,
+    clear: () => showServer(null),
+  };
+}

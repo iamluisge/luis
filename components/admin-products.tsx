@@ -2,8 +2,13 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Category } from "@/app/data/products";
+import { isSingleColor } from "@/components/color-circle";
+import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
+import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
+import { colorSamples } from "@/lib/colors";
+import { productColor } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type InventoryVariant = { color: string; design: string; size: string; stock: number };
@@ -13,44 +18,27 @@ type InventoryProduct = {
   id: string;
   name: string;
   description: string;
-  category: Category;
-  retail_price: number;
+  category: Category | null;
+  retail_price: number | null;
+  needs_data: boolean;
   cost_price: number | null;
+  supplier: string | null;
   is_listed: boolean;
+  /** Se pidió mostrarlo; sale cuando tenga precio. */
+  web_wanted: boolean;
   inventory_variants: InventoryVariant[];
   inventory_wholesale_tiers: WholesaleTier[];
   photos: ProductPhoto[];
 };
+type Supplier = { id: string; name: string };
 type AdminProductsProps = { signInLink: ReactNode };
 
 type PageStatus = "loading" | "unauthenticated" | "forbidden" | "ready" | "unavailable";
 
-const categories: Category[] = ["Hogar", "Tecnología", "Moda", "Accesorios"];
-const wholesaleBreaks = [1, 3, 6, 12] as const;
-const maxPhotosPerColor = 8;
-const maxPhotoSize = 8 * 1024 * 1024;
-
-function parseOptions(value: string) {
-  return [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
-}
-
-function variantKey(color: string, design: string, size: string) {
-  return `${color.toLocaleLowerCase("es")}\u0000${design.toLocaleLowerCase("es")}\u0000${size.toLocaleLowerCase("es")}`;
-}
-
+const listSize = 40;
 function colorFolder(color: string) {
   return color.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "general";
-}
-
-function photoExtension(file: File) {
-  const extensions: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/avif": "avif",
-  };
-  return extensions[file.type];
 }
 
 function formatPrice(price: number) {
@@ -60,6 +48,8 @@ function formatPrice(price: number) {
     maximumFractionDigits: 2,
   }).format(price);
 }
+
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -72,32 +62,18 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [inventory, setInventory] = useState<InventoryProduct[]>([]);
+  const [completing, setCompleting] = useState<InventoryProduct | null>(null);
+  const [search, setSearch] = useState("");
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
+  const [limit, setLimit] = useState(listSize);
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<Category>("Moda");
+  const [aiFields, setAiFields] = useState<AiFieldsValue>(emptyAiFields);
+  const [formNumber, setFormNumber] = useState(0);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
   const [costPrice, setCostPrice] = useState("");
-  const [retailPrice, setRetailPrice] = useState("");
-  const [colors, setColors] = useState("");
-  const [designs, setDesigns] = useState("");
-  const [sizes, setSizes] = useState("");
-  const [photosByColor, setPhotosByColor] = useState<Record<string, File[]>>({});
-  const [stockByVariant, setStockByVariant] = useState<Record<string, string>>({});
-  const [tierPrices, setTierPrices] = useState(["", "", "", ""]);
-  const [isListed, setIsListed] = useState(false);
-  const colorOptions = useMemo(() => parseOptions(colors), [colors]);
-  const designOptions = useMemo(() => parseOptions(designs), [designs]);
-  const sizeOptions = useMemo(() => parseOptions(sizes), [sizes]);
-  const photoColorOptions = colorOptions.length > 0 ? colorOptions : [""];
-  const variants = useMemo(() => {
-    const colorValues = colorOptions.length > 0 ? colorOptions : [""];
-    const designValues = designOptions.length > 0 ? designOptions : [""];
-    const sizeValues = sizeOptions.length > 0 ? sizeOptions : [""];
-    return colorValues.flatMap((color) =>
-      designValues.flatMap((design) =>
-        sizeValues.map((size) => ({ color, design, size, key: variantKey(color, design, size) })),
-      ),
-    );
-  }, [colorOptions, designOptions, sizeOptions]);
+  const [showOnWeb, setShowOnWeb] = useState(false);
+  const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +109,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
       if (!active) return;
       setStatus("ready");
+      const { data: supplierRows, error: suppliersError } = await supabase
+        .from("suppliers").select("id, name").eq("is_active", true).order("name");
+      if (!active) return;
+      if (suppliersError) {
+        console.error("No se pudieron cargar los suplidores.", suppliersError);
+        setErrorMessage("No se pudieron cargar los suplidores. Recarga la página.");
+      } else setSuppliers(supplierRows);
       const response = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
         cache: "no-store",
@@ -154,33 +137,40 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     return () => { active = false; };
   }, [supabase]);
 
+  function openForm(product: InventoryProduct | null) {
+    setCompleting(product);
+    setName(product?.name ?? "");
+    setAiFields(emptyAiFields);
+    setFormNumber((current) => current + 1);
+    setSupplierId("");
+    setCostPrice(product?.cost_price == null ? "" : String(Number(product.cost_price)));
+    setOptions(emptyOptions);
+    setShowOnWeb(false);
+    setNotice("");
+    setErrorMessage("");
+  }
+
   async function registerProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || status !== "ready") return;
+    if (!supplierId) {
+      setErrorMessage("Elige el suplidor del producto.");
+      return;
+    }
     const cost = Number(costPrice);
-    const salePrice = Number(retailPrice);
     if (!Number.isFinite(cost) || cost <= 0) {
       setErrorMessage("El costo del artículo es obligatorio y debe ser mayor que cero.");
       return;
     }
-    if (!Number.isFinite(salePrice) || salePrice < cost) {
-      setErrorMessage("El precio de venta debe ser igual o mayor que el costo.");
+    const problem = optionsProblem(options);
+    if (problem) {
+      setErrorMessage(problem);
       return;
     }
-    if (variants.length > 250) {
-      setErrorMessage("Hay demasiadas combinaciones. Reduce los colores, diseños o tallas.");
-      return;
-    }
-    if (isListed && photoColorOptions.some((color) => (photosByColor[color] ?? []).length === 0)) {
-      setErrorMessage("Añade al menos una foto para cada color antes de publicar el producto.");
-      return;
-    }
-    if (photoColorOptions.reduce((total, color) => total + (photosByColor[color] ?? []).length, 0) > 50) {
-      setErrorMessage("Puedes subir hasta 50 fotos por producto.");
-      return;
-    }
-    if (tierPrices.some((price) => !Number.isFinite(Number(price)) || Number(price) < cost)) {
-      setErrorMessage("Cada precio por mayor debe ser igual o mayor que el costo.");
+
+    const pendingReview = aiFieldsProblem(aiFields);
+    if (pendingReview) {
+      setErrorMessage(pendingReview);
       return;
     }
 
@@ -196,22 +186,22 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         return;
       }
 
-      const productId = crypto.randomUUID();
+      const productId = completing?.id ?? crypto.randomUUID();
       const imageRows: { color: string; storagePath: string; sortOrder: number }[] = [];
-      for (const color of photoColorOptions) {
-        const files = photosByColor[color] ?? [];
+      for (const color of photoGroupsOf(options)) {
+        const files = options.photos[color];
         for (let index = 0; index < files.length; index += 1) {
           const file = files[index];
           const extension = photoExtension(file);
-          if (!extension || file.size > maxPhotoSize) {
-            if (uploadedPaths.length > 0) {
-              const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
-              if (cleanupError) console.error("No se pudieron limpiar las fotos incompletas.", cleanupError);
+          let swatch = "";
+          if (index === 0 && options.kinds?.includes("color") && isSingleColor(color)) {
+            try {
+              swatch = (await productColor(file, colorSamples[color])).replace("#", "-");
+            } catch (colorError) {
+              console.warn("No se pudo leer el color de la foto; se usará el del nombre.", colorError);
             }
-            setErrorMessage("Usa fotos JPG, PNG, WebP o AVIF de hasta 8 MB cada una.");
-            return;
           }
-          const storagePath = `${productId}/${colorFolder(color)}/${crypto.randomUUID()}.${extension}`;
+          const storagePath = `${productId}/${colorFolder(color)}/${crypto.randomUUID()}${swatch}.${extension}`;
           const { error: uploadError } = await supabase.storage
             .from("product-images")
             .upload(storagePath, file, { contentType: file.type, upsert: false });
@@ -242,22 +232,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
           product: {
             id: productId,
             name,
-            description,
-            category,
+            description: aiFields.description,
+            category: aiFields.category,
+            supplierId,
             costPrice: cost,
-            retailPrice: salePrice,
-            isListed,
+            showOnWeb,
           },
-          variants: variants.map(({ color, design, size, key }) => ({
-            color,
-            design,
-            size,
-            stock: Number(stockByVariant[key] ?? "0"),
-          })),
-          tiers: wholesaleBreaks.map((minQuantity, index) => ({
-            minQuantity,
-            price: Number(tierPrices[index]),
-          })),
+          variants: variantsOf(options),
           images: imageRows,
         }),
       });
@@ -275,19 +256,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         return;
       }
 
-      setName("");
-      setDescription("");
-      setCategory("Moda");
-      setCostPrice("");
-      setRetailPrice("");
-      setColors("");
-      setDesigns("");
-      setSizes("");
-      setPhotosByColor({});
-      setStockByVariant({});
-      setTierPrices(["", "", "", ""]);
-      setIsListed(false);
-      setNotice("Producto registrado correctamente.");
+      openForm(null);
+      const webNotice = !showOnWeb
+        ? "No sale en la página web."
+        : isRecord(result) && result.hidden
+        ? "No se pudo mostrar en la web: inténtalo desde la lista de productos."
+        : completing?.retail_price != null ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
+      setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice} Las cantidades se ponen en Compras → Registrar compra.`);
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
         cache: "no-store",
@@ -311,11 +286,28 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     }
   }
 
+  async function changeListed(product: InventoryProduct) {
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    const { error } = await supabase.rpc("admin_set_product_listed", { p_product: product.id, p_listed: !product.web_wanted });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo cambiar la publicación del producto.", error);
+      setErrorMessage("No se pudo cambiar la publicación. Revisa que el producto esté completo y tenga fotos.");
+      return;
+    }
+    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, web_wanted: !product.web_wanted, is_listed: !product.web_wanted && product.retail_price !== null } : item));
+    setNotice(product.web_wanted ? `${product.name} no sale en la web.` : product.retail_price === null ? `${product.name} saldrá en la web cuando le pongas los precios.` : `${product.name} ya sale en la web.`);
+  }
+
+  const query = plain(search.trim());
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && plain(product.name).includes(query));
+
   return (
-    <main className="inventory-page">
+    <div className="inventory-page">
       <header className="inventory-header">
-        <Link className="inventory-back" href="/">← Volver a la tienda</Link>
-        <span className="eyebrow">WINKEL · USO INTERNO</span>
         <h1>Productos e inventario</h1>
         <p>Organiza productos, fotos, variantes y precios desde un solo lugar.</p>
       </header>
@@ -340,138 +332,92 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         <div className="inventory-layout">
           <form className="inventory-card inventory-form" onSubmit={registerProduct}>
             <div className="inventory-section-heading">
-              <div><span className="eyebrow">NUEVO ARTÍCULO</span><h2>Registrar producto</h2></div>
+              <div><span className="eyebrow">{completing ? "POR COMPLETAR" : "NUEVO ARTÍCULO"}</span><h2>{completing ? "Completar producto" : "Registrar producto"}</h2></div>
+              {completing && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => openForm(null)}>Cancelar</button>}
             </div>
             <label>Nombre del producto<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label>
-            <label>Descripción<textarea maxLength={1000} rows={2} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Detalles que quieres mostrar en la tienda" /></label>
-            <label>Categoría<select value={category} onChange={(event) => setCategory(event.target.value as Category)}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Suplidor (obligatorio)<select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="" disabled>Elige el suplidor</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
+            <p className="inventory-price-hint">¿No está en la lista? Agrégalo en <Link href="/admin/suplidores">Suplidores</Link>.</p>
             <div className="inventory-field-row">
               <label>Costo del artículo (DOP)<input required type="number" min="0.01" step="0.01" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} placeholder="0.00" /></label>
-              <label>Precio de venta (DOP)<input required type="number" min="0.01" step="0.01" value={retailPrice} onChange={(event) => setRetailPrice(event.target.value)} placeholder="Debe ser igual o mayor que el costo" /></label>
             </div>
-            <p className="inventory-price-hint">El precio de venta y los precios por mayor no pueden ser menores que el costo.</p>
+            <p className="inventory-price-hint">Los precios de venta se ponen en <Link href="/admin/precios">Lista de precios</Link>.</p>
 
-            <fieldset className="inventory-fieldset">
-              <legend>Opciones y existencias</legend>
-              <p>Separa las opciones con comas. Cada combinación tendrá sus propias existencias; las fotos se comparten entre las tallas del mismo color.</p>
-              <div className="inventory-field-row inventory-variant-fields">
-                <label>Colores<input value={colors} onChange={(event) => setColors(event.target.value)} placeholder="Negro, Blanco, Rojo" /></label>
-                <label>Diseños (opcional)<input value={designs} onChange={(event) => setDesigns(event.target.value)} placeholder="Liso, Floral" /></label>
-                <label>Tallas (opcional)<input value={sizes} onChange={(event) => setSizes(event.target.value)} placeholder="S, M, L o 36, 37, 38" /></label>
+            <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
+
+            <ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} />
+            <ProductAiFields key={formNumber} photoGroups={photoGroupsOf(options).map((group) => options.photos[group] ?? [])} value={aiFields} onChange={setAiFields} />
+
+            <fieldset className="inventory-fieldset product-options">
+              <legend>¿Mostrar en la página web?</legend>
+              <div className="option-choices">
+                <button type="button" aria-pressed={!showOnWeb} onClick={() => setShowOnWeb(false)}>No mostrar</button>
+                <button type="button" aria-pressed={showOnWeb} onClick={() => setShowOnWeb(true)}>Sí, mostrar</button>
               </div>
-              <div className="inventory-photo-groups">
-                {photoColorOptions.map((color) => (
-                  <label className="inventory-photo-group" key={color || "general"}>
-                    <span>Fotos {color ? `del color ${color}` : "del producto"} <small>(hasta {maxPhotosPerColor})</small></span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      multiple
-                      onChange={(event) => {
-                        const files = Array.from(event.currentTarget.files ?? []);
-                        event.currentTarget.value = "";
-                        if (files.length > maxPhotosPerColor) {
-                          setErrorMessage(`Puedes elegir hasta ${maxPhotosPerColor} fotos por color.`);
-                          return;
-                        }
-                        if (files.some((file) => !photoExtension(file) || file.size > maxPhotoSize)) {
-                          setErrorMessage("Usa fotos JPG, PNG, WebP o AVIF de hasta 8 MB cada una.");
-                          return;
-                        }
-                        setErrorMessage("");
-                        setPhotosByColor((current) => ({ ...current, [color]: files }));
-                      }}
-                    />
-                    <small>{(photosByColor[color] ?? []).length > 0
-                      ? `${photosByColor[color].length} foto(s): ${(photosByColor[color] ?? []).map((file) => file.name).join(", ")}`
-                      : "Selecciona varias fotos para esta variante."}</small>
-                  </label>
-                ))}
-              </div>
-              <div className="inventory-stock-list">
-                {variants.map(({ color, design, size, key }) => (
-                  <label className="inventory-stock-row" key={key}>
-                    <span>{[color, design, size].filter(Boolean).join(" · ") || "General"}</span>
-                    <span>Unidades</span>
-                    <input
-                      aria-label={`Existencias ${[color, size].filter(Boolean).join(" ") || "general"}`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={stockByVariant[key] ?? "0"}
-                      onChange={(event) => setStockByVariant((current) => ({ ...current, [key]: event.target.value }))}
-                    />
-                  </label>
-                ))}
-              </div>
+              <p>{!showOnWeb
+                ? "Solo se vende en la tienda. Los clientes no lo verán en la página web."
+                : completing?.retail_price != null ? "Los clientes lo verán en la página web al guardarlo." : "Los clientes lo verán en la página web cuando le pongas los precios."}</p>
             </fieldset>
 
-            <fieldset className="inventory-fieldset">
-              <legend>Precios al por mayor (DOP)</legend>
-              <p>Cada precio se aplica desde esa cantidad hasta el próximo tramo.</p>
-              <div className="inventory-tier-grid">
-                {wholesaleBreaks.map((quantity, index) => (
-                  <label key={quantity}>Desde {quantity} {quantity === 1 ? "unidad" : "unidades"}
-                    <input
-                      required
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={tierPrices[index]}
-                      onChange={(event) => setTierPrices((current) => current.map((price, itemIndex) => itemIndex === index ? event.target.value : price))}
-                      placeholder="Precio por unidad"
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <label className="inventory-publish">
-              <input type="checkbox" checked={isListed} onChange={(event) => setIsListed(event.target.checked)} />
-              <span><strong>Publicar en la tienda web</strong><small>Si no se marca, quedará solo en el inventario físico.</small></span>
-            </label>
             {errorMessage && <p className="inventory-message inventory-error" role="alert">{errorMessage}</p>}
             {notice && <p className="inventory-message inventory-success" role="status">{notice}</p>}
             <button className="inventory-submit" type="submit" disabled={busy}>
-              {busy ? "Guardando…" : "Registrar producto"}
+              {busy ? "Guardando…" : completing ? "Guardar producto completo" : "Registrar producto"}
             </button>
           </form>
 
           <section className="inventory-card inventory-list">
             <div className="inventory-section-heading">
               <div><span className="eyebrow">CONTROL DE TIENDA</span><h2>Inventario registrado</h2></div>
-              <strong>{inventory.length}</strong>
+              <strong>{visible.length}</strong>
             </div>
-            {inventory.length === 0 ? (
-              <p className="inventory-empty">Todavía no hay productos registrados.</p>
+            <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
+            <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
+            {visible.length === 0 ? (
+              <p className="inventory-empty">{inventory.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>
             ) : (
               <div className="inventory-product-list">
-                {inventory.map((product) => {
+                {visible.slice(0, limit).map((product) => {
+                  if (product.needs_data) return (
+                    <article className="inventory-product" key={product.id}>
+                      <div className="inventory-product-heading">
+                        <div><h3>{product.name}</h3><span>{product.cost_price === null ? "Falta costo, suplidor, colores, tallas y fotos" : `Costo ${formatPrice(Number(product.cost_price))} · Falta suplidor, colores, tallas y fotos`}</span></div>
+                        <span className="staff-pill">Por completar</span>
+                      </div>
+                      <button className="staff-button is-light inventory-complete" type="button" disabled={busy} aria-label={`Completar ${product.name}`} onClick={() => { openForm(product); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Completar</button>
+                    </article>
+                  );
                   const totalStock = product.inventory_variants.reduce((total, variant) => total + variant.stock, 0);
                   return (
                     <article className="inventory-product" key={product.id}>
                       <div className="inventory-product-heading">
                         <div>
                           <h3>{product.name}</h3>
-                          <span>{product.category} · Venta {formatPrice(Number(product.retail_price))}</span>
+                          <span>{product.category} · {product.retail_price === null ? "Sin precio" : `Venta ${formatPrice(Number(product.retail_price))}`}</span>
                           <span>{product.cost_price === null ? "Costo pendiente" : `Costo ${formatPrice(Number(product.cost_price))}`}</span>
+                          <span>Suplidor: {product.supplier ?? "pendiente"}</span>
                         </div>
-                        <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : "Solo tienda"}</span>
+                        <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : product.web_wanted ? (product.retail_price === null ? "Web: falta precio" : "Oculto: 1 mes agotado") : "No sale en la web"}</span>
                       </div>
                       <div className="inventory-product-foot">
                         <span>{totalStock} unidades · {product.inventory_variants.length} variantes</span>
                         <span>Existencias: {product.inventory_variants.map((variant) => `${[variant.color, variant.design, variant.size].filter(Boolean).join(" ") || "General"} (${variant.stock})`).join(" · ")}</span>
                         <span>{product.photos.length} fotos · {new Set(product.photos.map((photo) => photo.color)).size} variante(s) con fotos</span>
-                        <span>Mayorista: {product.inventory_wholesale_tiers.map((tier) => `${tier.min_quantity}+ ${formatPrice(Number(tier.price))}`).join(" · ")}</span>
+                        <span>Al por mayor: {product.inventory_wholesale_tiers.length === 0 ? "sin precio" : product.inventory_wholesale_tiers.map((tier) => `${tier.min_quantity}+ ${formatPrice(Number(tier.price))}`).join(" · ")}</span>
+                      </div>
+                      <div className="inventory-product-buttons">
+                        {product.retail_price === null && <Link className="staff-button is-light" href="/admin/precios">Poner precios</Link>}
+                        {product.photos.length > 0 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void changeListed(product)}>{product.web_wanted ? "Quitar de la web" : "Mostrar en la web"}</button>}
                       </div>
                     </article>
                   );
                 })}
+                {visible.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + listSize)}>Ver más</button>}
               </div>
             )}
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 }
