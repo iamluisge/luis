@@ -26,9 +26,9 @@ export const canPromote = () => hasWhaticket() && Boolean(process.env[templates.
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
 
 /** Sube una foto y devuelve su clave, para mandarla con un mensaje. */
-export async function uploadPhoto(photo: ArrayBuffer, name: string) {
+export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "image/png") {
   const form = new FormData();
-  form.append("media", new Blob([photo], { type: "image/png" }), name);
+  form.append("media", new Blob([photo], { type }), name);
   const response = await fetch("https://api.whaticket.com/api/v1/medias", {
     method: "POST", headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(10_000), body: form,
   });
