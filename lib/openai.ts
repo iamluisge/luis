@@ -15,7 +15,7 @@ function getOutputText(payload: unknown): string | null {
 }
 
 /** Pregunta algo sobre una o más fotos y devuelve la respuesta con la forma pedida. */
-export async function askAboutPhotos({ apiKey, task, instructions, text, photos, lowDetailPhotos = [], timeoutMs = 25_000, schemaName, properties }: {
+export async function askAboutPhotos({ apiKey, task, instructions, text, photos, lowDetailPhotos = [], photoLabels, timeoutMs = 25_000, schemaName, properties }: {
   apiKey: string;
   task: string;
   instructions: string;
@@ -23,6 +23,8 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
   photos: string[];
   /** Van después de las otras y se miran en pequeño, para gastar menos. */
   lowDetailPhotos?: string[];
+  /** Un título delante de cada foto, para que no confunda cuál es cuál. */
+  photoLabels?: string[];
   timeoutMs?: number;
   schemaName: string;
   properties: Record<string, unknown>;
@@ -44,7 +46,10 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
             role: "user",
             content: [
               { type: "input_text", text },
-              ...photos.map((photo) => ({ type: "input_image", image_url: photo, detail: "auto" })),
+              ...photos.flatMap((photo, index) => [
+                ...(photoLabels ? [{ type: "input_text", text: photoLabels[index] }] : []),
+                { type: "input_image", image_url: photo, detail: "auto" },
+              ]),
               ...lowDetailPhotos.map((photo) => ({ type: "input_image", image_url: photo, detail: "low" })),
             ],
           },

@@ -24,9 +24,11 @@ const es = {
   back: ["¡Aquí estoy, presente y peinado! 😎 Mándeme la foto del artículo que le interesa y la cantidad, y se lo aparto.", "¡Llegó Winky, que no cunda el pánico! 🦸 Mándeme la foto de lo que le gustó y cuántas unidades, y se lo aparto.", "¿Me llamó? ¡Vine volando! 🚀 Mándeme la foto del artículo y la cantidad, que yo me encargo de apartárselo."],
   greet: "¡Hola, hola! 🤗 Qué alegría verle por aquí.",
   help: "¿En qué le ayudo? Si algo le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
-  answerLater: "Esa pregunta me queda grande 😅. Una representante se la contesta por aquí en cuanto esté disponible.",
+  answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",
+  voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbame lo que necesita, o mándeme la foto del artículo y la cantidad. Si lo prefiere, una representante la escuchará por aquí.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
   retry: "¡Se me fue la señal un segundito! 📡 ¿Me lo repite, por favor?",
+  tooMany: (count: number) => `¡Wao, cuántas fotos! 😅 Atendí las primeras ${count}. Mándeme otra vez las demás y seguimos.`,
   several: "¡Ahí hay de todo, como en botica! 😄 Mándeme una foto de cada artículo que le interese y se lo aparto.",
   unknownPhoto: "¡Me llegó su foto! 📸 Una representante la revisará por aquí. Si es de un artículo que quiere, mándeme una donde se vea bien de cerca y se lo busco.",
   missing: "Este lo busqué hasta debajo de la mesa 🔎 y no lo tenemos en nuestra tienda.",
@@ -61,6 +63,18 @@ const es = {
     `¡Marchando! 📋 Esto es lo que lleva en su apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi quiere agregar algo más, mándeme su foto. Cuando quiera finalizar su pedido, dígamelo.`,
   nothing: "Ahora mismo no tiene nada apartado 👀. Mándeme la foto del artículo que le guste y la cantidad, y empezamos.",
   change: "Eso se lo arregla una representante. Ya le avisé para que le ayude con el cambio en su apartado 👍.",
+  // Las preguntas sobre un cambio terminan en "cambio?": así se sabe que lo próximo que escriba trata de eso.
+  changeWhich: (lines: string[]) => `¡Claro que sí! Esto es lo que tiene apartado:\n${list(lines)}\n\n¿Cuál le cambio? Dígame el nombre y cuántas unidades le dejo. Si lo quiere fuera, escriba «quitar» y el nombre ✂️`,
+  changeNew: (name: string) => `¡Con gusto se lo cambio! 🔄 ¿Por cuál le cambio? Le quito ${name} cuando me diga. Escríbame el nombre del que quiere, o mándeme su foto.`,
+  changeAll: "¡Ay, no me diga eso! 🥺 Va a quedarse sin nada apartado. Si está seguro, escriba «cancelar todo» y se lo quito.",
+  changed: (removed: string[], added: string[]) => `✅ ¡Hecho! 🎉${removed.length ? ` Le quité:\n${list(removed)}` : ""}${added.length ? `${removed.length ? "\n\nY le aparté:" : " Le aparté:"}\n${list(added)}` : ""}`,
+  leftWith: (left: number) => `le ${left === 1 ? "queda" : "quedan"} ${left}`,
+  emptied: "Su apartado quedó vacío 🧹. Cuando otro artículo le haga ojitos, mándeme su foto y la cantidad.",
+  unchanged: "Por eso dejé su apartado como estaba. ¿Qué otra cosa le cambio?",
+  mostOf: (name: string, left: number) => `De ${name} puede llevar hasta ${left}.`,
+  kept: "¡Todo tranquilo! 👌 Su apartado sigue igualito.",
+  same: "Así mismo está su apartado ahora, no hubo que tocarle nada 😉.",
+  deposit: "Usted ya abonó a ese apartado, así que ese cambio lo hace una representante. Ya le avisé 👍.",
   askData: (isNew: boolean, fields: DataField[]) =>
     `Para hacerle el apartado necesitamos ${isNew ? "registrarle" : "completar sus datos"}. Por favor, envíenos:\n${list(fields.map((field) => field === "Dirección" ? "Dirección (calle, número y alguna referencia)" : field))}\n\nCuando los envíe, una representante le atenderá por aquí.`,
 };
@@ -72,9 +86,11 @@ const ht: typeof es = {
   back: ["Men mwen! 😎 Voye foto atik ou vle a ak kantite a, epi m ap rezève l pou ou."],
   greet: "Bonjou, bonjou! 🤗 Mwen kontan wè ou.",
   help: "Kijan m ka ede ou? Si gen yon atik ou renmen 😍, voye foto li ak kantite a, m ap rezève l pou ou.",
-  answerLater: "Yon reprezantan ap reponn kesyon sa a isit la depi li disponib.",
+  answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
+  voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
   registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
   retry: "Mwen pèdi siyal la yon ti moman! 📡 Tanpri, repete l pou mwen.",
+  tooMany: (count) => `Anpil foto! 😅 Mwen okipe premye ${count} yo. Voye lòt yo ankò, n ap kontinye.`,
   several: "Mwen wè plizyè atik nan foto ou a. Voye yon foto pou chak atik ou vle, m ap rezève yo pou ou.",
   unknownPhoto: "Mwen resevwa foto ou a! 📸 Yon reprezantan ap gade l isit la. Si se yon atik ou vle, voye yon foto kote li parèt byen, m ap chèche l pou ou.",
   missing: "Mwen chèche tout kote 🔎, nou pa gen atik sa a nan magazen nou an.",
@@ -107,9 +123,24 @@ const ht: typeof es = {
     `Men sa ou gen nan rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}. 📋${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou, di m sa.`,
   nothing: "Kounye a ou pa gen anyen ki rezève 👀. Voye foto atik ou renmen an ak kantite a, epi n ap kòmanse.",
   change: "Yon reprezantan ap ede ou ak chanjman nan rezèvasyon ou.",
+  changeWhich: (lines) => `Wi! Men sa ou gen ki rezève:\n${list(lines)}\n\nKiyès pou m chanje? Di m non an ak konbyen pou m kite. Si ou pa vle l ankò, ekri «retire» ak non an ✂️`,
+  changeNew: (name) => `Dakò! 🔄 Ak kiyès pou m chanje? M ap retire ${name} lè ou di m. Ekri non sa ou vle a, oswa voye foto li.`,
+  changeAll: "Ou pap gen anyen ki rezève ankò 🥺. Si ou sèten, ekri «anile tout» epi m ap retire yo.",
+  changed: (removed, added) => `✅ Sa fèt! 🎉${removed.length ? ` Mwen retire:\n${list(removed)}` : ""}${added.length ? `${removed.length ? "\n\nEpi mwen rezève:" : " Mwen rezève:"}\n${list(added)}` : ""}`,
+  leftWith: (left) => `ou rete ak ${left}`,
+  emptied: "Ou pa gen anyen ki rezève ankò 🧹. Lè ou wè yon lòt atik ou renmen, voye foto li ak kantite a.",
+  unchanged: "Se poutèt sa mwen kite rezèvasyon ou jan l te ye a. Ki lòt bagay pou m chanje?",
+  mostOf: (name, left) => `Pou ${name}, ou ka pran jiska ${left}.`,
+  kept: "Dakò! 👌 Rezèvasyon ou rete jan l te ye a.",
+  same: "Se konsa rezèvasyon ou ye deja 😉.",
+  deposit: "Ou te deja peye yon avans, kidonk se yon reprezantan k ap fè chanjman sa a. Mwen deja avize l 👍.",
   askData: (isNew, fields) =>
     `Pou nou ka fè rezèvasyon an, nou bezwen ${isNew ? "anrejistre ou" : "konplete enfòmasyon ou yo"}. Tanpri, voye pou nou:\n${list(fields.map((field) => creoleFields[field]))}\n\nLè ou voye yo, yon reprezantan ap ede ou isit la.`,
 };
 
+/** Lo último que preguntó Winky fue qué cambiar del apartado. */
+export const asksChange = (text: string) => /le cambio\?|pou m chanje\?/.test(text);
+/** Ya se le preguntó si de verdad lo quiere cancelar todo. */
+export const asksCancelAll = (text: string) => /«(cancelar todo|anile tout)»/.test(text);
 export const assistantTexts = (language: Language) => language === "ht" ? ht : es;
 export type { DataField };
