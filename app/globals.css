@@ -1487,3 +1487,5 @@ body { background: #fff; }
 .staff-dialog input[type="file"] { width: 100%; }
 .staff-toolbar + .staff-card { margin-top: 18px; }
 .signature-pad { margin-top: 10px; }
+
+.assistant-creole { white-space: pre-line; }
