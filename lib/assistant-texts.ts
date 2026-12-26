@@ -12,6 +12,12 @@ export const signature = "🤖 *Winky*";
 
 type OrderFigures = { number: number; units: number; total: string; shipping: string | null };
 
+/** Cómo se distinguen las opciones de un artículo. */
+export type OptionKind = "color" | "design" | "size";
+const kindsText = (kinds: OptionKind[], names: Record<OptionKind, string>, or: string) => [...new Set(kinds)].map((kind) => names[kind]).join(or);
+const esKinds = { color: "el color", design: "el diseño", size: "la talla" };
+const htKinds = { color: "koulè a", design: "desen an", size: "gwosè a" };
+
 const es = {
   offerPerson: "Si prefiere hablar con una persona, escriba «representante».",
   person: "¡Entendido! Le paso con una representante de carne y hueso 🙋‍♀️. Le atenderá por aquí en cuanto esté disponible.\n\nSi me extraña, escriba «Winky» y vuelvo corriendo 🏃",
@@ -20,10 +26,17 @@ const es = {
   help: "¿En qué le ayudo? Si algo le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
   answerLater: "Esa pregunta me queda grande 😅. Una representante se la contesta por aquí en cuanto esté disponible.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
+  retry: "¡Se me fue la señal un segundito! 📡 ¿Me lo repite, por favor?",
   several: "¡Ahí hay de todo, como en botica! 😄 Mándeme una foto de cada artículo que le interese y se lo aparto.",
+  unknownPhoto: "¡Me llegó su foto! 📸 Una representante la revisará por aquí. Si es de un artículo que quiere, mándeme una donde se vea bien de cerca y se lo busco.",
   missing: "Este lo busqué hasta debajo de la mesa 🔎 y no lo tenemos en nuestra tienda.",
-  similar: (name: string, many: boolean) => `Pero no se me ponga triste, que tenemos uno parecido: ${name} 😉. ${many ? "Le mando las fotos de los que hay disponibles. Déjeme saber si le interesa alguno" : "Déjeme saber si le interesa"} y cuántas unidades, y se lo aparto.`,
+  similar: (name: string, many: boolean) => `Pero no se me ponga triste, que tenemos uno parecido: ${name} 😉. ${many ? "Le mando las fotos de los que hay disponibles. Déjeme saber si le interesa alguno." : "Déjeme saber si le interesa y cuántas unidades, y se lo aparto."}`,
   also: (options: string) => `También hay: ${options}.`,
+  how: (example: string, kind: OptionKind) => `Para apartárselo, escríbame ${esKinds[kind]} que le interesa y la cantidad. Por ejemplo: «${example}, 1 unidad» ✍️\n\nEl nombre sale debajo de cada foto. Si solo responde encima de la foto, no puedo ver cuál es.`,
+  pickName: (kinds: OptionKind[], examples: string[], quantity: number, again: boolean) => again
+    ? `Me falta saber cuál es 🙏. Escriba ${kindsText(kinds, esKinds, " o ")}, tal como sale debajo de la foto${quantity > 0 ? `, y le aparto ${quantity}` : ", y la cantidad"}. Por ejemplo: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1 unidad"}»`).join(" o ")}.`
+    : `Así no puedo apartárselo 🙈: cuando me responde encima de una foto, no me sale cuál es.\n\nEscríbame ${kindsText(kinds, esKinds, " o ")} que le interesa${quantity > 0 ? `, y le aparto ${quantity}` : " y la cantidad"}. Por ejemplo: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1 unidad"}»`).join(" o ")}.`,
+  sendAgain: "¡Claro que se lo busco! 🔎 Mándeme otra vez la foto de ese artículo y le enseño lo más parecido que tengamos.",
   cancelled: "¡Todo tranquilo! No le aparto nada 👌. Si otro artículo le hace ojitos, mándeme su foto.",
   soldOut: (name: string) => `¡Ay! ${name} voló y está agotado ahora mismo 🥲.`,
   willNotify: "Ya lo anoté en su lista de espera: cuando vuelva, le escribo por aquí para ver si se lo aparto.",
@@ -31,7 +44,7 @@ const es = {
   returnedOptions: (name: string, options: string, customer: string) => `¡${customer}, volvió, volvió! 🎉 ${name} está disponible otra vez${options && ` en: ${options}`}. ¿Se lo aparto? Dígame cuál y cuántas unidades.\n\nTodavía no está apartado, y este se va rápido 🏃.`,
   unclear: "Se me enredaron los cables 🙈 y no entendí la cantidad. Dígame el número, por ejemplo «2», y se lo aparto. O escriba «representante» y le paso con una persona.",
   howMany: (name: string) => `¡Buen gusto! 😍 ¿Cuántas unidades de ${name} le aparto?`,
-  meanwhile: "Mientras tanto, mire estos que sí hay disponibles 👀. Déjeme saber si le interesa alguno y cuántas unidades.",
+  meanwhile: "Mientras tanto, mire estos que sí hay disponibles 👀. Déjeme saber si le interesa alguno.",
   whichOne: (name: string) => `¿Cuál quiere de ${name}? Le mando las fotos de los que hay disponibles.`,
   whichAndHowMany: (name: string) => `Tenemos ${name}. Le mando las fotos de los que hay disponibles. ¿Cuál quiere y cuántas unidades?`,
   limitReached: (name: string) => `Ya llegó al máximo por pedido de ${name}. Si necesita más, una representante le ayudará.`,
@@ -44,6 +57,9 @@ const es = {
     `Listo, su apartado N.º ${number} queda guardado: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${until ? ` Guardamos los apartados por 9 días: el suyo, hasta el ${until}.` : ""}\n\nSi quiere agregar algo más, mándeme su foto. Cuando quiera finalizar su pedido para que se lo enviemos, dígamelo.`,
   finalize: ({ number, units, total }: OrderFigures, link: string) =>
     `Esta es la factura de su apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.\n\nRevise que todo esté en orden y finalice su pedido aquí: ${link}\n\nAl confirmar, ahí mismo podrá enviarnos la ubicación donde lo va a recibir.`,
+  detail: ({ number, units, total }: OrderFigures, lines: string[]) =>
+    `¡Marchando! 📋 Esto es lo que lleva en su apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi quiere agregar algo más, mándeme su foto. Cuando quiera finalizar su pedido, dígamelo.`,
+  nothing: "Ahora mismo no tiene nada apartado 👀. Mándeme la foto del artículo que le guste y la cantidad, y empezamos.",
   change: "Eso se lo arregla una representante. Ya le avisé para que le ayude con el cambio en su apartado 👍.",
   askData: (isNew: boolean, fields: DataField[]) =>
     `Para hacerle el apartado necesitamos ${isNew ? "registrarle" : "completar sus datos"}. Por favor, envíenos:\n${list(fields.map((field) => field === "Dirección" ? "Dirección (calle, número y alguna referencia)" : field))}\n\nCuando los envíe, una representante le atenderá por aquí.`,
@@ -58,10 +74,15 @@ const ht: typeof es = {
   help: "Kijan m ka ede ou? Si gen yon atik ou renmen 😍, voye foto li ak kantite a, m ap rezève l pou ou.",
   answerLater: "Yon reprezantan ap reponn kesyon sa a isit la depi li disponib.",
   registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
+  retry: "Mwen pèdi siyal la yon ti moman! 📡 Tanpri, repete l pou mwen.",
   several: "Mwen wè plizyè atik nan foto ou a. Voye yon foto pou chak atik ou vle, m ap rezève yo pou ou.",
+  unknownPhoto: "Mwen resevwa foto ou a! 📸 Yon reprezantan ap gade l isit la. Si se yon atik ou vle, voye yon foto kote li parèt byen, m ap chèche l pou ou.",
   missing: "Mwen chèche tout kote 🔎, nou pa gen atik sa a nan magazen nou an.",
-  similar: (name, many) => `Nou gen youn ki sanble ak li: ${name}. ${many ? "M ap voye foto sa ki disponib yo. Di m si gen youn ki enterese ou" : "Di m si li enterese ou"} ak konbyen ou vle, m ap rezève l pou ou.`,
+  similar: (name, many) => `Nou gen youn ki sanble ak li: ${name}. ${many ? "M ap voye foto sa ki disponib yo. Di m si gen youn ki enterese ou." : "Di m si li enterese ou ak konbyen ou vle, m ap rezève l pou ou."}`,
   also: (options) => `Genyen tou: ${options}.`,
+  how: (example, kind) => `Pou m rezève l, ekri ${htKinds[kind]} ou vle a ak kantite a. Pa egzanp: «${example}, 1» ✍️\n\nNon an parèt anba chak foto. Si ou reponn sou foto a sèlman, mwen pa ka wè kiyès li ye.`,
+  pickName: (kinds, examples, quantity, again) => `${again ? "Mwen bezwen konnen kiyès 🙏." : "Konsa mwen pa ka rezève l 🙈: lè ou reponn sou yon foto, mwen pa wè kiyès li ye.\n\n"} Ekri ${kindsText(kinds, htKinds, " oswa ")} ou vle a${quantity > 0 ? `, epi m ap rezève ${quantity} pou ou` : " ak kantite a"}. Pa egzanp: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1"}»`).join(" oswa ")}.`.replace("\n\n ", "\n\n"),
+  sendAgain: "Wi, m ap chèche l pou ou! 🔎 Voye foto atik la ankò, m ap montre ou sa ki pi sanble ak li.",
   cancelled: "Dakò, mwen p ap rezève anyen. Si ou renmen yon lòt atik, voye foto li ban mwen.",
   soldOut: (name) => `Ay! ${name} fini pou kounye a 🥲.`,
   willNotify: "Mwen mete l sou lis datant ou: lè li disponib ankò, m ap ekri ou isit la pou m wè si ou vle m rezève l pou ou.",
@@ -69,7 +90,7 @@ const ht: typeof es = {
   returnedOptions: (name, options, customer) => `Bon nouvèl, ${customer}! ${name} disponib ankò${options && ` nan: ${options}`}. Èske ou vle m rezève l pou ou? Di m kiyès ak konbyen ou vle.\n\nLi poko rezève, e li ka fini ankò.`,
   unclear: "Mwen pa byen konprann kantite a 🙈. Di m nimewo a, pa egzanp «2», m ap rezève l pou ou. Oswa ekri «reprezantan» pou ou pale ak yon moun.",
   howMany: (name) => `Konbyen ${name} ou vle mwen rezève pou ou?`,
-  meanwhile: "Pandan w ap tann, m ap voye sa ki disponib yo. Di m si gen youn ki enterese ou ak konbyen ou vle.",
+  meanwhile: "Pandan w ap tann, m ap voye sa ki disponib yo. Di m si gen youn ki enterese ou.",
   whichOne: (name) => `Kiyès nan ${name} ou vle? M ap voye foto sa ki disponib yo.`,
   whichAndHowMany: (name) => `Nou gen ${name}. M ap voye foto sa ki disponib yo. Kiyès ou vle epi konbyen?`,
   limitReached: (name) => `Ou rive nan maksimòm pou yon kòmand pou ${name}. Si ou bezwen plis, yon reprezantan ap ede ou.`,
@@ -82,6 +103,9 @@ const ht: typeof es = {
     `Dakò, rezèvasyon ou Nº ${number} anrejistre: ${units} atik, pou ${total}.${until ? ` Nou kenbe rezèvasyon yo pandan 9 jou: pa ou a, jiska ${until}.` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou pou nou voye l ba ou, di m sa.`,
   finalize: ({ number, units, total }, link) =>
     `Men fakti rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}.\n\nVerifye si tout bagay an lòd epi finalize kòmand ou isit la: ${link}\n\nLè ou konfime, w ap ka voye pou nou menm kote a adrès kote ou pral resevwa l.`,
+  detail: ({ number, units, total }, lines) =>
+    `Men sa ou gen nan rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}. 📋${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou, di m sa.`,
+  nothing: "Kounye a ou pa gen anyen ki rezève 👀. Voye foto atik ou renmen an ak kantite a, epi n ap kòmanse.",
   change: "Yon reprezantan ap ede ou ak chanjman nan rezèvasyon ou.",
   askData: (isNew, fields) =>
     `Pou nou ka fè rezèvasyon an, nou bezwen ${isNew ? "anrejistre ou" : "konplete enfòmasyon ou yo"}. Tanpri, voye pou nou:\n${list(fields.map((field) => creoleFields[field]))}\n\nLè ou voye yo, yon reprezantan ap ede ou isit la.`,
