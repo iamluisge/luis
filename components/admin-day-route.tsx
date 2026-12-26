@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import LocationMap from "@/components/location-map";
+import { reportBackground } from "@/lib/background-error";
 import { inCountry, locationText, mapsLink, orderStops, parsePoint, placeOf, roadKm, routeLinks, stopsPerLink, type Delivery, type Point } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
 import { dueOf, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
+const loadFailed = "No se pudieron cargar las entregas. Recarga la página.";
 type Start = Point & { name: string; day?: string };
 // "Palacio Presidencial" no aparece con ese nombre en el buscador de mapas.
 const palace: Start = { name: "Palacio Nacional, Santo Domingo", lat: 18.4746, lng: -69.8982 };
@@ -64,9 +66,12 @@ export default function AdminDayRoute() {
     if (!supabase || (isAdmin && !driver)) return;
     const { data, error } = await supabase.rpc("my_deliveries", { p_driver: driver || null });
     if (error) {
-      console.error("No se pudieron cargar las entregas.", error);
-      setErrorMessage("No se pudieron cargar las entregas. Recarga la página.");
-    } else setDeliveries(data as Delivery[]);
+      reportBackground("No se pudieron cargar las entregas.", error);
+      setErrorMessage(loadFailed);
+    } else {
+      setDeliveries(data as Delivery[]);
+      setErrorMessage((current) => current === loadFailed ? "" : current);
+    }
   }, [driver, isAdmin, supabase]);
 
   // Las ubicaciones van llegando mientras la pantalla está abierta.

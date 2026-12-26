@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { loadNews, newsTopics, type NewsTopic } from "@/lib/staff-news";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -13,7 +14,7 @@ export default function NewsCenter() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const load = useCallback(() => loadNews().then((next) => { setTopics(next); setErrorMessage(""); }, (error) => {
-    console.error("No se pudieron cargar las noticias.", error);
+    reportBackground("No se pudieron cargar las noticias.", error);
     setErrorMessage("No se pudieron cargar las noticias. Recarga la página.");
   }), []);
   useEffect(() => {

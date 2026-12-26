@@ -18,11 +18,12 @@ import { productLimit } from "@/lib/limits";
 import { offerNames, type Promotion } from "@/lib/offers";
 import { useCart } from "@/lib/use-cart";
 import { askOrderNotices } from "@/lib/ask-notices";
+import { isStaffDevice, isStorePreview } from "@/lib/staff";
 import { useCustomerPrices, wholesaleMinimum } from "@/lib/use-customer-prices";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { WhatsAppChat } from "@/components/whatsapp-chat";
 import { orderCharges, promotionMinimum, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
-import { isRegionCode, regionCodes, regions, translate, type RegionCode, type Translate } from "@/lib/i18n";
+import { isRegionCode, regionCodes, regions, translate, type Language, type RegionCode, type Translate } from "@/lib/i18n";
 
 type CategoryFilter = Category | "Todo";
 type ProductSelection = { color: string; design: string; size: string; photoIndex: number };
@@ -165,7 +166,9 @@ export default function Storefront() {
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState<RegionCode>("do");
   const language = regions[selectedRegion].language;
-  const t = useCallback<Translate>((text, values) => translate(language, text, values), [language]);
+  // Lo que escribe administración (nombres, descripciones, diseños y combos) no está en el diccionario.
+  const [productTexts, setProductTexts] = useState<{ language: Language; texts: Record<string, string> }>({ language: "es", texts: {} });
+  const t = useCallback<Translate>((text, values) => translate(language, productTexts.language === language && Object.hasOwn(productTexts.texts, text) ? productTexts.texts[text] : text, values), [language, productTexts]);
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
   const [publishedProducts, setPublishedProducts] = useState<Product[] | null>(null);
   const [selectionByProduct, setSelectionByProduct] = useState<Record<string, ProductSelection>>({});
@@ -195,6 +198,7 @@ export default function Storefront() {
   const quickViewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const quickViewCloseRef = useRef<HTMLButtonElement>(null);
   const openAccount = useCallback(() => setAccountOpen(true), []);
+  const refreshCatalog = useCallback(() => setCatalogVersion((version) => version + 1), []);
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const toggleFavorite = (productId: string) => {
     setFavoriteProductIds((current) => {
@@ -338,6 +342,18 @@ export default function Storefront() {
     });
     return () => { active = false; };
   }, [catalogVersion]);
+
+  // Los productos en el idioma elegido. Mientras llegan, o si fallan, se ven en español.
+  useEffect(() => {
+    if (language === "es" || !publishedProducts?.length) return;
+    let active = true;
+    void fetch(`/api/product-translations?lang=${language}`).then(async (response) => {
+      const result: unknown = await response.json();
+      if (!response.ok || !isRecord(result) || !isRecord(result.translations)) throw new Error(`HTTP ${response.status}`);
+      if (active) setProductTexts({ language, texts: result.translations as Record<string, string> });
+    }).catch((error) => console.warn("No se pudieron traducir los productos.", error));
+    return () => { active = false; };
+  }, [language, publishedProducts]);
 
   // Los correos enlazan directo a un producto con ?producto=.
   useEffect(() => {
@@ -531,6 +547,10 @@ export default function Storefront() {
     : [];
   const quickViewImage = quickViewPhotos[quickViewSelection?.photoIndex ?? 0]?.url ??
     (quickViewProduct ? productPhotos[quickViewProduct.id] : undefined);
+
+  // Un circulito con la foto de cada diseño. Si alguno no tiene la suya, porque las fotos van por color, se escriben los nombres.
+  const designUrls = quickViewProduct && quickViewSelection ? quickViewDesigns.map((design) => photosFor(quickViewProduct, { color: quickViewSelection.color, design })[0]?.url ?? "") : [];
+  const designPhotos = designUrls.every(Boolean) && new Set(designUrls).size === designUrls.length ? designUrls : null;
 
   async function handlePhotoSelection(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -901,7 +921,6 @@ export default function Storefront() {
                   </div>
                   <div className="product-info">
                     <div className="product-title-row"><h3>{t(product.name)}</h3></div>
-                    <p>{t(product.description)}</p>
                     <strong className="product-price">{product.offerPrice !== undefined && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(unitPrice(product, 1))}</strong>
                     <button
                       className="product-add-button"
@@ -999,9 +1018,9 @@ export default function Storefront() {
 
               {quickViewDesigns.length > 0 && (
                 <fieldset className="quick-view-option">
-                  <legend>{t("Diseño")} <strong>{t(quickViewSelection.design)}</strong></legend>
-                  <div className="quick-view-choices">
-                    {quickViewDesigns.map((design) => {
+                  <legend>{!/^diseño/i.test(quickViewSelection.design) && t("Diseño")} <strong>{t(quickViewSelection.design)}</strong></legend>
+                  <div className={`quick-view-choices${designPhotos ? " color-choices design-choices" : ""}`}>
+                    {quickViewDesigns.map((design, index) => {
                       const state = stateOf(quickViewColorVariants.filter((variant) => variant.design === design));
                       return (
                         <button
@@ -1009,9 +1028,11 @@ export default function Storefront() {
                           key={design}
                           type="button"
                           aria-pressed={quickViewSelection.design === design}
+                          aria-label={state ? `${t(design)}: ${t(state)}` : t(design)}
+                          title={state ? `${t(design)}: ${t(state)}` : t(design)}
                           onClick={() => updateQuickViewSelection({ design, size: "", ...(quickViewSelection.color ? {} : { photoIndex: 0 }) })}
                         >
-                          {t(design)}
+                          {designPhotos ? <span className="design-sample"><Image src={designPhotos[index]} alt="" width={96} height={96} /></span> : t(design)}
                         </button>
                       );
                     })}
@@ -1099,7 +1120,7 @@ export default function Storefront() {
         </div>
       )}
 
-      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} t={t} />
+      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
@@ -1183,7 +1204,7 @@ export default function Storefront() {
                   <div className="subtotal-row"><span>{t("Subtotal")}</span><strong>{formatPrice(charges.subtotal)}</strong></div>
                   {reserved?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div className="subtotal-row" key={promotion.id}><span>🎁 {t(promotion.name)}</span><strong>−{formatPrice(promotion.amount)}</strong></div>)}
                   {charges.discount > 0 && <div className="subtotal-row"><span>{t("Descuento")}</span><strong>−{formatPrice(charges.discount)}</strong></div>}
-                  <div className="subtotal-row"><span>{t("Envío")}</span><strong>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
+                  <div className="subtotal-row"><span>{t("Envío")}</span><strong>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : signedIn ? "Completa tus datos para verlo" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
                   {deliveryDate && delivery.method === "delivery" && <p className="cart-price-note is-active">🚚 {t("Si finalizas tu pedido hoy, te llega aproximadamente el {date}.", { date: longDay(deliveryDate, language) })}</p>}
                   {(charges.promotion || shippingRate !== null || reserved?.shipping_override != null) && <div className="subtotal-row is-total"><span>{t("Total")}</span><strong>{formatPrice(charges.total)}</strong></div>}
                   {deposit > 0 && <div className="subtotal-row"><span>{t("Abonado")}</span><strong>−{formatPrice(deposit)}</strong></div>}
@@ -1192,7 +1213,14 @@ export default function Storefront() {
                   {!signedIn ? (
                     <button className="primary-button checkout-button" type="button" onClick={openAccount}>{t("Inicia sesión para hacer tu pedido")}</button>
                   ) : customer && !customer.code ? (
-                    <p className="cart-price-note is-error">{t("Tu cuenta no tiene un código de cliente activo. Comunícate con Winkel para hacer pedidos.")}</p>
+                    isStorePreview() || isStaffDevice() ? (
+                      <p className="cart-price-note is-error">{t("Esta es una cuenta del personal. Para comprar, entra con una cuenta de cliente.")}</p>
+                    ) : (
+                      <>
+                        <p className="cart-price-note">{t("Solo falta tu dirección para activar tu código de cliente y hacer tu pedido.")}</p>
+                        <button className="primary-button checkout-button" type="button" onClick={openAccount}>{t("Completar mis datos")}</button>
+                      </>
+                    )
                   ) : (
                     <form className="order-form" onSubmit={sendOrder}>
                       {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}

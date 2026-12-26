@@ -5,12 +5,15 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
+import { reportBackground } from "@/lib/background-error";
 import { attemptReasons, attemptText, mapsLink, type AttemptReason, type Delivery } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
 import { depositText, dueOf, invoiceName, itemName, money, shortDate } from "@/lib/orders";
 import { returnKinds } from "@/lib/returns";
 import { uploadProof, uploadVoucher } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+
+const loadFailed = "No se pudieron cargar tus entregas. Recarga la página.";
 
 const plans: Record<Delivery["payment_method"], string> = { cash: "dijo que paga en efectivo", transfer: "dijo que paga por transferencia", mixed: "dijo que paga una parte por transferencia" };
 
@@ -37,9 +40,12 @@ export default function AdminDeliveries() {
     if (!supabase) return;
     const { data, error } = await supabase.rpc("my_deliveries");
     if (error) {
-      console.error("No se pudieron cargar las entregas.", error);
-      setErrorMessage("No se pudieron cargar tus entregas. Recarga la página.");
-    } else setDeliveries(data as Delivery[]);
+      reportBackground("No se pudieron cargar las entregas.", error);
+      setErrorMessage(loadFailed);
+    } else {
+      setDeliveries(data as Delivery[]);
+      setErrorMessage((current) => current === loadFailed ? "" : current);
+    }
   }, [supabase]);
 
   // Mientras un comprobante está en revisión, mira cada poco si ya lo confirmaron.

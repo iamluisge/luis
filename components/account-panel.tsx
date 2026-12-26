@@ -7,7 +7,7 @@ import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
 import CustomerFields from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import ProblemReport from "@/components/problem-report";
-import { customerPhone, emptyCustomer } from "@/lib/dominican-republic";
+import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
 import { isStaffDevice, isStaffRole, isStorePreview, markStaffDevice, type StaffRole } from "@/lib/staff";
 
@@ -18,13 +18,39 @@ type AccountPanelProps = {
   open: boolean;
   onClose: () => void;
   onOpen: () => void;
+  /** La cuenta acaba de recibir su código de cliente. */
+  onActivated: () => void;
   t: Translate;
 };
 
-export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelProps) {
+const activationErrors: Record<string, string> = {
+  PHONE_TAKEN: "Ese teléfono ya pertenece a otra cuenta. Usa otro número o comunícate con Winkel.",
+  INVALID_PHONE: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
+};
+
+// Lo que la persona ya dio al crear su cuenta no se le vuelve a pedir en blanco.
+function knownCustomer(user: User, fullName: string): CustomerForm {
+  const data = user.user_metadata as Record<string, unknown>;
+  const text = (key: string) => typeof data[key] === "string" ? data[key] : "";
+  const [firstName = "", ...lastName] = (fullName || text("full_name")).trim().split(/\s+/);
+  const phone = text("phone").replace(/\D/g, "").match(/^1?(809|829|849)(\d{7})$/);
+  return {
+    firstName: text("first_name") || firstName,
+    lastName: text("last_name") || lastName.join(" "),
+    areaCode: phone?.[1] ?? "",
+    phoneNumber: phone?.[2] ?? "",
+    province: text("province"),
+    municipality: text("municipality"),
+    sector: text("sector"),
+    address: text("address"),
+  };
+}
+
+export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cancelledCode, setCancelledCode] = useState<CancelledCode | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
@@ -80,6 +106,15 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
         return;
       }
       if (!active) return;
+      const missingCode = !codeError && codeStatus === null && data?.role === "customer";
+      setNeedsCode(missingCode);
+      if (missingCode) {
+        const { data: account } = await supabase.auth.getUser();
+        if (!active) return;
+        const known = account.user && knownCustomer(account.user, data.full_name);
+        // La sesión se renueva sola: no borra lo que la persona ya escribió.
+        if (known) setCustomer((current) => current === emptyCustomer ? known : current);
+      }
       setProfile(data as Profile | null);
       markStaffDevice(isStaffRole(data?.role));
     };
@@ -318,6 +353,39 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
     }
   }
 
+  async function activateCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const phone = customerPhone(customer);
+    if (!phone) {
+      showError(activationErrors.INVALID_PHONE);
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    try {
+      const { error } = await supabase.rpc("activate_my_customer", {
+        p_first_name: customer.firstName.trim(),
+        p_last_name: customer.lastName.trim(),
+        p_phone: phone,
+        p_province: customer.province,
+        p_municipality: customer.municipality,
+        p_sector: customer.sector.trim(),
+        p_address: customer.address.trim(),
+      });
+      if (error) throw error;
+      setNeedsCode(false);
+      setNotice("¡Listo! Tu código de cliente está activo. Ya puedes hacer pedidos.");
+      onActivated();
+    } catch (error) {
+      console.error("No se pudo activar el código de cliente.", error);
+      showError(activationErrors[(error as { message?: string }).message ?? ""] ?? "No se pudieron guardar tus datos. Inténtalo otra vez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function enterWithAccount(account: SavedAccount) {
     if (!supabase) return;
     setShowAccounts(false);
@@ -363,6 +431,8 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
     }
     setUser(null);
     setProfile(null);
+    setNeedsCode(false);
+    setCustomer(emptyCustomer);
     setEmail("");
     setAccounts(getSavedAccounts());
     setNotice("Sesión cerrada.");
@@ -399,6 +469,13 @@ export default function AccountPanel({ open, onClose, onOpen, t }: AccountPanelP
           <div className="account-content">
             <p className="account-welcome">{t("Hola,")} <strong>{profile?.full_name || user.email}</strong></p>
             <p className="account-role">{t("Tipo de cuenta:")} <strong>{t("Cliente")}</strong></p>
+            {needsCode && (
+              <form className="order-form account-form" onSubmit={activateCode}>
+                <strong>{t("Completa tus datos para activar tu código de cliente")}</strong>
+                <CustomerFields value={customer} onChange={setCustomer} t={t} />
+                <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Activar mi código")}</button>
+              </form>
+            )}
             <a className="admin-products-link" href="#catalogo" onClick={onClose}>{t("Explorar y comprar en la tienda →")}</a>
             <MyOrders t={t} />
             <ProblemReport t={t} />

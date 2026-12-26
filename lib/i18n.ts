@@ -187,6 +187,15 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Envío": ["Shipping", "Livrezon"],
   "Gratis": ["Free", "Gratis"],
   "Por confirmar": ["To be confirmed", "Pou konfime"],
+  "Completa tus datos para verlo": ["Complete your details to see it", "Ranpli enfòmasyon ou pou wè li"],
+  "Solo falta tu dirección para activar tu código de cliente y hacer tu pedido.": ["We only need your address to activate your customer code and place your order.", "Se sèlman adrès ou ki manke pou aktive kòd kliyan ou epi pase kòmand ou."],
+  "Completar mis datos": ["Complete my details", "Ranpli enfòmasyon mwen"],
+  "Completa tus datos para activar tu código de cliente": ["Complete your details to activate your customer code", "Ranpli enfòmasyon ou pou aktive kòd kliyan ou"],
+  "Activar mi código": ["Activate my code", "Aktive kòd mwen"],
+  "¡Listo! Tu código de cliente está activo. Ya puedes hacer pedidos.": ["Done! Your customer code is active. You can place orders now.", "Li fèt! Kòd kliyan ou aktif. Ou ka pase kòmand kounye a."],
+  "Ese teléfono ya pertenece a otra cuenta. Usa otro número o comunícate con Winkel.": ["That phone number belongs to another account. Use a different number or contact Winkel.", "Nimewo telefòn sa a deja sou yon lòt kont. Sèvi ak yon lòt nimewo oswa kontakte Winkel."],
+  "No se pudieron guardar tus datos. Inténtalo otra vez.": ["Your details could not be saved. Try again.", "Nou pa t kapab anrejistre enfòmasyon ou. Eseye ankò."],
+  "Esta es una cuenta del personal. Para comprar, entra con una cuenta de cliente.": ["This is a staff account. To shop, sign in with a customer account.", "Sa a se yon kont anplwaye. Pou achte, konekte ak yon kont kliyan."],
   "Entra a tu cuenta para verlo": ["Sign in to see it", "Konekte pou wè li"],
 
   // Enviar la ubicación
@@ -509,6 +518,9 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "El máximo es de 24 unidades de un mismo producto por pedido.": ["The maximum is 24 units of the same product per order.", "Maksimòm nan se 24 inite menm pwodwi pa kòmand."],
   "Si finalizas tu pedido hoy, te llega aproximadamente el {date}.": ["If you complete your order today, it will arrive around {date}.", "Si ou fini kòmand ou jodi a, l ap rive anviwon {date}."],
 };
+
+/** Si el texto ya está traducido aquí. */
+export const hasTranslation = (text: string) => Object.hasOwn(dictionary, text);
 
 export function translate(language: Language, text: string, values: Record<string, string | number> = {}) {
   const entry = Object.hasOwn(dictionary, text) ? dictionary[text] : undefined;

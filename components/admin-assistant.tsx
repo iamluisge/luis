@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { creoleGreeting } from "@/lib/assistant-texts";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
@@ -19,22 +20,26 @@ export default function AdminAssistant() {
   const [mode, setMode] = useState<Status["mode"]>("off");
   const [phone, setPhone] = useState("");
   const [greeting, setGreeting] = useState("");
+  const loaded = useRef(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const canUse = role === "admin" || role === "seller";
 
-  const load = useCallback(async (first = false) => {
+  const load = useCallback(async () => {
     if (!supabase) return;
     const { data, error } = await supabase.rpc("assistant_status");
     if (error) {
-      console.error("No se pudo cargar Winky.", error);
-      if (first) setErrorMessage(error.code === "PGRST202" ? "Falta un paso: administración debe ejecutar en Supabase el archivo 20261226250000_assistant.sql." : "No se pudo cargar Winky. Recarga la página.");
+      reportBackground("No se pudo cargar Winky.", error);
+      if (!loaded.current) setErrorMessage(error.code === "PGRST202" ? "Falta un paso: administración debe ejecutar en Supabase el archivo 20261226250000_assistant.sql." : "No se pudo cargar Winky. Recarga la página.");
       return;
     }
     const current = data as Status;
     setStatus(current);
-    if (first) {
+    // El formulario se llena una sola vez, con la primera carga que llegue: si no, borraría lo que se está escribiendo.
+    if (!loaded.current) {
+      loaded.current = true;
+      setErrorMessage("");
       setMode(current.mode);
       setPhone(current.test_phone ?? "");
       setGreeting(current.greeting);
@@ -43,7 +48,7 @@ export default function AdminAssistant() {
 
   useEffect(() => {
     if (!canUse) return;
-    void load(true);
+    void load();
     const timer = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(timer);
   }, [canUse, load]);

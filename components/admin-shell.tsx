@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import { loadNews } from "@/lib/staff-news";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
@@ -168,7 +169,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     let active = true;
     async function count(client: NonNullable<typeof supabase>) {
       const { data, error } = await client.rpc("order_counts");
-      if (error) return console.error("No se pudieron contar los pedidos.", error);
+      if (error) return reportBackground("No se pudieron contar los pedidos.", error);
       if (!active) return;
       const counts = data as { confirmed?: number; payment_review?: number; due: number; transfers: number };
       setPendingOrders(counts.confirmed ?? 0);
@@ -177,7 +178,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       setTransfersToReview(counts.transfers);
       if (!isAdmin) return;
       const { count: failed, error: failedError } = await client.from("delivery_attempts").select("id", { count: "exact", head: true }).is("reviewed_at", null);
-      if (failedError) console.error("No se pudieron contar los pedidos no entregados.", failedError);
+      if (failedError) reportBackground("No se pudieron contar los pedidos no entregados.", failedError);
       else if (active) setUndelivered(failed ?? 0);
     }
     const refresh = () => void count(supabase);
@@ -200,7 +201,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       if (!active) return;
       setReminders(next);
       setWelcomed(window.sessionStorage.getItem(welcomeKey) === storeDay());
-    }, (error) => console.error("No se pudieron cargar los avisos de hoy.", error));
+    }, (error) => reportBackground("No se pudieron cargar los avisos de hoy.", error));
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => {
@@ -218,9 +219,9 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     const refresh = async () => {
       const [{ count, error }, topics] = await Promise.all([
         supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("recipient_id", staffId).is("done_at", null),
-        loadNews().catch((cause) => { console.error("No se pudieron cargar las noticias.", cause); return []; }),
+        loadNews().catch((cause) => { reportBackground("No se pudieron cargar las noticias.", cause); return []; }),
       ]);
-      if (error) console.error("No se pudieron contar las novedades.", error);
+      if (error) reportBackground("No se pudieron contar las novedades.", error);
       else if (active) setNews((count ?? 0) + topics.filter((topic) => topic.unseen > 0).length);
     };
     void refresh();
@@ -311,7 +312,6 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const pageName = section?.links?.find((link) => link.href === pathname)?.label ?? section?.label;
   const answered = reminders?.routes.flatMap((route) => route.customers).filter((order) => order.reply === "yes" || order.reply === "more").length ?? 0;
   const showWelcome = !welcomed && reminders !== null && (reminders.routes.length > 0 || reminders.due.length > 0);
-  const initials = staff.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 
   return (
     <StaffContext.Provider value={staff}>
@@ -354,7 +354,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <button className="staff-icon-button staff-collapse" type="button" aria-label={collapsed ? "Ampliar menú" : "Reducir menú"} aria-expanded={!collapsed} aria-controls="staff-menu" onClick={toggleCollapsed}><Icon path="M4 5h16v14H4ZM10 5v14" /></button>
             <strong className="staff-page-name">{pageName}</strong>
             <Link className="staff-icon-button" href="/?ver=tienda" target="_blank" aria-label="Ver la tienda web" title="Ver la tienda web"><Icon path="M4 10v10h16V10M3 10l2-6h14l2 6ZM10 20v-6h4v6" /></Link>
-            <span className="staff-avatar" aria-hidden="true">{initials || "W"}</span>
+            <Image className="staff-avatar" src="/winkel-icono.png" alt="" width={38} height={38} />
             <span className="staff-user"><strong>{staff.name}</strong><small>{staffRoleNames[staff.role]}</small></span>
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>
