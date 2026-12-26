@@ -1,15 +1,21 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { longDay } from "@/lib/calendar";
-import { invoiceName, itemName, money, shortDate } from "@/lib/orders";
-import { changeText, mergeChanges, receiptDue, type Receipt } from "@/lib/receipt";
+import ItemPhoto from "@/components/item-photo";
+import { itemName } from "@/lib/orders";
+import { changeText, mergeChanges, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+
+const storePhone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
 
 /** La prefactura que el cliente abre desde WhatsApp o su correo; al entregarse, su factura. */
 export default function OrderReceipt({ token }: { token: string }) {
   const [receipt, setReceipt] = useState<Receipt | null | "failed">();
+
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -30,35 +36,59 @@ export default function OrderReceipt({ token }: { token: string }) {
       </main>
     );
   }
-  const subtotal = receipt.items.reduce((sum, item) => sum + Math.round(item.quantity * Number(item.unit_price) * 100), 0) / 100;
-  const due = receiptDue(receipt);
+  const ticket = receiptTicket(receipt);
   const reserved = receipt.status === "reserved";
-  const closed = receipt.invoice_number !== null;
+  const canConfirm = reserved && receipt.located !== undefined;
+  const asksPlace = typeof receipt.located === "boolean" && ["confirmed", "collecting", "preparing", "packed"].includes(receipt.status);
+
+  async function confirm(seen: Receipt) {
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const response = await fetch("/api/confirm-receipt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, total: Number(seen.total) }) });
+      const { result } = await response.json() as { result?: string };
+      if (result === "confirmed" || result === "changed") {
+        // Con el pedido finalizado cambian el estado, el saldo y la fecha de entrega.
+        const { data, error } = await getSupabaseBrowserClient()!.rpc("order_receipt", { p_token: token });
+        if (error) console.error("No se pudo volver a cargar la prefactura.", error);
+        if (data) setReceipt(data as Receipt);
+        else if (result === "confirmed") setReceipt({ ...seen, status: "confirmed" });
+        if (result === "changed") setErrorMessage("El total de tu pedido cambió. Revísalo otra vez y, si todo está bien, confírmalo.");
+      } else {
+        setErrorMessage(result === "closed" ? "Este apartado ya no está abierto. Escríbenos por WhatsApp."
+          : result === "blocked" ? "Nos falta un dato tuyo para darle salida. Escríbenos por WhatsApp." : "No se pudo confirmar. Inténtalo otra vez.");
+      }
+    } catch (error) {
+      console.error("No se pudo confirmar el pedido.", error);
+      setErrorMessage("No se pudo confirmar. Comprueba tu conexión e inténtalo otra vez.");
+    }
+    setBusy(false);
+  }
+
   const changes = reserved ? [] : mergeChanges(receipt.changes);
   return (
-    <main className="receipt">
-      <header><Image src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority /><div><h1>{closed ? `Factura ${invoiceName(receipt.invoice_number!)}` : reserved ? "Cuenta de tu apartado" : "Prefactura"}</h1><p>{reserved ? "Apartado" : "Pedido"} N.º {receipt.number}<br />{shortDate(receipt.date)}</p></div></header>
-      <p><strong>{receipt.customer}</strong><br />{receipt.code}</p>
-      {!closed && !reserved && receipt.delivery_date && <p>Fecha aproximada de entrega: <strong>{longDay(receipt.delivery_date)}</strong></p>}
+    <main className="receipt is-ticket">
+      <header>
+        <Image src="/winkel-logo-papel.png" alt="Winkel" width={702} height={242} priority />
+        <p>{ticket.place}<br />{ticket.phone}</p>
+        <h1>{ticket.title}</h1>
+      </header>
+      <div className="receipt-details">{ticket.details.map(([left, right]) => <p key={left}><span>{left}</span><span>{right}</span></p>)}</div>
       {changes.length > 0 && <section className="receipt-changes"><strong>Este pedido tuvo cambios</strong><ul>{changes.map((change) => <li key={itemName(change)}>{changeText(change)}</li>)}</ul></section>}
       <table>
-        <thead><tr><th>Artículo</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead>
-        <tbody>{receipt.items.map((item) => <tr key={itemName(item)}><td>{item.product_name}{item.option_name && <small>{item.option_name}</small>}</td><td>{item.quantity}</td><td>{money(Number(item.unit_price))}</td><td>{money(item.quantity * Number(item.unit_price))}</td></tr>)}</tbody>
+        <thead><tr><th>Descripción</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead>
+        <tbody>{ticket.lines.map((line, index) => <tr key={index}><td>{line.photos ? <ItemPhoto paths={line.photos} name={line.name}>{line.name}</ItemPhoto> : line.name}{line.options.map((option) => <small key={option.label}><b>{option.label}:</b> {option.value}</small>)}</td><td>{line.quantity}</td><td>{line.price}</td><td>{line.total}</td></tr>)}</tbody>
       </table>
-      <dl className="order-totals">
-        <div><dt>Subtotal · {receipt.units} {receipt.units === 1 ? "artículo" : "artículos"}</dt><dd>{money(subtotal)}</dd></div>
-        {receipt.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div key={promotion.id}><dt>{promotion.name}</dt><dd>−{money(promotion.amount)}</dd></div>)}
-        {Number(receipt.discount) > 0 && <div><dt>Descuento</dt><dd>−{money(Number(receipt.discount))}</dd></div>}
-        {/* En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis. */}
-        {(!reserved || Number(receipt.shipping_cost) > 0) && <div><dt>Envío</dt><dd>{Number(receipt.shipping_cost) > 0 ? money(Number(receipt.shipping_cost)) : "Gratis"}</dd></div>}
-        <div className="is-total"><dt>Total</dt><dd>{money(Number(receipt.total))}</dd></div>
-        {!closed && Number(receipt.paid) > 0 && <div><dt>Pagado</dt><dd>−{money(Number(receipt.paid))}</dd></div>}
-        {reserved && Number(receipt.credit) > 0 && <div><dt>Saldo a favor</dt><dd>−{money(Number(receipt.credit))}</dd></div>}
-        {!closed && due !== Number(receipt.total) && <div className="is-total"><dt>Falta por pagar</dt><dd>{money(due)}</dd></div>}
-      </dl>
-      {reserved && <small>Tu apartado sigue abierto: el total puede cambiar si agregas o quitas artículos.</small>}
-      {!closed && <small>Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo.</small>}
-      <button className="staff-button is-light" type="button" onClick={() => window.print()}>Imprimir o guardar</button>
+      <dl className="receipt-totals">{ticket.totals.map((line) => <div key={line.label} className={line.strong ? "is-total" : undefined}><dt>{line.label}:</dt><dd>{line.amount}</dd></div>)}</dl>
+      {ticket.notes.map((note) => <small key={note}>{note}</small>)}
+      {(canConfirm || asksPlace) && (
+        <section className="receipt-confirm">
+          {canConfirm
+            ? <><strong>¿Todo está en orden?</strong><p>Revisa los artículos, las cantidades y el total. Si todo está bien, confirma para darle salida a tu pedido.</p><button className="staff-button" type="button" disabled={busy} onClick={() => void confirm(receipt)}>{busy ? "Un momento…" : "Todo está bien: confirmar mi pedido"}</button>{storePhone && <a className="staff-button is-light" href={`https://wa.me/${storePhone}?text=${encodeURIComponent(`Hola, quiero agregar o cambiar algo en mi apartado N.º ${receipt.number} antes de confirmarlo.`)}`} target="_blank" rel="noreferrer">Quiero agregar o cambiar algo</a>}<small>Si te falta algo o algo no está bien, no confirmes todavía: escríbenos y te enviamos la cuenta otra vez.</small></>
+            : <>{receipt.status === "confirmed" && <strong role="status">✓ ¡Gracias! Tu pedido está confirmado.</strong>}<p>{receipt.located ? "Ya tenemos tu ubicación. Envía otra solo si vas a recibirlo en otro lugar." : "Ahora envíanos la ubicación donde lo vas a recibir, para que el delivery llegue más rápido."}</p><Link className={`staff-button${receipt.located ? " is-light" : ""}`} href={`/ubicacion/${token}`}>{receipt.located ? "Cambiar mi ubicación" : "Enviar mi ubicación"}</Link></>}
+          {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+        </section>
+      )}
     </main>
   );
 }

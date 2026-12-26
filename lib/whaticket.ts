@@ -1,5 +1,5 @@
 /** Solo en el servidor. Guía: help.whaticket.com, "API de Whaticket". */
-export type WhatsAppMessage = { phone: string; name: string; body: string; variables: string[] };
+export type WhatsAppMessage = { phone: string; name: string; body: string; variables: string[]; /** Foto ya subida con "uploadPhoto". */ photo?: string };
 export type SendFailure = "not_configured" | "no_answer" | "unauthorized" | "rejected";
 
 /** Solo para la conexión oficial de WhatsApp: las plantillas aprobadas por Meta y la variable de Vercel con el identificador de cada una. Los textos: docs/plantillas-whatsapp.md. */
@@ -25,6 +25,19 @@ export const sendFailures: Record<SendFailure, { message: string; status: number
 export const canPromote = () => hasWhaticket() && Boolean(process.env[templates.inactive]);
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
 
+/** Sube una foto y devuelve su clave, para mandarla con un mensaje. */
+export async function uploadPhoto(photo: ArrayBuffer, name: string) {
+  const form = new FormData();
+  form.append("media", new Blob([photo], { type: "image/png" }), name);
+  const response = await fetch("https://api.whaticket.com/api/v1/medias", {
+    method: "POST", headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(10_000), body: form,
+  });
+  if (!response.ok) throw new Error(`WhaTicket no aceptó la foto: HTTP ${response.status}`);
+  const { mediaKey } = await response.json() as { mediaKey?: string };
+  if (!mediaKey) throw new Error("WhaTicket no devolvió la clave de la foto.");
+  return mediaKey;
+}
+
 /**
  * Con la conexión por código QR se envía "body". Con la oficial hace falta una plantilla aprobada, y entonces
  * cuentan "variables": {{1}}, {{2}}… en orden, sin saltos de línea. Si falta, WhaTicket rechaza el envío.
@@ -45,10 +58,10 @@ export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campa
         campaignName: options.campaign,
         ...(options.urgent ? { fastMode: true } : {}),
         ...(templateId ? { templateId } : {}),
-        messages: messages.map(({ phone, name, body, variables }) => ({
+        messages: messages.map(({ phone, name, body, variables, photo }) => ({
           number: `1${phone}`,
           name,
-          ...(templateId ? { variables: variables.map((value, index) => ({ name: `{{${index + 1}}}`, value: value.replace(/\s+/g, " ").trim() })) } : { body }),
+          ...(templateId ? { variables: variables.map((value, index) => ({ name: `{{${index + 1}}}`, value: value.replace(/\s+/g, " ").trim() })) } : { body, ...(photo ? { mediaKey: photo, mediaType: "image" } : {}) }),
         })),
       }),
     });
@@ -59,5 +72,9 @@ export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campa
   if (response.ok) return null;
   // El detalle puede traer teléfonos: solo se guarda el código.
   console.error(`WhaTicket HTTP ${response.status}`);
+  // Un 400 o 422 no envió nada: puede ser la foto, así que se intenta solo con el texto y su enlace.
+  if ((response.status === 400 || response.status === 422) && messages.some((message) => message.photo)) {
+    return sendWhatsApp(messages.map((message) => ({ ...message, photo: undefined })), options);
+  }
   return response.status === 401 || response.status === 403 ? "unauthorized" : "rejected";
 }

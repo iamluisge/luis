@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { publicSite } from "@/lib/deliveries";
 import { accountSummary, accountText, receiptLink, type Receipt } from "@/lib/receipt";
+import { receiptPhotoKey } from "@/lib/receipt-photo";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
-export const maxDuration = 40;
+export const maxDuration = 60;
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
@@ -45,13 +46,14 @@ export async function POST(request: Request) {
   const { data, error: receiptError } = await client.rpc("order_receipt", { p_token: placed.public_token });
   if (receiptError) console.error("No se pudo preparar la cuenta.", receiptError);
   const receipt = data as Receipt | null;
+  if (receipt && receipt.located === undefined) return jsonError("El cliente no podría confirmar su pedido todavía: administración debe ejecutar en Supabase el archivo 20261226240000_receipt_details.sql. No se envió ningún mensaje.", 503);
   // El cliente abre el enlace en la página pública: tiene que funcionar allí.
   const page = receipt && await fetch(`${publicSite()}/prefactura/prueba`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!receipt || !page || !page.ok) return jsonError("El cliente no podría abrir su cuenta todavía. No se envió ningún mensaje.", 503);
 
   const { first_name: name, phone } = placed.customers;
   const failure = await sendWhatsApp(
-    [{ phone, name, body: accountText(name, receipt, placed.public_token), variables: [name, accountSummary(receipt), receiptLink(placed.public_token)] }],
+    [{ phone, name, body: accountText(name, receipt, placed.public_token), variables: [name, accountSummary(receipt), receiptLink(placed.public_token)], photo: await receiptPhotoKey(receipt) }],
     { campaign: "Cuentas de apartados", template: "order", urgent: true },
   );
   if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);

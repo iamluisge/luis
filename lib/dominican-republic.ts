@@ -12,7 +12,7 @@ export const provinces = [
 ] as const;
 
 // Municipios y distritos municipales oficiales (división territorial de 2021,
-// datos de humdata.org). Verón - Punta Cana se separa en tres zonas.
+// datos de humdata.org). Verón - Punta Cana se separa en tres zonas y se agrega La Cumbre.
 // La ruta de cada zona se elige en el panel, en Rutas.
 export const zones: Record<string, string[]> = {
   "Azua": ["Amiama Gómez", "Azua", "Barreras", "Barro Arriba", "Clavellina", "Doña Emma Balaguer Viuda Vallejo", "El Rosario", "Estebanía", "Ganadero", "Guayabal", "Hato Nuevo Cortés", "La Siembra", "Las Barías - La Estancia", "Las Charcas", "Las Lagunas", "Las Lomas", "Las Yayas de Viajama", "Los Fríos", "Los Jovillos", "Los Toros", "Monte Bonito", "Padre Las Casas", "Palmar de Ocoa", "Peralta", "Proyecto 2-C", "Proyecto 4", "Pueblo Viejo", "Puerto Viejo", "Sabana Yegua", "Tábara Abajo", "Tábara Arriba", "Villarpando"],
@@ -36,14 +36,14 @@ export const zones: Record<string, string[]> = {
   "Monte Plata": ["Bayaguana", "Boyá", "Chirino", "Don Juan", "Gonzalo", "Los Botados", "Majagual", "Mamá Tingó", "Monte Plata", "Peralvillo", "Sabana Grande de Boyá", "Yamasá"],
   "Pedernales": ["José Francisco Peña Gómez", "Juancho", "Oviedo", "Pedernales"],
   "Peravia": ["Baní", "Catalina", "El Carretón", "El Limonal", "Las Barías", "Matanzas", "Nizao", "Paya", "Pizarrete", "Sabana Buey", "Santana", "Villa Fundación", "Villa Sombrero"],
-  "Puerto Plata": ["Altamira", "Belloso", "Cabarete", "El Estrecho de Luperón Omar Bross", "Estero Hondo", "Gualete", "Guananico", "Imbert", "La Isabela", "La Jaiba", "Los Hidalgos", "Luperón", "Maimón", "Navas", "Puerto Plata", "Río Grande", "Sabaneta de Yásica", "Sosúa", "Villa Isabela", "Villa Montellano", "Yásica Arriba"],
+  "Puerto Plata": ["Altamira", "Belloso", "Cabarete", "El Estrecho de Luperón Omar Bross", "Estero Hondo", "Gualete", "Guananico", "Imbert", "La Cumbre", "La Isabela", "La Jaiba", "Los Hidalgos", "Luperón", "Maimón", "Navas", "Puerto Plata", "Río Grande", "Sabaneta de Yásica", "Sosúa", "Villa Isabela", "Villa Montellano", "Yásica Arriba"],
   "Samaná": ["Arroyo Barril", "El Limón", "Las Galeras", "Las Terrenas", "Samaná", "Sánchez"],
   "San Cristóbal": ["Bajos de Haina", "Cambita El Pueblecito", "Cambita Garabitos", "El Carril", "Hato Damas", "La Cuchilla", "Los Cacaos", "Medina", "Sabana Grande de Palenque", "San Cristóbal", "San Gregorio de Nigua", "San José del Puerto", "Villa Altagracia", "Yaguate"],
   "San José de Ocoa": ["El Naranjal", "El Pinar", "La Ciénaga", "Nizao - Las Auyamas", "Rancho Arriba", "Sabana Larga", "San José de Ocoa"],
   "San Juan": ["Arroyo Cano", "Batista", "Bohechío", "Carrera de Yeguas", "Derrumbadero", "El Cercado", "El Rosario", "Guanito", "Hato del Padre", "Jínova", "Jorjillo", "Juan de Herrera", "La Jagua", "Las Charcas de María Nova", "Las Maguanas-Hato Nuevo", "Las Matas de Farfán", "Las Zanjas", "Matayaya", "Pedro Corto", "Sabana Alta", "Sabaneta", "San Juan", "Vallejuelo", "Yaque"],
   "San Pedro de Macorís": ["Consuelo", "El Puerto", "Gautier", "Guayacanes", "Los Llanos", "Quisqueya", "Ramón Santana", "San Pedro de Macorís"],
   "Sánchez Ramírez": ["Angelina", "Caballero", "Cevicos", "Comedero Arriba", "Cotuí", "Fantino", "Hernando Alonzo", "La Bija", "La Cueva", "La Mata", "Platanal", "Quita Sueño"],
-  "Santiago": ["Baitoa", "Bisonó (Navarrete)", "Canabacoa", "Canca La Piedra", "El Caimito", "El Limón", "El Rubio", "Guayabal", "Hato del Yaque", "Jánico", "Juncalito", "La Canela", "La Cuesta", "Las Palomas", "Las Placetas", "Licey al Medio", "Palmar Arriba", "Pedro García", "Puñal", "Sabana Iglesia", "San Francisco de Jacagua", "San José de las Matas", "Santiago", "Tamboril", "Villa González"],
+  "Santiago": ["Baitoa", "Bisonó (Navarrete)", "Canabacoa", "Canca La Piedra", "El Caimito", "El Limón", "El Rubio", "Guayabal", "Hato del Yaque", "Jánico", "Juncalito", "La Canela", "La Cuesta", "La Cumbre", "Las Palomas", "Las Placetas", "Licey al Medio", "Palmar Arriba", "Pedro García", "Puñal", "Sabana Iglesia", "San Francisco de Jacagua", "San José de las Matas", "Santiago", "Tamboril", "Villa González"],
   "Santiago Rodríguez": ["Monción", "San Ignacio de Sabaneta", "Villa Los Almácigos"],
   "Santo Domingo": ["Boca Chica", "Hato Viejo", "La Caleta", "La Cuaba", "La Guáyiga", "La Victoria", "Los Alcarrizos", "Palmarejo-Villa Linda", "Pantoja", "Pedro Brand", "San Antonio de Guerra", "San Luis", "Santo Domingo Este", "Santo Domingo Norte", "Santo Domingo Oeste"],
   "Valverde": ["Amina", "Boca de Mao", "Cruce de Guayacanes", "Esperanza", "Guatapanal", "Jaibón", "Jaibón (Pueblo Nuevo)", "Jicomé", "La Caya", "Laguna Salada", "Maizal", "Mao", "Paradero"],

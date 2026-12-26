@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ItemPhoto from "@/components/item-photo";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { customerName, itemName, money, type Order } from "@/lib/orders";
 import { changeReasons, type ChangeReason } from "@/lib/receipt";
@@ -90,7 +91,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
         <ul className="staff-list">
           {lines.map((line) => (
             <li key={line.variant_id} className={line.quantity === 0 ? "is-gone" : undefined}>
-              <span><strong>{line.name}</strong><small>{line.price === null ? "Nuevo" : `${money(line.price)} · tenía ${line.before}`}</small>
+              <span><ItemPhoto variantId={line.variant_id} name={line.name}><strong>{line.name}</strong></ItemPhoto><small>{line.price === null ? "Nuevo" : `${money(line.price)} · tenía ${line.before}`}</small>
                 {line.quantity < line.before && <select required aria-label={`Por qué se retira ${line.name}`} value={line.reason} onChange={(event) => set(line.variant_id, { reason: event.target.value as ChangeReason })}><option value="" disabled>¿Por qué se retira?</option>{Object.entries(changeReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
               </span>
               <label className="edit-quantity"><span className="visually-hidden">Cantidad de {line.name}</span><input type="number" inputMode="numeric" min={0} max={line.max} value={line.quantity} onChange={(event) => set(line.variant_id, { quantity: Math.max(0, Math.min(line.max, Math.trunc(Number(event.target.value)) || 0)), ...(Number(event.target.value) >= line.before ? { reason: "" } : {}) })} /></label>

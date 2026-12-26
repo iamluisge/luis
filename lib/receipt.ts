@@ -1,7 +1,8 @@
 import { longDay } from "@/lib/calendar";
 import { publicSite } from "@/lib/deliveries";
 import type { AppliedPromotion } from "@/lib/offers";
-import { itemName, money, type OrderStatus } from "@/lib/orders";
+import { formatPhone } from "@/lib/dominican-republic";
+import { invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
 
 export const changeReasons = {
   unavailable: "No está disponible",
@@ -31,7 +32,12 @@ export type Receipt = {
   paid: number;
   /** Solo en un apartado: el saldo a favor que se descuenta al confirmar. */
   credit?: number;
-  items: { product_name: string; option_name: string; quantity: number; unit_price: number }[];
+  /** Si ya mandó dónde recibe; nulo si va por agencia. Falta hasta instalar 20261226240000_receipt_details.sql, y con él la confirmación del cliente. */
+  located?: boolean | null;
+  /** Vendedora y ruta. Faltan hasta instalar ese mismo archivo, igual que las opciones por separado. */
+  seller?: string | null;
+  route?: string | null;
+  items: { product_name: string; option_name: string; color?: string | null; design?: string | null; size?: string | null; photos?: string[]; quantity: number; unit_price: number }[];
   changes: (OrderChange & { notice_id: string | null })[];
 };
 
@@ -63,8 +69,8 @@ export function noticeSummary(kind: "confirmed" | "changed", receipt: Pick<Recei
   const more = changes.length > 3 ? ` y ${changes.length - 3} cambios más` : "";
   return `Tu pedido N.º ${receipt.number} tuvo cambios.${listed.length ? ` ${listed.join(". ")}${more}.` : ""} El nuevo total es ${money(Number(receipt.total))}.`;
 }
-export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Pick<Receipt, "number" | "total" | "delivery_date">, changes: OrderChange[], token: string) =>
-  `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} ${kind === "confirmed" ? "Aquí está tu prefactura" : "Aquí está tu prefactura actualizada"}: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
+export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Pick<Receipt, "number" | "total" | "delivery_date" | "located">, changes: OrderChange[], token: string) =>
+  `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} ${kind === "confirmed" ? "Aquí está tu prefactura" : "Aquí está tu prefactura actualizada"}: ${receiptLink(token)}${kind === "confirmed" && receipt.located === false ? `\n\nSi todavía no lo has hecho, envíanos la ubicación donde lo vas a recibir: ${publicSite()}/ubicacion/${token}` : ""}\n\nGracias por comprar en Winkel.`;
 
 /** La cuenta de un apartado, cuando el cliente la pide. */
 export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "total" | "paid" | "credit">) {
@@ -72,4 +78,59 @@ export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "tota
   return `Esta es la cuenta de tu apartado N.º ${receipt.number}: ${receipt.units} ${receipt.units === 1 ? "artículo" : "artículos"} por ${money(Number(receipt.total))}.${due !== Number(receipt.total) ? ` Te falta por pagar ${money(due)}.` : ""}`;
 }
 export const accountText = (name: string, receipt: Parameters<typeof accountSummary>[0], token: string) =>
-  `Hola, ${name}. ${accountSummary(receipt)} Aquí puedes ver el detalle: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
+  `Hola, ${name}. ${accountSummary(receipt)}\n\nPor favor, revisa que todo esté en orden. Si todo está bien, confirma tu pedido en este enlace para darle salida: ${receiptLink(token)}\n\nAl confirmar, ahí mismo podrás enviarnos la ubicación donde lo vas a recibir.\n\nGracias por comprar en Winkel.`;
+
+const plainAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const shortDay = (date: string) => date.split("-").reverse().join("/");
+
+/** Lo que lleva el papel, en el orden del sistema anterior: lo usan la página del enlace y la foto. */
+export function receiptTicket(receipt: Receipt) {
+  const closed = receipt.invoice_number !== null;
+  const reserved = receipt.status === "reserved";
+  const total = Number(receipt.total);
+  const shipping = Number(receipt.shipping_cost);
+  const due = receiptDue(receipt);
+  const subtotal = receipt.items.reduce((sum, item) => sum + Math.round(item.quantity * Number(item.unit_price) * 100), 0) / 100;
+  const phone = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/^1(?=\d{10}$)/, "");
+  const details: [string, string][] = [
+    [`${reserved ? "APARTADO" : "ORD."} #: ${receipt.number}`, shortDate(receipt.date)],
+    [`CÓDIGO: ${receipt.code}`, !closed && !reserved && receipt.delivery_date ? `ENT.: ${shortDay(receipt.delivery_date)}` : ""],
+    [`CTE: ${receipt.customer.toLocaleUpperCase("es")}`, ""],
+  ];
+  if (receipt.seller) details.push([`VEND: ${receipt.seller.toLocaleUpperCase("es")}`, ""]);
+  if (receipt.route && receipt.route !== "SIN RUTA") details.push([`ZONA: ${receipt.route}`, ""]);
+  const totals: { label: string; amount: string; strong?: boolean }[] = [{ label: "SUB-TOTAL", amount: plainAmount(subtotal) }];
+  for (const promotion of receipt.promotions) if (promotion.amount > 0) totals.push({ label: promotion.name.toLocaleUpperCase("es"), amount: `-${plainAmount(promotion.amount)}` });
+  if (Number(receipt.discount) > 0) totals.push({ label: "DESCUENTO", amount: `-${plainAmount(Number(receipt.discount))}` });
+  totals.push({ label: "ITBIS", amount: plainAmount(0) });
+  // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
+  if (!reserved || shipping > 0) totals.push({ label: "FLETE", amount: shipping > 0 ? plainAmount(shipping) : "GRATIS" });
+  if (closed || due === total) totals.push({ label: closed ? "TOTAL" : "TOTAL A PAGAR", amount: money(total), strong: true });
+  else {
+    totals.push({ label: "TOTAL", amount: plainAmount(total) });
+    if (Number(receipt.paid) > 0) totals.push({ label: "ABONADO", amount: `-${plainAmount(Number(receipt.paid))}` });
+    if (Number(receipt.credit ?? 0) > 0) totals.push({ label: "SALDO A FAVOR", amount: `-${plainAmount(Number(receipt.credit))}` });
+    totals.push({ label: "TOTAL A PAGAR", amount: money(due), strong: true });
+  }
+  return {
+    title: closed ? `FACTURA ${invoiceName(receipt.invoice_number!)}` : "PRE-FACTURA",
+    place: "SANTIAGO, REP. DOM.",
+    phone: phone && `CEL: ${formatPhone(phone)}`,
+    details,
+    lines: receipt.items.map((item) => {
+      const options = [{ label: "COLOR", value: item.color }, { label: "DISEÑO", value: item.design }, { label: "TALLA", value: item.size }]
+        .flatMap(({ label, value }) => value ? [{ label, value: value.toLocaleUpperCase("es") }] : []);
+      return {
+        name: item.product_name.toLocaleUpperCase("es"),
+        photos: item.photos,
+        options: options.length === 0 && item.option_name ? [{ label: "OPCIÓN", value: item.option_name.toLocaleUpperCase("es") }] : options,
+        quantity: String(item.quantity), price: plainAmount(Number(item.unit_price)), total: plainAmount(item.quantity * Number(item.unit_price)),
+      };
+    }),
+    totals,
+    notes: [
+      ...(reserved ? ["Tu apartado sigue abierto: el total puede cambiar si agregas o quitas artículos."] : []),
+      ...(closed ? [] : ["Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo."]),
+    ],
+  };
+}

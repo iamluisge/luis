@@ -1055,7 +1055,7 @@ body { background: #fff; }
 .order-state.is-delivered { background: #dff3e4; color: #14532d; }
 
 /* Foto del artículo y entregas */
-.item-photo-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.item-photo-button { padding: 0; border: 0; background: none; color: #1a56c4; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .item-photo img { width: 100%; height: auto; max-height: 60vh; margin-bottom: 12px; display: block; object-fit: contain; border-radius: 12px; background: #f4f4f6; }
 .order-driver { min-height: 40px; max-width: 190px; padding: 0 10px; border: 1px solid #d6d6db; border-radius: 10px; background: #fff; font: inherit; }
 .delivery-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1160,7 +1160,8 @@ body { background: #fff; }
 .order-lines li:last-child { border: 0; }
 .order-lines li > strong { text-align: right; font-variant-numeric: tabular-nums; }
 .order-desk .item-photo-button { display: flex; align-items: center; gap: 12px; border: 0; text-align: left; text-decoration: none; }
-.order-desk .item-photo-button strong { overflow-wrap: anywhere; }
+.order-desk .item-photo-button { color: inherit; }
+.order-desk .item-photo-button strong { overflow-wrap: anywhere; color: #1a56c4; text-decoration: underline; text-underline-offset: 3px; }
 .order-desk .order-summary { position: sticky; top: 84px; max-width: none; display: grid; gap: 14px; }
 .order-summary > label { display: grid; gap: 7px; font-weight: 600; }
 .order-summary > label > select { width: 100%; font-weight: 600; }
@@ -1315,9 +1316,6 @@ body { background: #fff; }
 
 /* Prefactura */
 .receipt { max-width: 720px; margin: 0 auto; padding: 24px 18px 48px; color: #111; line-height: 1.5; }
-.receipt > header { margin-bottom: 18px; padding-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; }
-.receipt > header img { width: 130px; height: auto; filter: invert(1); }
-.receipt > header div { text-align: right; }
 .receipt h1 { margin: 0; font-size: 24px; }
 .receipt p { margin: 0 0 14px; }
 .receipt table { width: 100%; margin: 6px 0 14px; border-collapse: collapse; font-size: 14px; }
@@ -1326,11 +1324,28 @@ body { background: #fff; }
 .receipt th { color: #63636b; font-size: 12px; }
 .receipt small { display: block; color: #63636b; font-size: 12px; }
 .receipt > .staff-button { margin-top: 18px; }
+.receipt-confirm { margin: 18px 0 0; padding: 16px; border-radius: 12px; background: #edf7f0; }
+.receipt .receipt-confirm p { margin: 6px 0 12px; }
+.receipt .receipt-confirm small { margin-top: 10px; }
+.receipt-confirm .staff-button { width: 100%; justify-content: center; text-align: center; }
+.receipt-confirm .staff-button + .staff-button { margin-top: 10px; }
 .receipt-changes { margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: #fdf1dc; color: #7a4a00; font-size: 14px; }
 .receipt-changes ul { margin: 6px 0 0; padding-left: 18px; }
-@media (max-width: 480px) {
-  .receipt :is(th, td):nth-child(3) { display: none; }
-}
+.receipt.is-ticket { max-width: 460px; }
+.receipt > header { text-align: center; }
+.receipt > header img { width: 170px; height: auto; }
+.receipt > header p { margin: 8px 0; }
+.receipt > header h1 { margin-bottom: 14px; font-size: 21px; font-weight: 500; }
+.receipt .receipt-details p { margin: 0 0 3px; display: flex; justify-content: space-between; gap: 12px; }
+.receipt .receipt-details { margin-bottom: 14px; }
+.receipt.is-ticket th { padding: 6px 5px; border-block: 1.5px solid #111; color: #111; text-transform: uppercase; }
+.receipt.is-ticket th:first-child { padding-left: 7px; border-left: 1.5px solid #111; }
+.receipt.is-ticket th:last-child { padding-right: 7px; border-right: 1.5px solid #111; }
+.receipt-totals { margin: 0 0 16px; display: grid; gap: 4px; }
+.receipt-totals > div { display: flex; justify-content: flex-end; gap: 6px; }
+.receipt-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.receipt-totals .is-total { margin-top: 6px; font-size: 20px; font-weight: 700; }
+.receipt > .staff-button + .staff-button { margin-left: 8px; }
 
 /* Sistema interno: listas y formularios */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1449,7 +1464,7 @@ body { background: #fff; }
 .print-page.is-package .barcode { width: 100%; max-width: 80mm; height: 20mm; margin: 4mm auto 0; display: block; }
 @media print {
   .receipt { max-width: none; padding: 0; }
-  .receipt > .staff-button { display: none; }
+  .receipt-confirm { display: none; }
 }
 
 /* Centro de noticias */

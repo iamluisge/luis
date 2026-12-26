@@ -9,6 +9,7 @@ import ProofPhoto from "@/components/proof-photo";
 import OrderDeposits from "@/components/order-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
 import ItemPhoto from "@/components/item-photo";
+import SendAccount from "@/components/send-account";
 import { OrderSlip, PackageSheets, PrintJob } from "@/components/print";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
@@ -71,6 +72,7 @@ export default function AdminOrders() {
   const [filters, setFilters] = useState(emptyFilters);
   const [sort, setSort] = useState<Sort>("route");
   const [editing, setEditing] = useState<Order | null>(null);
+  const [sending, setSending] = useState<Order | null>(null);
   const [view, setView] = useState<"orders" | "items">("orders");
   const [limit, setLimit] = useState(pageSize);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -362,7 +364,7 @@ export default function AdminOrders() {
               {order.status === "confirmed" && canPack && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir conduce</button>}
               {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "slip", orders: [order] })}>Imprimir factura</button>}
               {canSell && order.status === "reserved" && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${order.customer_id}`}>Editar o confirmar</Link>}
-              {canSell && order.status === "reserved" && order.customers.phone && <Link className="staff-button is-light" href={`/admin/cuenta?telefono=${order.customers.phone}`}>Enviar cuenta</Link>}
+              {canSell && order.status === "reserved" && order.customers.phone && <button className="staff-button is-light" type="button" onClick={() => setSending(order)}>Enviar cuenta</button>}
               {isAdmin && editable.includes(order.status) && !order.dispatched_at && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setEditing(order); }}>Editar pedido</button>}
               {canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               {canPack && order.status === "collecting" && <><Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Preparar</Link><button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir</button></>}
@@ -446,7 +448,7 @@ export default function AdminOrders() {
         }) : visible.length > 0 && (
           <table className="order-items">
             <thead><tr><th>Código</th><th>Artículo</th><th>Pedidos</th><th>Cantidad</th></tr></thead>
-            <tbody>{[...items.entries()].sort(([, first], [, second]) => first.name.localeCompare(second.name, "es")).map(([id, item]) => <tr key={id}><td>{item.barcode}</td><td>{item.name}</td><td>{item.orders}</td><td><strong>{item.quantity.toLocaleString("es-DO")}</strong></td></tr>)}</tbody>
+            <tbody>{[...items.entries()].sort(([, first], [, second]) => first.name.localeCompare(second.name, "es")).map(([id, item]) => <tr key={id}><td>{item.barcode}</td><td><ItemPhoto variantId={id} name={item.name}>{item.name}</ItemPhoto></td><td>{item.orders}</td><td><strong>{item.quantity.toLocaleString("es-DO")}</strong></td></tr>)}</tbody>
           </table>
         )}
         {orders?.length === limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}
@@ -493,6 +495,7 @@ export default function AdminOrders() {
           </div>
         </div>
       )}
+      {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
       {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}
       {printing && (
         <PrintJob kind={printing.kind} onDone={() => { setPrinting(null); void refresh(); }}>

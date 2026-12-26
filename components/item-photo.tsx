@@ -11,7 +11,7 @@ type VariantPhotos = {
 };
 
 /** El nombre de un artículo: al pulsarlo muestra sus fotos en grande. */
-export default function ItemPhoto({ variantId, name, onClose, children }: { variantId: string; name: string; onClose?: () => void; children: ReactNode }) {
+export default function ItemPhoto({ variantId, paths, name, onClose, children }: { variantId?: string; /** Las fotos, cuando ya se conocen: el cliente no puede buscarlas. */ paths?: string[]; name: string; onClose?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [photos, setPhotos] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,9 +21,11 @@ export default function ItemPhoto({ variantId, name, onClose, children }: { vari
     if (!supabase) return;
     setOpen(true);
     setFailed(false);
+    const urls = (files: string[]) => files.map((path) => supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl);
+    if (paths) return setPhotos(urls(paths));
     const { data, error } = await supabase.from("inventory_variants")
       .select("color, design, inventory_products(inventory_variant_images(color, storage_path, sort_order))")
-      .eq("id", variantId).single<VariantPhotos>();
+      .eq("id", variantId!).single<VariantPhotos>();
     if (error) {
       console.error("No se pudo cargar la foto del artículo.", error);
       setFailed(true);
@@ -32,7 +34,7 @@ export default function ItemPhoto({ variantId, name, onClose, children }: { vari
     // Las fotos van por color o, si no tiene, por diseño. Sin foto propia se muestran las del producto.
     const all = [...data.inventory_products.inventory_variant_images].sort((first, second) => first.sort_order - second.sort_order);
     const own = all.filter((photo) => photo.color === (data.color || data.design));
-    setPhotos((own.length > 0 ? own : all).map((photo) => supabase.storage.from("product-images").getPublicUrl(photo.storage_path).data.publicUrl));
+    setPhotos(urls((own.length > 0 ? own : all).map((photo) => photo.storage_path)));
   }
 
   function close() {

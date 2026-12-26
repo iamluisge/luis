@@ -9,7 +9,7 @@ import { formatPhone } from "@/lib/dominican-republic";
 import { dueOf, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Start = Point & { name: string };
+type Start = Point & { name: string; day?: string };
 // "Palacio Presidencial" no aparece con ese nombre en el buscador de mapas.
 const palace: Start = { name: "Palacio Nacional, Santo Domingo", lat: 18.4746, lng: -69.8982 };
 const startKey = "winkel-route-start";
@@ -43,7 +43,8 @@ export default function AdminDayRoute() {
   useEffect(() => {
     try {
       const saved: unknown = JSON.parse(window.localStorage.getItem(startKey) ?? "null");
-      if (isStart(saved)) setStart(saved);
+      // "Donde estoy" solo sirve el mismo día: mañana saldrá de otro lugar.
+      if (isStart(saved) && (saved.name !== "Donde estoy" || saved.day === new Date().toDateString())) setStart(saved);
     } catch { /* guardado dañado: se elige otra vez */ }
   }, []);
 
@@ -112,11 +113,15 @@ export default function AdminDayRoute() {
     window.localStorage.setItem(startKey, JSON.stringify(next));
   }
 
-  function useMyPosition() {
+  function startFromHere(then?: (from: Start) => void) {
     setErrorMessage("");
     if (!navigator.geolocation) return setErrorMessage("Este navegador no puede leer tu ubicación. Toca el mapa.");
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => chooseStart({ name: "Donde estoy", lat: coords.latitude, lng: coords.longitude }),
+      ({ coords }) => {
+        const here = { name: "Donde estoy", lat: coords.latitude, lng: coords.longitude, day: new Date().toDateString() };
+        chooseStart(here);
+        if (inCountry(here)) then?.(here);
+      },
       () => setErrorMessage("No se pudo leer tu ubicación. Dale permiso al navegador o toca el mapa."),
       { enableHighAccuracy: true, timeout: 15_000 },
     );
@@ -193,14 +198,14 @@ export default function AdminDayRoute() {
     await load();
   }
 
-  async function organize() {
-    if (!supabase || !start || chosen.length === 0) return;
+  async function organize(from = start) {
+    if (!supabase || !from || chosen.length === 0) return;
     setBusy(true);
     setNotice("");
     setErrorMessage("");
     const mapped = chosen.flatMap((delivery) => { const place = placeOf(delivery); return place ? [{ delivery, place }] : []; });
     const order = [
-      ...orderStops(start, mapped.map(({ place }) => place)).map((index) => mapped[index].delivery),
+      ...orderStops(from, mapped.map(({ place }) => place)).map((index) => mapped[index].delivery),
       // Sin provincia no hay cómo ubicarlos: van al final.
       ...chosen.filter((delivery) => !placeOf(delivery)),
     ];
@@ -279,12 +284,12 @@ export default function AdminDayRoute() {
             <form className="route-choose" onSubmit={(event) => void findStart(event)}>
               <label className="is-wide">Busca el lugar<input type="search" placeholder="Por ejemplo: Palacio Nacional" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
               <button className="staff-button" type="submit" disabled={busy || !search.trim()}>Buscar</button>
-              <button className="staff-button is-light" type="button" onClick={useMyPosition}>Salgo de donde estoy</button>
+              <button className="staff-button is-light" type="button" onClick={() => startFromHere()}>Salgo de donde estoy</button>
             </form>
             {found && (found.length === 0 ? <p>No encontré ese lugar. Escríbelo de otra forma o toca el mapa.</p> : <ul className="route-found">{found.map((place) => <li key={`${place.lat}${place.lng}`}><button type="button" onClick={() => chooseStart(place)}>{place.name}</button></li>)}</ul>)}
             <p role="status">{start ? <>Sales de: <strong>{start.name}</strong></> : "También puedes tocar el mapa para marcarlo."}</p>
             <LocationMap pins={start ? [{ ...start, label: "S", title: start.name, kind: "start" }] : []} center={start ?? countryCenter} zoom={start ? 13 : 8} onPick={(point) => chooseStart({ name: "Punto elegido en el mapa", ...point })} />
-            <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy || !start || chosen.length === 0} onClick={() => void organize()}>{busy ? "Un momento…" : `Organizar ruta (${chosen.length})`}</button></div>
+            <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy || (isAdmin && !start) || chosen.length === 0} onClick={() => start ? void organize() : startFromHere((here) => void organize(here))}>{busy ? "Un momento…" : start || isAdmin ? `Organizar ruta (${chosen.length})` : `Salir de donde estoy y organizar (${chosen.length})`}</button></div>
           </section>
         </>
       )}
