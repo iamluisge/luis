@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { products } from "@/app/data/products";
 import { askAboutPhotos } from "@/lib/openai";
+import { samePhoto } from "@/lib/same-photo";
+import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -11,12 +13,13 @@ const maxImageSize = 3 * 1024 * 1024;
 const supportedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maxMatches = 12;
 const maxPhotosToCompare = 6;
+const maxPhotosToCheck = 150;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-type CatalogEntry = { id: string; name: string; description: string; category: string; colors?: string[]; photos?: string[] };
+type CatalogEntry = { id: string; name: string; description: string; category: string; colors?: string[]; photos?: string[]; every?: { color: string; url: string }[] };
 
 async function loadCatalog(): Promise<CatalogEntry[]> {
   const samples = products.map(({ id, name, description, category }) => ({ id, name, description, category }));
@@ -46,6 +49,39 @@ async function loadCatalog(): Promise<CatalogEntry[]> {
       .map((image) => client.storage.from("product-images").getPublicUrl(String(image.storage_path)).data.publicUrl),
   }));
   return [...samples, ...published];
+}
+
+/** Todo lo que la cuenta puede ver: el personal también busca entre lo que no sale en la web. Null si la sesión no sirve. */
+async function loadStaffCatalog(token: string): Promise<CatalogEntry[] | null> {
+  const client = getSupabaseClient(token);
+  if (!client) return null;
+  const { data, error } = await client
+    .from("inventory_products")
+    .select("id, name, description, category, inventory_variants(color, design), inventory_variant_images(color, storage_path, sort_order)")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) {
+    console.error("No se pudieron cargar los productos para la búsqueda del personal.", error);
+    return null;
+  }
+  return data.map(({ id, name, description, category, inventory_variants: variants, inventory_variant_images: images }) => {
+    const every = [...images].sort((one, other) => one.sort_order - other.sort_order)
+      .map((image) => ({ color: String(image.color), first: image.sort_order === 0, url: client.storage.from("product-images").getPublicUrl(String(image.storage_path)).data.publicUrl }));
+    return {
+      id: String(id), name: String(name), description: String(description ?? ""), category: String(category),
+      colors: [...new Set(variants.map((variant) => String(variant.color || variant.design)).filter(Boolean))],
+      photos: every.filter((image) => image.first).map((image) => image.url),
+      every,
+    };
+  });
+}
+
+/** Si es una foto de la propia tienda, dice cuál es sin preguntarle a la IA, que confunde los diseños parecidos. */
+async function findStorePhoto(photo: ArrayBuffer, catalog: CatalogEntry[]) {
+  const images = catalog.flatMap((product) => (product.every ?? []).map((image) => ({ id: product.id, color: image.color, url: image.url })));
+  if (images.length === 0) return null;
+  const index = await samePhoto(photo, images.map((image) => image.url)).catch((error) => { console.error("No se pudo comparar con las fotos de la tienda.", error); return -1; });
+  return index < 0 ? null : { id: images[index].id, color: images[index].color };
 }
 
 /** Compara la foto del cliente con las de los candidatos. Si falla, quedan solo los relacionados. */
@@ -95,8 +131,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "La foto debe pesar menos de 3 MB." }, { status: 413 });
   }
 
-  const imageBase64 = Buffer.from(await image.arrayBuffer()).toString("base64");
-  const productCatalog = await loadCatalog();
+  const imageBytes = await image.arrayBuffer();
+  const imageBase64 = Buffer.from(imageBytes).toString("base64");
+  const token = getAccessToken(request);
+  const productCatalog = token ? await loadStaffCatalog(token) : await loadCatalog();
+  if (!productCatalog) return NextResponse.json({ error: "No pudimos cargar los productos. Entra otra vez a tu cuenta e inténtalo de nuevo." }, { status: 401 });
+  if (productCatalog.length === 0) return NextResponse.json({ productIds: [], exactIds: [], photo: null });
+  // Con pocas fotos se compara con todas; con muchas, solo con las que elija la IA.
+  const compareAll = token !== undefined && productCatalog.reduce((sum, product) => sum + (product.every?.length ?? 0), 0) <= maxPhotosToCheck;
+  const storePhoto = compareAll ? await findStorePhoto(imageBytes, productCatalog) : null;
+  if (storePhoto) return NextResponse.json({ productIds: [storePhoto.id], exactIds: [storePhoto.id], photo: storePhoto });
 
   const { data: parsedOutput, failure } = await askAboutPhotos({
     apiKey,
@@ -132,6 +176,9 @@ export async function POST(request: Request) {
   const related = [...new Set(
     parsedOutput.productIds.filter((id): id is string => typeof id === "string" && validIds.has(id)),
   )].slice(0, maxMatches);
+
+  const relatedPhoto = token && !compareAll ? await findStorePhoto(imageBytes, productCatalog.filter((product) => related.includes(product.id))) : null;
+  if (relatedPhoto) return NextResponse.json({ productIds: [relatedPhoto.id, ...related.filter((id) => id !== relatedPhoto.id)], exactIds: [relatedPhoto.id], photo: relatedPhoto });
 
   const exactIds = await findSameProducts(apiKey, `data:${image.type};base64,${imageBase64}`, related, productCatalog);
   return NextResponse.json({ productIds: [...exactIds, ...related.filter((id) => !exactIds.includes(id))], exactIds });

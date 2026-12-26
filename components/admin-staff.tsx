@@ -1,12 +1,20 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { formatPhone } from "@/lib/dominican-republic";
-import { staffRoleNames, type StaffRole } from "@/lib/staff";
+import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import { missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
+import { money } from "@/lib/orders";
+import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Account = { id: string; full_name: string; email: string; phone: string | null; document: string | null; role: "customer" | StaffRole };
+type Account = { id: string; full_name: string; email: string; document: string | null; role: "customer" | StaffRole; is_owner: boolean };
+
+type StaffFile = { id: string; biweekly: number | null; hired_on: string | null; has_face: boolean; face_photo: string | null };
+type Files = { full_day: number; employees: StaffFile[] };
+/** Los que marcan asistencia y cobran por nómina. */
+const worksInStore = (role: string) => role === "admin" || role === "seller" || role === "packer";
 
 const roles = Object.keys(staffRoleNames) as StaffRole[];
 const roleHints: Record<StaffRole, string> = {
@@ -15,15 +23,22 @@ const roleHints: Record<StaffRole, string> = {
   packer: "Imprime los conduces, comprueba los artículos y empaca.",
   delivery: "Solo ve los pedidos que se le asignan; los entrega y los cobra.",
 };
-const emptyForm = { name: "", phone: "", document: "", email: "", password: "", role: "" as "" | StaffRole };
+const emptyForm = { name: "", document: "", username: "", password: "", role: "" as "" | StaffRole, salary: "", hired: "" };
 const errors: Record<string, string> = {
-  EMAIL_TAKEN: "Ese correo ya tiene una cuenta. Búscala abajo, en «Cuentas de clientes», para darle un puesto.",
-  PHONE_TAKEN: "Ese teléfono ya está en otra cuenta.",
-  INVALID_PHONE: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
+  USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
+  INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ. Puede llevar puntos o guiones en medio.",
+  EMAIL_TAKEN: "Ese correo ya tiene otra cuenta.",
+  OWNER_ONLY: "Solo el administrador principal puede cambiar su propia cuenta.",
   INVALID_EMAIL: "Revisa el correo electrónico.",
   INVALID_PASSWORD: "La contraseña debe tener entre 8 y 72 caracteres.",
-  INVALID_NAME: "Escribe el nombre completo.",
+  INVALID_NAME: "Escribe el nombre completo: nombre y apellido.",
+  INVALID_ROLE: "Elige el puesto.",
+  INVALID_SALARY: "Revisa el sueldo quincenal.",
+  OWN_ACCOUNT: "No puedes cambiar tu propio sueldo.",
+  FACE_OF_ANOTHER: "Ese rostro ya está registrado en otro empleado.",
 };
+const fullName = { required: true, minLength: 2, maxLength: 100, pattern: "\\s*\\S+(\\s+\\S+)+\\s*", title: "Escribe nombre y apellido.", placeholder: "Nombre y apellido" };
+const loginOf = (account: Account) => usernameOf(account.email) || account.email;
 
 export default function AdminStaff() {
   const staff = useStaff();
@@ -32,22 +47,33 @@ export default function AdminStaff() {
   const [form, setForm] = useState(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [changingPassword, setChangingPassword] = useState<Account | null>(null);
   const [password, setPassword] = useState("");
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [login, setLogin] = useState("");
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<Files | null>(null);
+  const [salary, setSalary] = useState("");
+  const [hired, setHired] = useState("");
+  const [facing, setFacing] = useState<{ id: string; name: string } | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const isAdmin = staff.role === "admin";
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const { data, error } = await supabase.rpc("admin_list_accounts");
+    const [{ data, error }, pay] = await Promise.all([supabase.rpc("admin_list_accounts"), supabase.rpc("admin_staff_files")]);
     if (error) {
       console.error("No se pudieron cargar las cuentas.", error);
       setErrorMessage("No se pudieron cargar las cuentas. Recarga la página.");
       return;
     }
     setAccounts(data as Account[]);
+    if (pay.error) {
+      console.error("No se pudieron cargar los sueldos.", pay.error);
+      setErrorMessage(needsDatabase(pay.error) ? missingDatabase : "No se pudieron cargar los sueldos. Recarga la página.");
+    }
+    setFiles(pay.error ? null : pay.data as Files);
   }, [supabase]);
 
   useEffect(() => {
@@ -68,14 +94,48 @@ export default function AdminStaff() {
     setBusy(true);
     setNotice("");
     setErrorMessage("");
-    const { error } = await supabase.rpc("admin_create_staff", {
-      p_name: form.name, p_phone: form.phone, p_document: form.document, p_email: form.email, p_password: form.password, p_role: form.role,
+    const { data: created, error } = await supabase.rpc("admin_create_staff", {
+      p_name: form.name, p_document: form.document, p_username: form.username, p_password: form.password, p_role: form.role,
     });
+    if (error) {
+      setBusy(false);
+      return showError(error, "No se pudo crear el empleado. Inténtalo otra vez.");
+    }
+    const inStore = files !== null && worksInStore(form.role);
+    const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: Number(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
     setBusy(false);
-    if (error) return showError(error, "No se pudo crear el empleado. Inténtalo otra vez.");
-    setNotice(`${form.name.trim()} ya puede entrar en la página de inicio de sesión con ${form.email.trim().toLowerCase()} y la contraseña que pusiste.`);
+    if (payError) showError(payError, "El empleado se creó, pero su sueldo no se guardó. Ponlo en Editar.");
+    if (inStore && staff.isOwner) openFace({ id: created as string, name: form.name.trim() });
+    setNotice(`${form.name.trim()} ya puede entrar en la página de inicio de sesión con el usuario «${form.username.trim().toLowerCase()}» y la contraseña que pusiste.`);
     setForm(emptyForm);
     setFormOpen(false);
+    await load();
+  }
+
+  function openFace(person: { id: string; name: string }) {
+    setAgreed(false);
+    setFacing(person);
+  }
+
+  async function saveFace(capture: FaceCapture) {
+    if (!supabase || !facing) return;
+    const { name } = facing;
+    setFacing(null);
+    setNotice("");
+    setErrorMessage("");
+    const { error } = await supabase.rpc("owner_save_face", { p_account: facing.id, p_descriptor: capture.descriptor, p_photo: capture.photo });
+    if (error) return showError(error, "No se pudo registrar el rostro. Inténtalo otra vez.");
+    setNotice(`Rostro de ${name} registrado. Ya puede marcar en Asistencia.`);
+    await load();
+  }
+
+  async function removeFace(account: Account) {
+    if (!supabase || !window.confirm(`¿Borrar el rostro de ${account.full_name}? No podrá marcar hasta que lo registres otra vez.`)) return;
+    setNotice("");
+    setErrorMessage("");
+    const { error } = await supabase.rpc("owner_remove_face", { p_account: account.id });
+    if (error) return showError(error, "No se pudo borrar el rostro. Inténtalo otra vez.");
+    setNotice(`Rostro de ${account.full_name} borrado.`);
     await load();
   }
 
@@ -83,7 +143,7 @@ export default function AdminStaff() {
     if (!supabase) return;
     const name = account.full_name || account.email;
     if (!window.confirm(role !== "customer"
-      ? `¿Dar a ${name} (${account.email}) el puesto de ${staffRoleNames[role]}?${role === "admin" ? " Podrá ver y cambiar todo." : ""}`
+      ? `¿Dar a ${name} (${loginOf(account)}) el puesto de ${staffRoleNames[role]}?${role === "admin" ? " Podrá ver y cambiar todo." : ""}`
       : `¿Quitar a ${name} el acceso al sistema?`)) return;
     setBusy(true);
     setNotice("");
@@ -95,23 +155,56 @@ export default function AdminStaff() {
     await load();
   }
 
-  async function savePassword(event: FormEvent) {
+  async function saveEdit(event: FormEvent) {
     event.preventDefault();
-    if (!supabase || !changingPassword) return;
+    if (!supabase || !editing) return;
     setBusy(true);
     setNotice("");
     setErrorMessage("");
-    const { error } = await supabase.rpc("admin_set_staff_password", { p_account: changingPassword.id, p_password: password });
+    const { error } = await supabase.rpc("admin_update_staff", {
+      p_account: editing.id, p_name: editing.full_name, p_login: login, p_document: editing.document ?? "",
+    });
+    if (error) {
+      setBusy(false);
+      return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
+    }
+    if (salary && editing.id !== staff.id) {
+      const { error: payError } = await supabase.rpc("admin_set_staff_pay", { p_account: editing.id, p_biweekly: Number(salary), p_hired: hired || null });
+      if (payError) {
+        setBusy(false);
+        void load();
+        return showError(payError, "Los datos se guardaron, pero el sueldo no. Inténtalo otra vez.");
+      }
+    }
+    if (password) {
+      const { error: passwordError } = await (editing.id === staff.id
+        ? supabase.auth.updateUser({ password })
+        : supabase.rpc("admin_set_staff_password", { p_account: editing.id, p_password: password }));
+      if (passwordError) {
+        setBusy(false);
+        void load();
+        return showError(passwordError, "Los datos se guardaron, pero la contraseña no cambió. Inténtalo otra vez.");
+      }
+    }
     setBusy(false);
-    if (error) return showError(error, "No se pudo cambiar la contraseña. Inténtalo otra vez.");
-    setNotice(`Contraseña de ${changingPassword.full_name || changingPassword.email} cambiada.`);
-    setChangingPassword(null);
+    // Su propio nombre también sale arriba, en el encabezado.
+    if (editing.id === staff.id) return window.location.reload();
+    setNotice(`Datos de ${editing.full_name.trim()} guardados. Para entrar usa «${login.trim().toLowerCase()}»${password ? " y la contraseña nueva" : ""}.`);
+    setEditing(null);
+    await load();
   }
 
   const query = search.trim().toLocaleLowerCase("es");
   const employees = (accounts ?? []).filter((account) => account.role !== "customer");
   const customers = query.length < 2 ? [] : (accounts ?? []).filter((account) =>
     account.role === "customer" && `${account.full_name} ${account.email}`.toLocaleLowerCase("es").includes(query)).slice(0, 20);
+
+  const fileOf = (account: Account) => files?.employees.find((file) => file.id === account.id);
+  const ratesText = (biweekly: string) => {
+    if (!files || !(Number(biweekly) > 0)) return null;
+    const rates = payRates(Number(biweekly), files.full_day);
+    return <p>Al mes {money(rates.monthly)} · Por día {money(rates.day)} · Por hora {money(rates.hour)}</p>;
+  };
 
   function roleSelect(account: Account) {
     return (
@@ -129,22 +222,29 @@ export default function AdminStaff() {
         {!formOpen && <button className="staff-button" type="button" onClick={() => { setFormOpen(true); setNotice(""); setErrorMessage(""); }}>Crear empleado</button>}
       </div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
-      {errorMessage && !changingPassword && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {errorMessage && !editing && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
       {formOpen && (
         <form className="staff-card staff-form" autoComplete="off" onSubmit={create}>
           <h2>Crear empleado</h2>
-          <label>Nombre completo<input required autoFocus minLength={2} maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+          <label>Nombre completo<input {...fullName} autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
           <label>Puesto
             <select required value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as StaffRole })}>
               <option value="" disabled>Elige el puesto</option>
               {roles.map((role) => <option key={role} value={role}>{staffRoleNames[role]}</option>)}
             </select>
           </label>
-          <label>Teléfono<input required type="tel" inputMode="tel" placeholder="809-000-0000" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
           <label>Cédula (opcional)<input maxLength={30} value={form.document} onChange={(event) => setForm({ ...form, document: event.target.value })} /></label>
-          <label>Correo para entrar<input required type="email" autoComplete="off" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+          <label>Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
           <label>Contraseña (mínimo 8 caracteres)<input required minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+          {files && worksInStore(form.role) && (
+            <>
+              <label>Sueldo quincenal (RD$)<input required type="number" inputMode="decimal" min={1} max={1000000} step="0.01" value={form.salary} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></label>
+              <label>Empezó a trabajar<input required type="date" value={form.hired || storeToday()} onChange={(event) => setForm({ ...form, hired: event.target.value })} /></label>
+              {ratesText(form.salary)}
+            </>
+          )}
+          <p>Todo es obligatorio, menos la cédula.</p>
           {form.role && <p><strong>{staffRoleNames[form.role]}:</strong> {roleHints[form.role]}</p>}
           <div className="staff-form-buttons">
             <button className="staff-button" type="submit" disabled={busy}>{busy ? "Creando…" : "Crear empleado"}</button>
@@ -158,13 +258,13 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{account.email}{account.phone && ` · ${formatPhone(account.phone)}`}{account.document && ` · ${account.document}`}</span>
-              {account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : (
-                <span className="staff-row-buttons">
-                  {roleSelect(account)}
-                  <button type="button" disabled={busy} onClick={() => { setChangingPassword(account); setPassword(""); setNotice(""); setErrorMessage(""); }}>Cambiar contraseña</button>
-                </span>
-              )}
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly!)} quincenal` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span className="staff-row-buttons">
+                {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
+                {staff.isOwner && fileOf(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
+                {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
+                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(String(fileOf(account)?.biweekly ?? "")); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
+              </span>
             </li>
           ))}
         </ul>
@@ -179,18 +279,46 @@ export default function AdminStaff() {
         {query.length >= 2 && customers.length === 0 && <p>No hay cuentas con ese nombre o correo.</p>}
       </section>
 
-      {changingPassword && (
+      {editing && (
         <div className="staff-dialog">
-          <form role="dialog" aria-modal="true" aria-labelledby="password-title" autoComplete="off" onSubmit={savePassword}>
-            <h2 id="password-title">Contraseña nueva</h2>
-            <p>{changingPassword.full_name || changingPassword.email}. Tendrá que entrar otra vez con ella.</p>
-            <label className="staff-field">Contraseña (mínimo 8 caracteres)<input required autoFocus minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <form role="dialog" aria-modal="true" aria-labelledby="edit-staff-title" autoComplete="off" onSubmit={saveEdit}>
+            <h2 id="edit-staff-title">Editar empleado</h2>
+            <label className="staff-field">Nombre completo<input {...fullName} autoFocus value={editing.full_name} onChange={(event) => setEditing({ ...editing, full_name: event.target.value })} /></label>
+            {editing.is_owner
+              ? <label className="staff-field">Correo para entrar<input required type="email" autoComplete="off" value={login} onChange={(event) => setLogin(event.target.value)} /></label>
+              : <label className="staff-field">Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={login} onChange={(event) => setLogin(event.target.value)} /></label>}
+            {!editing.is_owner && !usernameOf(editing.email) && <p>Al guardar entrará con este usuario y ya no con {editing.email}.</p>}
+            <label className="staff-field">Cédula (opcional)<input maxLength={30} value={editing.document ?? ""} onChange={(event) => setEditing({ ...editing, document: event.target.value })} /></label>
+            {fileOf(editing) && editing.id !== staff.id && (
+              <>
+                <label className="staff-field">Sueldo quincenal (RD$)<input required type="number" inputMode="decimal" min={1} max={1000000} step="0.01" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>
+                <label className="staff-field">Empezó a trabajar<input required type="date" value={hired} onChange={(event) => setHired(event.target.value)} /></label>
+                {ratesText(salary)}
+              </>
+            )}
+            <label className="staff-field">Contraseña nueva (vacía si no la cambias)<input minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} placeholder="Mínimo 8 caracteres" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons">
-              <button className="staff-button" type="submit" disabled={busy}>Guardar</button>
-              <button className="staff-button is-light" type="button" onClick={() => { setChangingPassword(null); setErrorMessage(""); }}>Volver</button>
+              <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
+              <button className="staff-button is-light" type="button" onClick={() => { setEditing(null); setErrorMessage(""); }}>Volver</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {facing && (
+        <div className="staff-dialog">
+          <div role="dialog" aria-modal="true" aria-labelledby="face-title">
+            <h2 id="face-title">Rostro de {facing.name}</h2>
+            {agreed ? <FaceCamera onCapture={(capture) => void saveFace(capture)} /> : (
+              <>
+                {files?.employees.find((file) => file.id === facing.id)?.face_photo && <Image className="face-saved" src={files.employees.find((file) => file.id === facing.id)!.face_photo!} alt="Rostro registrado" width={110} height={110} unoptimized />}
+                <p>{facing.name} debe estar frente a la cámara. Se guardan las medidas de su rostro y una foto pequeña, solo para marcar su asistencia, y puedes borrarlas cuando quieras.</p>
+                <label className="payroll-check"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} /> {facing.name} está de acuerdo</label>
+              </>
+            )}
+            <button className="staff-button is-light" type="button" onClick={() => setFacing(null)}>{agreed ? "Volver" : "Ahora no"}</button>
+          </div>
         </div>
       )}
     </>

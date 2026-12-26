@@ -34,6 +34,6 @@ export type CheckedVoucher = { reference: string; hash: string | null; amount: n
 export const voucherErrorText = (error: { code?: string; message: string }) =>
   error.code === "23505" || error.message.includes("voucher_reference_once") || error.message.includes("voucher_image_once")
     ? "Este comprobante ya se confirmó en otro pedido. No se puede confirmar dos veces."
-    : error.message.includes("REFERENCE_REQUIRED") ? "Escribe el número de referencia del comprobante."
+    : error.message.includes("VOUCHER_UNCHECKED") || error.message.includes("REFERENCE_REQUIRED") ? "No se pudo comprobar la foto. Cierra e inténtalo otra vez."
     : error.message.includes("RECEIVED_LESS") ? "El comprobante es por menos de lo que debe pagar. Recházalo y dile al cliente cuánto falta."
     : error.message.includes("CREDIT_SPENT") ? "El cliente ya usó ese saldo a favor en otro pedido." : "";

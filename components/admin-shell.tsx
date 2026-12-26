@@ -10,7 +10,7 @@ import { loadNews } from "@/lib/staff-news";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, staffRoleNames, type StaffRole } from "@/lib/staff";
 
-type Staff = { id: string; name: string; role: StaffRole };
+type Staff = { id: string; name: string; role: StaffRole; isOwner: boolean };
 type Status = "loading" | "ready" | "forbidden" | "unavailable";
 type MenuLink = { label: string; href?: string; roles?: StaffRole[] };
 type MenuItem = { label: string; icon: string; href?: string; links?: MenuLink[]; roles?: StaffRole[]; notAdmin?: boolean };
@@ -23,6 +23,7 @@ const menu: MenuItem[] = [
   { label: "Ruta del día", icon: "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7", href: "/admin/ruta", roles: ["delivery"], notAdmin: true },
   { label: "Mi cuadre", icon: "M3 7h18v12H3ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 10h.01M18 16h.01", href: "/admin/cuadres", roles: ["delivery"], notAdmin: true },
   { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
+  { label: "Buscar por foto", icon: "M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", href: "/admin/buscar", roles: ["seller"] },
   { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
   { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
   { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
@@ -33,7 +34,7 @@ const menu: MenuItem[] = [
   { label: "Cuentas x Pagar", icon: "M4 4h16v16H4ZM8 12h8", links: [{ label: "Balances de suplidores" }, { label: "Registrar pago" }] },
   { label: "Finanzas/Banco", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [{ label: "Cuentas bancarias", href: "/admin/cuentas" }, { label: "Gastos" }] },
   { label: "Contabilidad", icon: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 18h15M9 7h6", links: [{ label: "Catálogo de cuentas" }] },
-  { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Pagos de nómina" }] },
+  { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Asistencia", href: "/admin/asistencia", roles: ["seller", "packer"] }, { label: "Pagos de nómina", href: "/admin/nomina" }] },
   { label: "Caja", icon: "M3 8h18v12H3ZM9 8V5h6v3M3 13h18", links: [{ label: "Cuadres de delivery", href: "/admin/cuadres" }, { label: "Apertura y cierre" }, { label: "Movimientos" }] },
   { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [{ label: "Winky (WhatsApp)", href: "/admin/asistente", roles: ["seller"] }, { label: "Datos de la empresa" }] },
   { label: "Ayuda", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01", links: [{ label: "Problemas reportados", href: "/admin/problemas" }, { label: "Config. impresora", href: "/admin/impresora", roles: ["packer"] }] },
@@ -123,7 +124,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const { user } = data.session;
       const { data: profile, error: profileError } = await client
         .from("profiles")
-        .select("full_name, role")
+        .select("full_name, role, is_owner")
         .eq("id", user.id)
         .maybeSingle();
       if (!active) return;
@@ -141,7 +142,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const { error: installError } = await client.from("staff_news_seen").select("kind").limit(1);
       if (!active) return;
       setMissingFile(installError?.code === "PGRST205" ? "supabase/migrations/20261226200000_news_center.sql" : "");
-      setStaff({ id: user.id, name: profile.full_name || user.email || "", role: profile.role });
+      setStaff({ id: user.id, name: profile.full_name || user.email || "", role: profile.role, isOwner: profile.is_owner === true });
       setStatus("ready");
     }
     void loadStaff(supabase);
@@ -354,7 +355,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <button className="staff-icon-button staff-collapse" type="button" aria-label={collapsed ? "Ampliar menú" : "Reducir menú"} aria-expanded={!collapsed} aria-controls="staff-menu" onClick={toggleCollapsed}><Icon path="M4 5h16v14H4ZM10 5v14" /></button>
             <strong className="staff-page-name">{pageName}</strong>
             <Link className="staff-icon-button" href="/?ver=tienda" target="_blank" aria-label="Ver la tienda web" title="Ver la tienda web"><Icon path="M4 10v10h16V10M3 10l2-6h14l2 6ZM10 20v-6h4v6" /></Link>
-            <Image className="staff-avatar" src="/winkel-icono.png" alt="" width={38} height={38} />
+            <Image className="staff-avatar" src="/winkel-sello.png" alt="" width={38} height={38} />
             <span className="staff-user"><strong>{staff.name}</strong><small>{staffRoleNames[staff.role]}</small></span>
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>

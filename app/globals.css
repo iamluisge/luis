@@ -1489,3 +1489,63 @@ body { background: #fff; }
 .signature-pad { margin-top: 10px; }
 
 .assistant-creole { white-space: pre-line; }
+
+/* Buscar un artículo por la foto que mandó el cliente. */
+.photo-lookup { margin: 12px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.photo-lookup .staff-button { display: inline-flex; align-items: center; gap: 8px; }
+.photo-lookup svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.photo-lookup small { color: #63636b; font-size: 13px; }
+.photo-lookup .staff-error { width: 100%; margin: 0; }
+.photo-lookup-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 14px; }
+.photo-lookup-preview img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
+.staff-card .photo-results { margin: 0; padding: 0; display: grid; gap: 22px; list-style: none; }
+.photo-results > li { display: flex; align-items: flex-start; gap: 20px; }
+.photo-results img { width: 220px; height: 220px; flex: none; border-radius: 14px; object-fit: cover; }
+.photo-results > li > div { flex: 1; min-width: 0; }
+.photo-results h3 { margin: 0 0 8px; font-size: 18px; }
+.photo-results p { margin: 0 0 8px; }
+.photo-options { margin: 10px 0; padding: 0; list-style: none; font-size: 14px; }
+.photo-options li { padding: 8px 10px; display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #ececef; }
+.photo-options .is-same { border-radius: 8px; background: #e4f5ea; }
+@media (max-width: 640px) {
+  .photo-results > li { flex-direction: column; gap: 12px; }
+  .photo-results img { width: 100%; height: auto; aspect-ratio: 1; }
+}
+
+.account-username { margin: 14px 0; font-size: 13px; }
+.account-username summary { cursor: pointer; }
+
+.face-camera { margin-bottom: 14px; display: grid; justify-items: center; gap: 12px; }
+.face-camera video { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: #111; object-fit: cover; transform: scaleX(-1); }
+.staff-dialog .face-camera p { margin: 0; color: #111; font-size: 18px; font-weight: 700; text-align: center; }
+.staff-dialog .face-camera .staff-error { color: #8f0a1c; font-size: 15px; font-weight: 500; }
+.face-saved, .payroll-photos img { border-radius: 12px; object-fit: cover; }
+.punch-clock .staff-button { min-height: 56px; padding: 0 28px; font-size: 18px; }
+.punch-clock .punch-time { margin: 0; color: #fff; font-size: 46px; font-weight: 800; }
+.punch-clock .face-camera { width: min(520px, 100%); margin: 0; }
+.punch-clock .face-camera p { margin: 0; color: #fff; font-size: 22px; font-weight: 700; }
+.punch-clock .scan-result { margin: 0; padding: 16px 22px; border-radius: 12px; font-size: 24px; font-weight: 700; }
+.punch-clock .scan-result.is-good { background: #e4f5ea; color: #17603a; }
+.punch-clock .scan-result.is-bad { background: #b42318; color: #fff; font-size: 18px; }
+.attendance-closed { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 8px; }
+.attendance-closed .staff-field { flex: 1; min-width: 170px; margin: 0; }
+.payroll-period { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.payroll-period h2 { margin: 0; text-align: center; }
+.payroll-name { padding: 0; border: 0; background: transparent; color: #8f0a1c; cursor: pointer; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; }
+.payroll-table { margin-bottom: 14px; }
+.staff-dialog > .payroll-detail { width: min(620px, 100%); }
+.payroll-detail .staff-list { margin-bottom: 14px; }
+.payroll-photos { margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 12px; }
+.payroll-photos figure { margin: 0; color: #63636b; font-size: 12px; text-align: center; }
+.payroll-check { margin-bottom: 16px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.payroll-check input { width: 20px; height: 20px; flex: none; }
+.punch-clock .face-camera .staff-error { color: #ffb4b4; font-size: 17px; font-weight: 500; }
+.punch-clock .staff-button.is-light { min-height: 44px; background: transparent; color: #fff; font-size: 15px; }
+.punch-clock small { color: #9a9aa2; }
+.staff-card > header a.staff-button { flex: none; color: #fff; }
+.attendance-closed { margin-top: 14px; }
+.payroll-detail .order-due { color: #b42318; }
+@media (max-width: 640px) {
+  .payroll-period h2 { order: -1; width: 100%; }
+  .staff-card > header:has(a.staff-button) { flex-wrap: wrap; }
+}

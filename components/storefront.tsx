@@ -690,6 +690,13 @@ export default function Storefront() {
     setQuickViewProduct(product);
   }
 
+  function backToCart() {
+    setAccountOpen(false);
+    setQuickViewProduct(null);
+    setFavoritesOpen(false);
+    setCartOpen(true);
+  }
+
   function openCartFromQuickView() {
     setQuickViewProduct(null);
     setCartOpen(true);
@@ -1120,7 +1127,7 @@ export default function Storefront() {
         </div>
       )}
 
-      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} t={t} />
+      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}

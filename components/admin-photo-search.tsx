@@ -1,0 +1,99 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useStaff } from "@/components/admin-shell";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { offerColumns, offerNames, offerOf, type OfferKind } from "@/lib/offers";
+import { money } from "@/lib/orders";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { wholesaleMinimum } from "@/lib/use-customer-prices";
+
+type Found = {
+  id: string; name: string; description: string | null; retail_price: number | null; needs_data: boolean; is_listed: boolean;
+  offer_price: number | null; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null;
+  inventory_variants: { id: string; color: string; design: string; size: string; stock: number }[];
+  inventory_variant_images: { color: string; storage_path: string; sort_order: number }[];
+};
+const ranges = ["1 a 2", "3 a 5", "6 a 11", "12 o más"];
+
+/** La vendedora sube la foto que le mandó un cliente y ve qué artículo es, su precio y lo que queda. */
+export default function AdminPhotoSearch() {
+  const staff = useStaff();
+  const [matches, setMatches] = useState<PhotoMatches | null>(null);
+  const [products, setProducts] = useState<Found[] | null>(null);
+  const [wholesale, setWholesale] = useState<Record<string, number[]>>({});
+  const [errorMessage, setErrorMessage] = useState("");
+  const turn = useRef(0);
+  if (staff.role !== "admin" && staff.role !== "seller") return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
+
+  async function show(found: PhotoMatches | null) {
+    const current = ++turn.current;
+    setMatches(found);
+    setProducts(null);
+    setErrorMessage("");
+    if (!found) return;
+    if (found.ids.length === 0) return setProducts([]);
+    const supabase = getSupabaseBrowserClient()!;
+    const [{ data, error }, { data: prices, error: pricesError }] = await Promise.all([
+      supabase.from("inventory_products")
+        .select(`id, name, description, retail_price, needs_data, is_listed, ${offerColumns}, inventory_variants(id, color, design, size, stock), inventory_variant_images(color, storage_path, sort_order)`)
+        .in("id", found.ids).returns<Found[]>(),
+      supabase.rpc("customer_prices", { p_units: wholesaleMinimum }),
+    ]);
+    if (current !== turn.current) return;
+    if (pricesError) console.error("No se pudieron cargar los precios al por mayor.", pricesError);
+    else setWholesale((prices as { prices: Record<string, number[]> }).prices);
+    if (error) {
+      console.error("No se pudieron cargar los productos de la foto.", error);
+      return setErrorMessage("No se pudieron cargar los productos. Inténtalo otra vez.");
+    }
+    setProducts(found.ids.flatMap((id) => data.find((product) => product.id === id) ?? []));
+  }
+
+  const photoOf = (product: Found) => {
+    const sorted = [...product.inventory_variant_images].sort((one, other) => one.sort_order - other.sort_order);
+    const photo = (matches?.photo?.id === product.id && sorted.find((item) => item.color === matches.photo?.color)) || sorted[0];
+    return photo && getSupabaseBrowserClient()!.storage.from("product-images").getPublicUrl(photo.storage_path).data.publicUrl;
+  };
+  const card = (product: Found) => {
+    const photo = photoOf(product);
+    const offer = offerOf(product);
+    const same = matches?.photo?.id === product.id ? matches.photo.color : "";
+    return (
+      <li key={product.id}>
+        {photo ? <Image src={photo} alt={product.name} width={220} height={220} /> : <span className="staff-pill">Sin foto</span>}
+        <div>
+          <h3>{product.name}</h3>
+          {same && <p><span className="staff-pill is-route">Es este: {same}</span></p>}
+          {product.needs_data || product.retail_price === null
+            ? <p className="voucher-warning">Está por completar: todavía no se puede vender.</p>
+            : <p><strong>{money(offer ?? Number(product.retail_price))}</strong> al detalle {offer !== null && <span className="staff-pill is-out">{offerNames[product.offer_kind]}</span>}</p>}
+          {wholesale[product.id] && <p>Al por mayor: {wholesale[product.id].map((price, index) => `${ranges[index]}: ${money(Number(price))}`).join(" · ")}</p>}
+          <ul className="photo-options">
+            {product.inventory_variants.map((variant) => <li key={variant.id} className={same && (variant.color || variant.design) === same ? "is-same" : undefined}><span>{[variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Única opción"}</span><strong>{variant.stock > 0 ? `${variant.stock.toLocaleString("es-DO")} disponibles` : "Agotado"}</strong></li>)}
+          </ul>
+          {!product.is_listed && <small>No sale en la página web.</small>}
+        </div>
+      </li>
+    );
+  };
+  const exact = products?.filter((product) => matches?.exactIds.includes(product.id)) ?? [];
+  const similar = products?.filter((product) => !matches?.exactIds.includes(product.id)) ?? [];
+
+  return (
+    <>
+      <div className="staff-heading"><h1>Buscar por foto</h1><Link className="staff-button is-light" href="/admin/pedidos/nuevo">Nuevo pedido</Link></div>
+      <section className="staff-card">
+        <p>¿Un cliente te mandó una foto y no sabes qué artículo es? Escanéala y el sistema lo busca.</p>
+        <PhotoLookup onFound={(found) => void show(found)} />
+        {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+        {matches && !products && !errorMessage && <p>Cargando…</p>}
+        {products?.length === 0 && <p className="voucher-warning">No encontramos ese artículo ni uno parecido.</p>}
+      </section>
+      {exact.length > 0 && <section className="staff-card"><h2>Es este artículo</h2><ul className="photo-results">{exact.map(card)}</ul></section>}
+      {similar.length > 0 && <section className="staff-card"><h2>{exact.length > 0 ? "También se parecen" : "No encontramos el mismo, pero estos se parecen"}</h2><ul className="photo-results">{similar.map(card)}</ul></section>}
+    </>
+  );
+}

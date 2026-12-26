@@ -5,13 +5,14 @@ import { money, shortDate } from "@/lib/orders";
 import { bankAccountColumns, voucherBucket, type BankAccount, type CheckedVoucher, type VoucherReading } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Match = { id: string; status: "submitted" | "approved" | "rejected"; amount: number; created_at: string; reference: string | null; order_number: number; customer: string; customer_code: string };
+type Match = { id: string; status: "submitted" | "approved" | "rejected"; amount: number; created_at: string; reference: string | null; same_photo?: boolean | null; order_number: number; customer: string; customer_code: string };
 const matchStates = { submitted: "sin revisar", approved: "ya confirmado", rejected: "rechazado" };
 const digits = (value: string) => value.replace(/\D/g, "");
 
 /**
  * El comprobante, lo que la inteligencia artificial lee en él y quién lo envió antes.
- * Llama a "onChecked" con la referencia si se puede confirmar, o con null si no.
+ * La referencia se usa por dentro para encontrar repetidos; no todos los comprobantes la traen.
+ * Llama a "onChecked" si se puede confirmar, o con null si no.
  */
 export default function VoucherCheck({ path, paymentId, expected, saved, readOnly = false, onChecked }: {
   path: string;
@@ -92,7 +93,9 @@ export default function VoucherCheck({ path, paymentId, expected, saved, readOnl
   const matches = checked?.key === key ? checked.matches : null;
   const used = matches?.some((match) => match.status === "approved") ?? false;
   const amount = reading?.amount ?? null;
-  const ready = reference.trim() !== "" && matches !== null && !used;
+  const comparable = reference.trim() !== "" || hash !== null;
+  const samePhoto = matches?.some((match) => match.status === "approved" && match.same_photo) ?? false;
+  const ready = comparable && matches !== null && !used;
   useEffect(() => {
     notify.current(ready ? { reference: reference.trim(), hash, amount } : null);
   }, [amount, hash, ready, reference]);
@@ -112,21 +115,23 @@ export default function VoucherCheck({ path, paymentId, expected, saved, readOnl
         </a>
       )}
       {state === "reading" && !readOnly && <p role="status">La inteligencia artificial está leyendo el comprobante…</p>}
-      {state === "unread" && !readOnly && <p className="voucher-warning">No se pudo leer el comprobante. Escribe tú la referencia que se ve en la foto.</p>}
+      {state === "unread" && !readOnly && <p className="voucher-warning">No se pudo leer el comprobante. Revisa tú en la foto el monto y la cuenta.</p>}
       {matches && matches.length > 0 && (
         <div className="voucher-alert" role="alert">
           <strong>{used ? "⚠ Posible estafa: este comprobante ya se confirmó" : "⚠ Este comprobante ya fue enviado antes"}</strong>
           <ul>{matches.map((match) => <li key={match.id}>Lo envió <b>{match.customer}</b> ({match.customer_code}) en el pedido N.º {match.order_number}, el {shortDate(match.created_at)}, por {money(Number(match.amount))} · {matchStates[match.status]}</li>)}</ul>
           {used && <p>No se puede confirmar dos veces el mismo depósito.</p>}
+          {/* La lectura puede confundir la referencia con otro número que se repite. */}
+          {used && !samePhoto && <button className="staff-button is-light" type="button" onClick={() => setReference("")}>Comparé las dos fotos: es otro depósito</button>}
         </div>
       )}
-      {matches?.length === 0 && reference.trim() !== "" && <p className="voucher-good" role="status">✓ Nadie ha enviado este comprobante antes.</p>}
-      {failed && <p className="staff-error" role="alert">No se pudo comparar con los comprobantes anteriores. Cierra e inténtalo otra vez.</p>}
+      {matches?.length === 0 && comparable && <p className="voucher-good" role="status">✓ Nadie ha enviado este comprobante antes.</p>}
+      {(failed || (state === "unread" && !comparable && !readOnly)) && <p className="staff-error" role="alert">No se pudo comparar con los comprobantes anteriores. Cierra e inténtalo otra vez.</p>}
       {reading && !reading.is_voucher && <p className="voucher-warning">Esta foto no parece un comprobante bancario.</p>}
       {wrongAmount && <p className="voucher-warning">El comprobante dice {money(reading.amount!)} y deben ser {money(expected)}.</p>}
       {wrongAccount && <p className="voucher-warning">La cuenta que recibe termina en {lastDigits} y no es una de las tuyas.</p>}
       {reading && <p className="voucher-data">{[reading.amount !== null && money(reading.amount), reading.bank, reading.date, reading.sender && `Envía: ${reading.sender}`].filter(Boolean).join(" · ")}</p>}
-      {readOnly ? reference && <p>Referencia: <strong>{reference}</strong></p> : <label className="staff-field">Número de referencia (compáralo con la foto)<input required maxLength={80} autoComplete="off" disabled={state === "reading"} value={reference} onChange={(event) => setReference(event.target.value)} /></label>}
+      {readOnly && reference && <p>Referencia: <strong>{reference}</strong></p>}
     </div>
   );
 }

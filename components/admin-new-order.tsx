@@ -9,6 +9,7 @@ import CodeCancelled from "@/components/code-cancelled";
 import ItemPhoto from "@/components/item-photo";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
 import OrderDeposits from "@/components/order-deposits";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import ProductHolders, { heldStatuses, holderColumns, stateOfHolder, type Holder } from "@/components/product-holders";
 import RemoveButton from "@/components/remove-button";
 import { askOrderNotices } from "@/lib/ask-notices";
@@ -82,7 +83,9 @@ export default function AdminNewOrder() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [cart, setCart] = useState<ServerCart | null>(null);
   const [search, setSearch] = useState("");
+  const [scanned, setScanned] = useState<PhotoMatches | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [loadedFor, setLoadedFor] = useState<PhotoMatches | null>(null);
   const [chosen, setChosen] = useState<{ product: Product; quantities: Record<string, number> } | null>(null);
   const [holders, setHolders] = useState<Holder[] | null>(null);
   const [seeing, setSeeing] = useState<string | null>(null);
@@ -121,12 +124,14 @@ export default function AdminNewOrder() {
   const cartVersion = cart?.units ?? 0;
   useEffect(() => {
     const text = search.trim();
-    if (!supabase || !customer || text.length < 2) return setProducts([]);
+    if (!supabase || !customer || (scanned ? scanned.ids.length === 0 : text.length < 2)) {
+      setLoadedFor(scanned);
+      return setProducts([]);
+    }
     let active = true;
     const timer = window.setTimeout(async () => {
-      const { data, error } = await supabase.from("inventory_products")
-        .select(productColumns)
-        .eq("needs_data", false).not("retail_price", "is", null).ilike("name", like(text)).order("name").limit(12).returns<Product[]>();
+      const sellable = supabase.from("inventory_products").select(productColumns).eq("needs_data", false).not("retail_price", "is", null);
+      const { data, error } = await (scanned ? sellable.in("id", scanned.ids) : sellable.ilike("name", like(text))).order("name").limit(12).returns<Product[]>();
       if (!active) return;
       if (error) console.error("No se pudieron buscar los productos.", error);
       const { data: marks, error: marksError } = await supabase.rpc("product_marks");
@@ -134,10 +139,11 @@ export default function AdminNewOrder() {
       if (!active) return;
       setReserved(new Set((marks as { reserved: string[] } | null)?.reserved));
       setHot(new Set((marks as { hot: string[] } | null)?.hot));
-      setProducts(data ?? []);
-    }, 250);
+      setProducts(scanned ? scanned.ids.flatMap((id) => data?.find((product) => product.id === id) ?? []) : data ?? []);
+      setLoadedFor(scanned);
+    }, scanned ? 0 : 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [cartVersion, customer, search, supabase]);
+  }, [cartVersion, customer, scanned, search, supabase]);
 
   const productIds = [...new Set(cart?.items.map((item) => item.product_id))].sort().join(",");
   useEffect(() => {
@@ -202,6 +208,7 @@ export default function AdminNewOrder() {
     setCustomer(null);
     setCart(null);
     setSearch("");
+    setScanned(null);
     setChosen(null);
     setStatus("reserved");
     setEditingCharges(null);
@@ -395,7 +402,9 @@ export default function AdminNewOrder() {
             {cart && <p className="staff-card voucher-warning" role="status"><strong>El cliente ya tiene un pedido en apartado: el N.º {cart.number}{cart.source === "web" && ", hecho en la página web"}.</strong> Lo que agregues entra en ese mismo pedido.</p>}
 
             <section className="staff-card">
-              <label className="staff-field order-search">Buscar producto: escribe el nombre o pásalo por el lector<input ref={searchRef} type="search" autoFocus autoComplete="off" value={search} onChange={(event) => { setSearch(event.target.value); setChosen(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void scan(); } }} /></label>
+              <label className="staff-field order-search">Buscar producto: escribe el nombre o pásalo por el lector<input ref={searchRef} type="search" autoFocus autoComplete="off" value={search} onChange={(event) => { setSearch(event.target.value); setScanned(null); setChosen(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void scan(); } }} /></label>
+              <PhotoLookup disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); setChosen(null); }} />
+              {!chosen && scanned && loadedFor === scanned && <p className={products.length === 0 ? "voucher-warning" : "voucher-good"} role="status">{products.length === 0 ? "No encontramos ese artículo entre los que se pueden vender." : scanned.exactIds.some((id) => products.some((product) => product.id === id)) ? `Es este artículo${scanned.photo ? `: ${scanned.photo.color}` : ""}. Tócalo para agregarlo.` : "No encontramos el mismo, pero estos se parecen."}</p>}
               {!chosen && products.length > 0 && (
                 <ul className="order-results">
                   {products.map((product) => {
@@ -404,7 +413,7 @@ export default function AdminNewOrder() {
                       <li key={product.id}><button type="button" onClick={() => void pick(product)}>
                         <Thumb photos={product.inventory_variant_images} />
                         <span><strong>{product.name}</strong><small>{stock > 0 ? `${stock.toLocaleString("es-DO")} disponibles` : product.inventory_variants.some((variant) => reserved.has(variant.id)) ? "Reservado" : "Agotado"}</small></span>
-                        <span className="order-price">{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(product) !== null && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
+                        <span className="order-price">{scanned?.exactIds.includes(product.id) && <small className="staff-pill is-route">El de la foto</small>}{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(product) !== null && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
                       </button></li>
                     );
                   })}

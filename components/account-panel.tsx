@@ -9,10 +9,14 @@ import MyOrders from "@/components/my-orders";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
-import { isStaffDevice, isStaffRole, isStorePreview, markStaffDevice, type StaffRole } from "@/lib/staff";
+import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
-type Profile = { full_name: string; role: "customer" | StaffRole };
+type Profile = { full_name: string; role: "customer" | StaffRole; username?: string | null };
+const usernameErrors: Record<string, string> = {
+  USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
+  INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ.",
+};
 
 type AccountPanelProps = {
   open: boolean;
@@ -20,6 +24,8 @@ type AccountPanelProps = {
   onOpen: () => void;
   /** La cuenta acaba de recibir su código de cliente. */
   onActivated: () => void;
+  /** Solo si hay artículos en el carrito. */
+  onBackToCart?: () => void;
   t: Translate;
 };
 
@@ -46,13 +52,14 @@ function knownCustomer(user: User, fullName: string): CustomerForm {
   };
 }
 
-export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: AccountPanelProps) {
+export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cancelledCode, setCancelledCode] = useState<CancelledCode | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -98,7 +105,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
       }
       const { data, error } = await supabase
         .from("profiles")
-        .select("full_name, role")
+        .select("*")
         .eq("id", accountId)
         .maybeSingle();
       if (error) {
@@ -196,7 +203,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
     setErrorMessage("");
 
     try {
-      const normalizedEmail = email.trim().toLowerCase();
+      let normalizedEmail = mode === "login" ? loginEmail(email) : email.trim().toLowerCase();
       if (mode === "register") {
         if (normalizedEmail !== confirmEmail.trim().toLowerCase()) {
           showError("Los correos no coinciden. Verifícalos e inténtalo otra vez.");
@@ -210,6 +217,16 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
         if (password.length < 8) {
           showError("La contraseña debe tener al menos 8 caracteres.");
           return;
+        }
+
+        const wanted = username.trim().toLowerCase();
+        if (wanted) {
+          const { data: available, error: usernameError } = await supabase.rpc("username_available", { p_username: wanted });
+          if (usernameError) console.error("No se pudo comprobar el usuario.", usernameError);
+          if (usernameError || !available) {
+            showError(usernameError ? "No se pudo comprobar el usuario. Inténtalo otra vez o déjalo vacío." : usernameErrors[available === null ? "INVALID_USERNAME" : "USERNAME_TAKEN"]);
+            return;
+          }
         }
 
         const { data, error } = await supabase.auth.signUp({
@@ -226,6 +243,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
               municipality: customer.municipality,
               sector: customer.sector.trim(),
               address: customer.address.trim(),
+              ...(wanted && { username: wanted }),
             },
           },
         });
@@ -283,6 +301,16 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
 
       if (mode === "login") {
         setRememberSession(remember);
+        // Con usuario: el correo del cliente solo llega si la contraseña es la suya. Si no es de un cliente, es del personal.
+        if (email.trim() && !email.includes("@")) {
+          const { data: found, error: usernameError } = await supabase.rpc("login_email", { p_username: email, p_password: password });
+          if (usernameError) console.error("No se pudo buscar el usuario.", usernameError);
+          if (found === "WAIT") {
+            showError("Hubo demasiados intentos con ese usuario. Entra con tu correo o espera 15 minutos.");
+            return;
+          }
+          if (typeof found === "string") normalizedEmail = found;
+        }
         const { data, error } = await supabase.auth.signInWithPassword({
           email: normalizedEmail,
           password,
@@ -298,7 +326,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
             errorCode === "email_not_confirmed" || errorText.includes("email not confirmed")
               ? "Primero verifica tu correo desde el enlace que enviamos. Si venció, solicita otro enlace o regístrate de nuevo."
               : errorCode === "invalid_credentials" || errorText.includes("invalid login credentials")
-                ? "El correo o la contraseña no coinciden. Si aún no creaste esta cuenta, regístrate y verifica tu correo; después asigna el rol de administradora en Supabase. Si ya existe, usa «Olvidé mi contraseña»."
+                ? "El correo, el usuario o la contraseña no coinciden. Revísalos e inténtalo otra vez."
                 : error.status === 429
                   ? "Hubo demasiados intentos. Espera un momento y vuelve a intentarlo."
                   : "No se pudo conectar con el servicio de cuentas. Comprueba tu conexión e inténtalo de nuevo.";
@@ -353,6 +381,25 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
     }
   }
 
+  async function saveUsername(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    const { data, error } = await supabase.rpc("set_my_username", { p_username: username });
+    setBusy(false);
+    if (error) {
+      const known = Object.keys(usernameErrors).find((code) => error.message.includes(code));
+      if (!known) console.error("No se pudo guardar el usuario.", error);
+      showError(known ? usernameErrors[known] : "No se pudo guardar el usuario. Inténtalo otra vez.");
+      return;
+    }
+    setProfile((current) => current && { ...current, username: data as string });
+    setUsername("");
+    setNotice("Usuario guardado. Ya puedes entrar con él o con tu correo.");
+  }
+
   async function activateCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
@@ -389,7 +436,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
   async function enterWithAccount(account: SavedAccount) {
     if (!supabase) return;
     setShowAccounts(false);
-    setEmail(account.email);
+    setEmail(usernameOf(account.email) || account.email);
     setPassword("");
     setNotice("");
     setErrorMessage("");
@@ -469,6 +516,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
           <div className="account-content">
             <p className="account-welcome">{t("Hola,")} <strong>{profile?.full_name || user.email}</strong></p>
             <p className="account-role">{t("Tipo de cuenta:")} <strong>{t("Cliente")}</strong></p>
+            {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
             {needsCode && (
               <form className="order-form account-form" onSubmit={activateCode}>
                 <strong>{t("Completa tus datos para activar tu código de cliente")}</strong>
@@ -476,7 +524,18 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
                 <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Activar mi código")}</button>
               </form>
             )}
-            <a className="admin-products-link" href="#catalogo" onClick={onClose}>{t("Explorar y comprar en la tienda →")}</a>
+            {onBackToCart
+              ? !needsCode && <button className="primary-button checkout-button" type="button" onClick={onBackToCart}>{t("Volver al carrito")}</button>
+              : <a className="admin-products-link" href="#catalogo" onClick={onClose}>{t("Explorar y comprar en la tienda →")}</a>}
+            {!needsCode && (
+              <details className="account-username">
+                <summary>{profile.username ? <>{t("Usuario:")} <strong>{profile.username}</strong> · {t("Cambiar")}</> : t("Crear un usuario para entrar más fácil")}</summary>
+                <form className="order-form account-form" onSubmit={saveUsername}>
+                  <label>{t(profile.username ? "Usuario nuevo" : "Usuario")}<input required {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+                  <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Guardar usuario")}</button>
+                </form>
+              </details>
+            )}
             <MyOrders t={t} />
             <ProblemReport t={t} />
             <button className="account-secondary" type="button" onClick={() => void signOut()}>{t("Cerrar sesión")}</button>
@@ -487,6 +546,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
               {mode === "register" && (
                 <>
                   <CustomerFields value={customer} onChange={setCustomer} t={t} />
+                  <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
                   <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
                   <label>{t("Confirma tu correo")}<input required type="email" autoComplete="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} /></label>
                 </>
@@ -497,16 +557,16 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
                   onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setShowAccounts(false); }}
                   onKeyDown={(event) => { if (event.key === "Escape") setShowAccounts(false); }}
                 >
-                  <label>{t("Correo electrónico")}<input required type="email" name="email" autoComplete="username" value={email} onFocus={() => setShowAccounts(true)} onClick={() => setShowAccounts(true)} onChange={(event) => { setEmail(event.target.value); setShowAccounts(false); }} /></label>
+                  <label>{t(mode === "login" ? "Correo electrónico o usuario" : "Correo electrónico")}<input required type={mode === "login" ? "text" : "email"} inputMode="email" autoCapitalize="none" spellCheck={false} name="email" autoComplete="username" value={email} onFocus={() => setShowAccounts(true)} onClick={() => setShowAccounts(true)} onChange={(event) => { setEmail(event.target.value); setShowAccounts(false); }} /></label>
                   {mode === "login" && showAccounts && accounts.length > 0 && (
                     <ul className="account-saved" aria-label={t("Cuentas guardadas")} onMouseDown={(event) => event.preventDefault()}>
                       {accounts.map((account) => (
                         <li key={account.email}>
                           <button type="button" disabled={busy} onClick={() => void enterWithAccount(account)}>
-                            <strong>{account.name || account.email}</strong>
-                            <small>{account.name ? account.email : ""}{account.token ? "" : ` ${t("Pide contraseña")}`}</small>
+                            <strong>{account.name || usernameOf(account.email) || account.email}</strong>
+                            <small>{account.name ? usernameOf(account.email) || account.email : ""}{account.token ? "" : ` ${t("Pide contraseña")}`}</small>
                           </button>
-                          <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: account.email })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
+                          <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: usernameOf(account.email) || account.email })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
                         </li>
                       ))}
                     </ul>
@@ -549,7 +609,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, t }: 
         )}
 
         {errorMessage && <p className="account-message account-error" role="alert">{t(errorMessage)}</p>}
-        {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
+        {notice && !(user && !choosingPassword && profile && !isStaff) && <p className="account-message account-success" role="status">{t(notice)}</p>}
       </aside>
       {cancelledNotice}
     </div>

@@ -28,3 +28,16 @@ export function isStaffDevice() {
 export function isStorePreview() {
   return new URLSearchParams(window.location.search).get("ver") === "tienda";
 }
+
+// Los empleados entran con un usuario. Supabase solo conoce correos: por dentro es una
+// dirección que no recibe nada. La base de datos usa la misma en "staff_login".
+const staffDomain = "@personal.winkel.com.do";
+/** Lo que se escribió para entrar, como lo conoce Supabase. */
+export const loginEmail = (text: string) => {
+  const login = text.trim().toLowerCase();
+  return !login || login.includes("@") ? login : login + staffDomain;
+};
+/** El usuario de una cuenta del personal, o vacío si entra con correo. */
+export const usernameOf = (email: string) => email.endsWith(staffDomain) ? email.slice(0, -staffDomain.length) : "";
+/** Cómo se escribe un usuario, del personal o de un cliente. La base de datos exige lo mismo en "staff_login". */
+export const usernameField = { minLength: 3, maxLength: 30, autoCapitalize: "none", spellCheck: false, pattern: "\\s*[A-Za-z0-9]+([._\\-][A-Za-z0-9]+)*\\s*" };
