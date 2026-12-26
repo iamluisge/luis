@@ -29,6 +29,8 @@ export type Receipt = {
   shipping_cost: number;
   total: number;
   paid: number;
+  /** Solo en un apartado: el saldo a favor que se descuenta al confirmar. */
+  credit?: number;
   items: { product_name: string; option_name: string; quantity: number; unit_price: number }[];
   changes: (OrderChange & { notice_id: string | null })[];
 };
@@ -49,6 +51,9 @@ export function mergeChanges<Change extends OrderChange>(changes: Change[]): Cha
   return [...merged.values()].filter((change) => change.quantity !== 0);
 }
 
+export const receiptDue = (receipt: Pick<Receipt, "total" | "paid" | "credit">) =>
+  Math.max(0, Math.round((Number(receipt.total) - Number(receipt.paid) - Number(receipt.credit ?? 0)) * 100) / 100);
+
 export const receiptLink = (token: string) => `${publicSite()}/prefactura/${token}`;
 
 /** La frase central del aviso: también va en la plantilla oficial de WhatsApp. */
@@ -60,3 +65,11 @@ export function noticeSummary(kind: "confirmed" | "changed", receipt: Pick<Recei
 }
 export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Pick<Receipt, "number" | "total" | "delivery_date">, changes: OrderChange[], token: string) =>
   `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} ${kind === "confirmed" ? "Aquí está tu prefactura" : "Aquí está tu prefactura actualizada"}: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
+
+/** La cuenta de un apartado, cuando el cliente la pide. */
+export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "total" | "paid" | "credit">) {
+  const due = receiptDue(receipt);
+  return `Esta es la cuenta de tu apartado N.º ${receipt.number}: ${receipt.units} ${receipt.units === 1 ? "artículo" : "artículos"} por ${money(Number(receipt.total))}.${due !== Number(receipt.total) ? ` Te falta por pagar ${money(due)}.` : ""}`;
+}
+export const accountText = (name: string, receipt: Parameters<typeof accountSummary>[0], token: string) =>
+  `Hola, ${name}. ${accountSummary(receipt)} Aquí puedes ver el detalle: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;

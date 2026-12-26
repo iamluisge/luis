@@ -362,6 +362,7 @@ export default function AdminOrders() {
               {order.status === "confirmed" && canPack && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir conduce</button>}
               {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "slip", orders: [order] })}>Imprimir factura</button>}
               {canSell && order.status === "reserved" && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${order.customer_id}`}>Editar o confirmar</Link>}
+              {canSell && order.status === "reserved" && order.customers.phone && <Link className="staff-button is-light" href={`/admin/cuenta?telefono=${order.customers.phone}`}>Enviar cuenta</Link>}
               {isAdmin && editable.includes(order.status) && !order.dispatched_at && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setEditing(order); }}>Editar pedido</button>}
               {canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               {canPack && order.status === "collecting" && <><Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Preparar</Link><button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir</button></>}

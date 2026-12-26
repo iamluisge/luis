@@ -41,8 +41,8 @@ export async function sendOrderNotices(client: SupabaseClient) {
     const receipt = receiptData as Receipt | null;
     const update: Record<string, string> = {};
     let pending = false;
-    // Sin prefactura el pedido se anuló o volvió a apartado: no hay nada que avisar.
-    if (receipt) {
+    // El pedido se anuló o volvió a apartado: no hay nada que avisar.
+    if (receipt && receipt.status !== "reserved") {
       const changes = mergeChanges(receipt.changes.filter((change) => change.notice_id === notice.id));
       const { first_name: name, phone, profile_id: profile } = placed.customers;
       const summary = noticeSummary(notice.kind, receipt, changes);
