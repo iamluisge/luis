@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { publicSite } from "@/lib/deliveries";
+import { locationText, publicSite } from "@/lib/deliveries";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (recipients.length === 0) return jsonError("Ninguno de esos clientes tiene teléfono o los pedidos cambiaron.", 400);
 
   const failure = await sendWhatsApp(recipients.map(({ token, name, phone, number }) => ({
-    phone, name, variables: [name, String(number), day, `${publicSite()}/ubicacion/${token}`],
+    phone, name, body: locationText(name, number, day, token), variables: [name, String(number), day, `${publicSite()}/ubicacion/${token}`],
   })), { campaign: "Ubicaciones para entrega", template: "location" });
   if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);
 

@@ -1,5 +1,7 @@
 # Plantillas de WhatsApp de Winkel
 
+Solo hacen falta si Winkel cambia a la conexión oficial de WhatsApp. Con la conexión por código QR no se usan.
+
 Se crean en WhaTicket con la conexión oficial, en idioma español. Meta las revisa antes de permitir su uso.
 Copia cada texto tal cual, con los números entre llaves. Meta pide un ejemplo para cada número: están debajo de cada texto.
 Cuando estén aprobadas, el identificador de cada una se pone en Vercel, en la variable indicada.

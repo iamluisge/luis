@@ -2,13 +2,13 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { daysText } from "@/lib/calendar";
 import { emailAccount, hasEmail } from "@/lib/email";
-import { greet, inactiveText, routeVariables } from "@/lib/reminders";
+import { greet, inactiveText, routeText, routeVariables } from "@/lib/reminders";
 import { publicSite } from "@/lib/deliveries";
 import { sendOrderNotices } from "@/lib/order-notices";
 import { sendProblemNotices } from "@/lib/problem-notices";
 import { reminderDays, reservedDays, reservedUntil } from "@/lib/orders";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
-import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
+import { canPromote, hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -37,7 +37,7 @@ async function askRoutes(client: SupabaseClient) {
   let sent = 0;
   for (let from = 0; from < notices.length; from += 200) {
     const group = notices.slice(from, from + 200);
-    const failure = await sendWhatsApp(group.map((notice) => ({ phone: notice.phone, name: notice.first_name, variables: routeVariables(notice) })), { campaign: "Rutas de hoy", template: "route" });
+    const failure = await sendWhatsApp(group.map((notice) => ({ phone: notice.phone, name: notice.first_name, body: greet(notice.first_name, routeText(notice)), variables: routeVariables(notice) })), { campaign: "Rutas de hoy", template: "route" });
     if (!failure) sent += group.length;
     // Sin respuesta no se sabe si salieron: no se repiten solos. Rechazados, quedan para que la vendedora los avise.
     else if (failure !== "no_answer") {
@@ -61,9 +61,9 @@ async function askInactive(client: SupabaseClient) {
   };
   const text = inactiveText();
   let sent = 0;
-  if (hasWhaticket()) {
+  if (canPromote()) {
     const customers = await claim("whatsapp");
-    const failure = customers.length > 0 && await sendWhatsApp(customers.map(({ phone, first_name: name }) => ({ phone, name, variables: [name, publicSite()] })),
+    const failure = customers.length > 0 && await sendWhatsApp(customers.map(({ phone, first_name: name }) => ({ phone, name, body: greet(name, text), variables: [name, publicSite()] })),
       { campaign: "Mayoristas sin comprar", template: "inactive" });
     if (!failure) sent += customers.length;
     else if (failure !== "no_answer") await free("inactivity_whatsapp_at", customers.map((customer) => customer.id));

@@ -1,8 +1,8 @@
 /** Solo en el servidor. Guía: help.whaticket.com, "API de Whaticket". */
-export type WhatsAppMessage = { phone: string; name: string; variables: string[] };
-export type SendFailure = "not_configured" | "no_template" | "no_answer" | "unauthorized" | "rejected";
+export type WhatsAppMessage = { phone: string; name: string; body: string; variables: string[] };
+export type SendFailure = "not_configured" | "no_answer" | "unauthorized" | "rejected";
 
-/** Las plantillas aprobadas por Meta y la variable de Vercel con el identificador de cada una. Los textos: docs/plantillas-whatsapp.md. */
+/** Solo para la conexión oficial de WhatsApp: las plantillas aprobadas por Meta y la variable de Vercel con el identificador de cada una. Los textos: docs/plantillas-whatsapp.md. */
 const templates = {
   location: "WHATICKET_TEMPLATE_LOCATION",
   order: "WHATICKET_TEMPLATE_ORDER",
@@ -16,28 +16,24 @@ export type WhatsAppTemplate = keyof typeof templates;
 /** Lo que se le dice a quien pulsó el botón cuando el envío falla. */
 export const sendFailures: Record<SendFailure, { message: string; status: number }> = {
   not_configured: { message: "Falta conectar WhaTicket. Mientras tanto, usa el botón de WhatsApp de cada cliente.", status: 503 },
-  no_template: { message: "Falta la plantilla de WhatsApp para este mensaje. No se envió nada. Mientras tanto, usa el botón de WhatsApp de cada cliente.", status: 503 },
   no_answer: { message: "WhaTicket no respondió. Mira en WhaTicket si los mensajes salieron antes de intentarlo otra vez.", status: 504 },
   unauthorized: { message: "WhaTicket no aceptó el token. Revisa el token y sus permisos de Campañas.", status: 502 },
   rejected: { message: "WhaTicket rechazó el envío. Revisa la conexión, los créditos y la plantilla.", status: 502 },
 };
 
+/** Escribir a muchos clientes sin que lo esperen puede costar el bloqueo del número: solo con la conexión oficial. */
+export const canPromote = () => hasWhaticket() && Boolean(process.env[templates.inactive]);
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
 
 /**
- * La conexión es la oficial de WhatsApp: Meta solo deja escribir primero con una plantilla aprobada.
- * Sin ella no se envía nada, para no dar por avisado a un cliente que no recibió el mensaje.
- * "variables" son {{1}}, {{2}}… en orden; Meta no acepta en ellas saltos de línea ni espacios seguidos.
+ * Con la conexión por código QR se envía "body". Con la oficial hace falta una plantilla aprobada, y entonces
+ * cuentan "variables": {{1}}, {{2}}… en orden, sin saltos de línea. Si falta, WhaTicket rechaza el envío.
  */
 export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean }): Promise<SendFailure | null> {
   const key = process.env.WHATICKET_TOKEN;
   const connectionId = process.env.WHATICKET_CONNECTION_ID;
   if (!key || !connectionId) return "not_configured";
   const templateId = process.env[templates[options.template]];
-  if (!templateId) {
-    console.warn(`Falta ${templates[options.template]}: no se envió el WhatsApp.`);
-    return "no_template";
-  }
   let response: Response;
   try {
     response = await fetch("https://api.whaticket.com/api/v1/messages", {
@@ -48,11 +44,11 @@ export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campa
         connectionId,
         campaignName: options.campaign,
         ...(options.urgent ? { fastMode: true } : {}),
-        templateId,
-        messages: messages.map(({ phone, name, variables }) => ({
+        ...(templateId ? { templateId } : {}),
+        messages: messages.map(({ phone, name, body, variables }) => ({
           number: `1${phone}`,
           name,
-          variables: variables.map((value, index) => ({ name: `{{${index + 1}}}`, value: value.replace(/\s+/g, " ").trim() })),
+          ...(templateId ? { variables: variables.map((value, index) => ({ name: `{{${index + 1}}}`, value: value.replace(/\s+/g, " ").trim() })) } : { body }),
         })),
       }),
     });

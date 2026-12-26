@@ -24,7 +24,7 @@ export async function sendProblemNotices(client: SupabaseClient) {
         }
       } else {
         const recipients = admins.filter((admin) => /^\d{10}$/.test(phoneOf(admin)));
-        const failure = recipients.length > 0 && await sendWhatsApp(recipients.map((admin) => ({ phone: phoneOf(admin), name: admin.full_name, variables: [admin.full_name, String(report.number), report.body.slice(0, 400), from, link] })),
+        const failure = recipients.length > 0 && await sendWhatsApp(recipients.map((admin) => ({ phone: phoneOf(admin), name: admin.full_name, body: `Problema reportado en la página N.º ${report.number}: ${report.body.slice(0, 400)}\nLo reportó: ${from}\nFotos y videos: ${link}`, variables: [admin.full_name, String(report.number), report.body.slice(0, 400), from, link] })),
           { campaign: "Problemas reportados", template: "problem", urgent: true });
         if (failure && failure !== "no_answer") throw new Error(`WhaTicket: ${failure}`);
       }

@@ -47,7 +47,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
       const { first_name: name, phone, profile_id: profile } = placed.customers;
       const summary = noticeSummary(notice.kind, receipt, changes);
       if (byWhatsApp && phone && !notice.whatsapp_at) {
-        const failure = await sendWhatsApp([{ phone, name, variables: [name, summary, receiptLink(placed.public_token)] }], { campaign: "Prefacturas", template: "order", urgent: true });
+        const failure = await sendWhatsApp([{ phone, name, body: noticeText(notice.kind, name, receipt, changes, placed.public_token), variables: [name, summary, receiptLink(placed.public_token)] }], { campaign: "Prefacturas", template: "order", urgent: true });
         if (!failure) update.whatsapp_at = new Date().toISOString();
         // Sin respuesta no se sabe si salió: no se repite solo, queda el botón de enviarla a mano.
         else if (failure !== "no_answer") pending = true;

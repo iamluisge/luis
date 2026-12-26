@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dueVariables, routeVariables, type DueOrder, type RouteToday } from "@/lib/reminders";
+import { dueText, dueVariables, greet, routeText, routeVariables, type DueOrder, type RouteToday } from "@/lib/reminders";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
 
@@ -27,13 +27,13 @@ export async function POST(request: Request) {
   }
   const asked = new Set(body.orders);
   const chosen = kind === "due"
-    ? (data as DueOrder[]).map((order) => ({ ...order, variables: dueVariables(order) }))
-    : (data as RouteToday[]).flatMap((route) => route.customers).map((order) => ({ ...order, variables: routeVariables(order) }));
+    ? (data as DueOrder[]).map((order) => ({ ...order, text: dueText(order), variables: dueVariables(order) }))
+    : (data as RouteToday[]).flatMap((route) => route.customers).map((order) => ({ ...order, text: routeText(order), variables: routeVariables(order) }));
   const recipients = chosen.filter((order) => order.phone && asked.has(order.order_id));
   if (recipients.length === 0) return jsonError("Ninguno de esos clientes tiene teléfono o sus apartados cambiaron.", 400);
 
   const failure = await sendWhatsApp(
-    recipients.map(({ phone, first_name: name, variables }) => ({ phone: phone!, name, variables })),
+    recipients.map(({ phone, first_name: name, text, variables }) => ({ phone: phone!, name, body: greet(name, text), variables })),
     { campaign: kind === "due" ? "Apartados por vencer" : "Rutas de hoy", template: kind },
   );
   if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);
