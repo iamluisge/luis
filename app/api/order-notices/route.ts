@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { offerReturned } from "@/lib/assistant";
 import { sendOrderNotices } from "@/lib/order-notices";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 
@@ -17,8 +18,11 @@ export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return NextResponse.json({ error: "Falta configurar el envío de prefacturas." }, { status: 503 });
+  const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  // Un pedido anulado, un cambio o una devolución pueden traer existencias que alguien esperaba.
+  after(() => offerReturned(client).catch((error) => console.error("Winky no pudo avisar de lo que volvió.", error)));
   try {
-    return NextResponse.json(await sendOrderNotices(createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })));
+    return NextResponse.json(await sendOrderNotices(client));
   } catch (error) {
     console.error("No se pudieron enviar las prefacturas.", error);
     return NextResponse.json({ error: "No se pudieron enviar las prefacturas." }, { status: 500 });

@@ -10,6 +10,7 @@ const templates = {
   route: "WHATICKET_TEMPLATE_ROUTE",
   inactive: "WHATICKET_TEMPLATE_INACTIVE",
   problem: "WHATICKET_TEMPLATE_PROBLEM",
+  stock: "WHATICKET_TEMPLATE_STOCK",
 } as const;
 export type WhatsAppTemplate = keyof typeof templates;
 

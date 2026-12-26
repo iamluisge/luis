@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import ReturnForm from "@/components/return-form";
+import { askOrderNotices } from "@/lib/ask-notices";
 import { formatPhone } from "@/lib/dominican-republic";
 import { invoiceName, itemName, shortDate } from "@/lib/orders";
 import { returnDays, returnKinds, returnStates, type ReturnRequest } from "@/lib/returns";
@@ -29,6 +30,7 @@ export function ReturnRow({ request, onChanged }: { request: ReturnRequest; onCh
     }
     setAsking(null);
     window.dispatchEvent(new Event("winkel-orders"));
+    if (values.p_restock) void askOrderNotices();
     onChanged(notice);
   }
 

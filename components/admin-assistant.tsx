@@ -75,7 +75,7 @@ export default function AdminAssistant() {
       {status && (
         <>
           <section className="staff-card">
-            <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si no está segura, lo deja para una vendedora. A quien no está registrado le pide sus datos una vez y, cuando responde, sigue una vendedora. Si el cliente escribe «representante», Winky se retira de ese chat por 12 horas. No interviene si una vendedora escribió en ese chat en los últimos 30 minutos.</p>
+            <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si está agotado, anota al cliente en la lista de espera y le escribe cuando vuelve. Si no lo tenemos, le manda las fotos de los parecidos. La factura con el enlace solo la manda cuando el cliente pide finalizar su pedido. Si no está seguro, lo deja para una vendedora. A quien no está registrado le pide sus datos una vez y, cuando responde, sigue una vendedora. Si el cliente escribe «representante», o si una vendedora escribe en ese chat, Winky se retira por 12 horas. Vuelve antes si el cliente escribe «Winky».</p>
             <p><strong>Ahora está: {modes[status.mode]}</strong></p>
             {role === "admin" && (
               <form onSubmit={(event) => void save(event)}>

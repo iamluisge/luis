@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { offerReturned } from "@/lib/assistant";
 import { daysText } from "@/lib/calendar";
 import { emailAccount, hasEmail } from "@/lib/email";
 import { greet, inactiveText, routeText, routeVariables } from "@/lib/reminders";
@@ -95,8 +96,10 @@ export async function GET(request: NextRequest) {
   // Prefacturas que no salieron al confirmar el pedido.
   await sendOrderNotices(client).catch((cause) => console.error("No se pudieron enviar las prefacturas pendientes.", cause));
   await sendProblemNotices(client).catch((cause) => console.error("No se pudo avisar de los problemas reportados.", cause));
+  // Antes que los correos: a quien le escribe Winky no se le manda también el correo.
+  const returned = await offerReturned(client).catch((cause) => { console.error("Winky no pudo avisar de lo que volvió.", cause); return 0; });
   const inactive = await askInactive(client).catch((cause) => { console.error("No se pudo escribir a los mayoristas inactivos.", cause); return 0; });
-  const asked = inactive + (hasWhaticket() ? await askRoutes(client).catch((cause) => { console.error("No se pudo avisar de las rutas por WhatsApp.", cause); return 0; }) : 0);
+  const asked = returned + inactive + (hasWhaticket() ? await askRoutes(client).catch((cause) => { console.error("No se pudo avisar de las rutas por WhatsApp.", cause); return 0; }) : 0);
   if (!hasEmail()) return asked > 0 ? NextResponse.json({ sent: asked, failed: 0 }) : NextResponse.json({ error: "Falta configurar el envío de correos." }, { status: 503 });
 
   const day = 86_400_000;

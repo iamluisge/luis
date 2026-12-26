@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { after, NextResponse } from "next/server";
-import { attendChat } from "@/lib/assistant";
+import { attendChat, offerReturned } from "@/lib/assistant";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,7 +47,9 @@ export async function POST(request: Request) {
   }
   const chat = ticket;
   // Se responde enseguida: WhaTicket repite el aviso si tarda.
-  after(() => attendChat(createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } }), chat)
-    .catch((error) => console.error("La asistente de WhatsApp falló.", error)));
+  const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  after(() => attendChat(client, chat).catch((error) => console.error("La asistente de WhatsApp falló.", error)));
+  // La base de datos no puede avisar sola de que volvió un producto: se mira con cada mensaje.
+  after(() => offerReturned(client).catch((error) => console.error("Winky no pudo avisar de lo que volvió.", error)));
   return NextResponse.json({ received: true });
 }
