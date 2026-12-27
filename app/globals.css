@@ -1446,8 +1446,8 @@ body { background: #fff; }
 .news-center h3 { margin: 20px 0 4px; font-size: 15px; }
 .news-center ul { margin: 0; padding: 0; list-style: none; }
 .news-center > ul:not(.news-clear) > li { padding: 14px 0 14px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; border-top: 1px solid #ececef; }
-.news-center > ul > li.is-new { box-shadow: inset 4px 0 0 #b3273b; }
-.news-center li > span:first-child { flex: 1 1 280px; min-width: 0; }
+.news-center > ul > li.is-new { padding-right: 14px !important; background: color-mix(in srgb, var(--look) 9%, #fff); box-shadow: inset 5px 0 0 var(--look); }
+.news-center li > .news-text { flex: 1 1 240px; min-width: 0; }
 .news-center li a:not(.staff-button) { color: #111; text-decoration: none; }
 .news-center li a:not(.staff-button):hover { text-decoration: underline; }
 .news-center small { margin-top: 3px; display: block; color: #63636b; font-size: 13px; }
@@ -2239,10 +2239,10 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 }
 
 /* Winky avisa al equipo */
-.staff-winky { width: min(400px, calc(100vw - 24px)); padding: 14px 40px 14px 8px; position: fixed; z-index: 60; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: radial-gradient(120% 160% at 100% 0, #a30d22, transparent 70%), #0b0b0c; color: #fff; box-shadow: 0 20px 50px #00000059; animation: winky-in .55s cubic-bezier(.3, 1.500, .5, 1) both; }
+.staff-winky { width: min(400px, calc(100vw - 24px)); padding: 14px 40px 14px 8px; position: fixed; z-index: 60; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: linear-gradient(125deg, var(--look), color-mix(in srgb, var(--look) 62%, #000)); color: #fff; box-shadow: 0 20px 50px #00000059; animation: winky-in .55s cubic-bezier(.3, 1.500, .5, 1) both; }
 @keyframes winky-in { from { opacity: 0; transform: translateY(70px) scale(.8); } }
 .staff-winky .winky-figure { width: 136px; margin: -34px -6px 0 -6px; }
-.staff-winky strong { font-family: "Playfair Display", Georgia, serif; font-size: 19px; }
+.staff-winky .note-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 26px; }
 .staff-winky p { margin: 3px 0 10px; font-size: 15px; line-height: 1.4; }
 .staff-winky span { display: flex; flex-wrap: wrap; gap: 8px; }
 .staff-winky :is(a, span button) { min-height: 38px; padding: 0 15px; display: inline-flex; align-items: center; border: 1px solid #ffffff66; border-radius: 999px; background: none; color: #fff; font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
@@ -2284,8 +2284,8 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 @media (max-width: 1000px) { .staff-account-button { padding: 4px; } .staff-account-button > .staff-icon { display: none; } }
 
 /* Winky en el centro: lleva 15 minutos sin ver las novedades */
-.staff-winky-late { position: fixed; z-index: 70; inset: 0; padding: 20px; display: grid; place-items: center; background: #0000009e; animation: fade-in .25s ease-out; }
-.staff-winky-late section { width: min(620px, 100%); max-height: 100%; padding: 30px 34px 30px 14px; display: flex; align-items: center; gap: 14px; overflow-y: auto; border-radius: 30px; background: radial-gradient(110% 150% at 100% 0, #a30d22, transparent 68%), #0b0b0c; color: #fff; box-shadow: 0 30px 80px #0009; animation: winky-late-in .55s cubic-bezier(.3, 1.500, .5, 1) calc(var(--run) - 250ms) both; }
+.winky-stage { position: fixed; z-index: 70; inset: 0; padding: 20px; display: grid; place-items: center; background: #0000009e; animation: fade-in .25s ease-out; }
+.winky-stage section { width: min(620px, 100%); max-height: 100%; padding: 30px 34px 30px 14px; display: flex; align-items: center; gap: 14px; overflow-y: auto; border-radius: 30px; background: radial-gradient(110% 150% at 100% 0, var(--look, #a30d22), transparent 68%), #0b0b0c; color: #fff; box-shadow: 0 30px 80px #0009; animation: winky-late-in .55s cubic-bezier(.3, 1.500, .5, 1) calc(var(--run) - 250ms) both; }
 /* Entra corriendo por la izquierda, frena derrapando en el centro y ahí se planta. Cuatro poses en una tira. */
 .winky-runner { width: min(400px, 74vw); aspect-ratio: 560 / 374; position: absolute; left: 50%; top: 50%; z-index: 1; background: url("/winky/corriendo.webp") 0 0 / 400% 100% no-repeat; pointer-events: none; animation: winky-gallop .36s steps(1) infinite, winky-run var(--run) linear both; }
 @keyframes winky-gallop { 0% { background-position: 0 0; } 25% { background-position: 33.333% 0; } 50% { background-position: 66.667% 0; } 75% { background-position: 100% 0; } }
@@ -2300,16 +2300,126 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   88% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) skewX(-4deg); }
   100% { opacity: 0; transform: translate(-62%, -50%) scale(.8); }
 }
+/* Las demás llegadas: cada una con su dibujo y su camino. Todas terminan en el centro cuando sale el cuadro. */
+.winky-runner.is-salta { width: min(300px, 62vw); aspect-ratio: 480 / 423; background: url("/winky/movimientos.webp") 33.333% 100% / 400% 200% no-repeat; animation: winky-leap var(--run) linear both; }
+.winky-runner.is-gira { width: min(300px, 62vw); aspect-ratio: 480 / 423; background: url("/winky/movimientos.webp") 100% 100% / 400% 200% no-repeat; animation: winky-roll var(--run) cubic-bezier(.2, .6, .3, 1) both; }
+.winky-runner.is-paracaidas { width: min(300px, 62vw); aspect-ratio: 625 / 900; background: url("/winky/paracaidas.webp") center / contain no-repeat; transform-origin: 50% 0; animation: winky-float var(--run) ease-out both; }
+.winky-runner:is(.is-moto, .is-carro, .is-pony, .is-caballo) { width: min(440px, 82vw); aspect-ratio: 820 / 675; background: url("/winky/moto.webp") center bottom / contain no-repeat; transform-origin: 22% 92%; animation: winky-moto var(--run) linear both; }
+.winky-runner.is-carro { aspect-ratio: 820 / 551; background-image: url("/winky/carro.webp"); transform-origin: 50% 80%; animation-name: winky-drift; }
+.winky-runner.is-pony { width: min(380px, 74vw); aspect-ratio: 820 / 722; background-image: url("/winky/pony.webp"); transform-origin: 50% 90%; animation-name: winky-trot; }
+.winky-runner.is-caballo { aspect-ratio: 820 / 551; background-image: url("/winky/caballo.webp"); transform-origin: 40% 80%; animation-name: winky-ride; }
+@keyframes winky-leap {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  14% { transform: translate(calc(-40vw - 95%), -105%) rotate(-10deg) scale(.96, 1.05); }
+  28% { transform: translate(calc(-30vw - 80%), -46%) scale(1.12, .86); }
+  42% { transform: translate(calc(-20vw - 70%), -110%) rotate(8deg) scale(.96, 1.05); }
+  56% { transform: translate(calc(-10vw - 60%), -46%) scale(1.12, .86); }
+  72% { opacity: 1; transform: translate(-50%, -130%) rotate(-360deg); }
+  88% { opacity: 1; transform: translate(-50%, -48%) rotate(-360deg) scale(1.1, .88); }
+  100% { opacity: 0; transform: translate(-60%, -50%) rotate(-360deg) scale(.8); }
+}
+@keyframes winky-roll {
+  0% { transform: translate(calc(50vw + 10%), -50%) rotate(0); }
+  72% { transform: translate(-50%, -50%) rotate(-1080deg); }
+  82% { opacity: 1; transform: translate(-50%, -62%) rotate(-1070deg) scale(1.1); }
+  90% { opacity: 1; transform: translate(-50%, -50%) rotate(-1085deg); }
+  100% { opacity: 0; transform: translate(-60%, -50%) rotate(-1080deg) scale(.8); }
+}
+@keyframes winky-float {
+  0% { transform: translate(-80%, calc(-50vh - 110%)) rotate(14deg); }
+  25% { transform: translate(-28%, calc(-28vh - 85%)) rotate(-13deg); }
+  50% { transform: translate(-68%, calc(-10vh - 65%)) rotate(10deg); }
+  72% { transform: translate(-42%, -52%) rotate(-6deg); }
+  82% { opacity: 1; transform: translate(-50%, -44%) scale(1.05, .93); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-moto {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  20% { transform: translate(calc(-36vw - 90%), -51%) rotate(1deg); }
+  40% { transform: translate(calc(-20vw - 70%), -50%) rotate(-22deg); }
+  58% { transform: translate(calc(-6vw - 58%), -50%) rotate(-26deg); }
+  72% { transform: translate(-46%, -50%) rotate(0); }
+  80% { opacity: 1; transform: translate(-44%, -52%) rotate(7deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-drift {
+  0% { transform: translate(calc(-50vw - 110%), -50%) skewX(-8deg); }
+  30% { transform: translate(calc(4vw - 40%), -50%) skewX(-8deg); }
+  40% { transform: translate(calc(14vw - 40%), -48%) rotate(-7deg) skewX(12deg); }
+  52% { transform: translate(calc(8vw - 45%), -50%) rotate(5deg) scaleX(-.55); }
+  62% { transform: translate(calc(-4vw - 50%), -48%) rotate(-5deg) scaleX(-1); }
+  74% { transform: translate(-54%, -50%) rotate(5deg) scaleX(.5); }
+  84% { opacity: 1; transform: translate(-48%, -50%) rotate(-3deg) skewX(6deg); }
+  91% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-trot {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  12% { transform: translate(calc(-44vw - 98%), -58%) rotate(-4deg); }
+  24% { transform: translate(calc(-36vw - 88%), -50%) rotate(3deg); }
+  36% { transform: translate(calc(-28vw - 78%), -58%) rotate(-4deg); }
+  48% { transform: translate(calc(-20vw - 70%), -50%) rotate(3deg); }
+  60% { transform: translate(calc(-10vw - 60%), -58%) rotate(-4deg); }
+  72% { transform: translate(-52%, -50%) rotate(3deg); }
+  82% { opacity: 1; transform: translate(-50%, -62%) rotate(-6deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-ride {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  15% { transform: translate(calc(-38vw - 92%), -62%) rotate(-7deg); }
+  30% { transform: translate(calc(-26vw - 76%), -49%) rotate(6deg); }
+  45% { transform: translate(calc(-13vw - 62%), -62%) rotate(-7deg); }
+  60% { transform: translate(-50%, -49%) rotate(5deg); }
+  76% { opacity: 1; transform: translate(-46%, -58%) rotate(-24deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* En el cartelito y en la bienvenida también entra de distintas formas. */
+.winky-enter { flex: none; display: block; animation: winky-enter-hop .9s cubic-bezier(.3, 1.300, .5, 1) both; }
+.winky-enter.is-1 { animation-name: winky-enter-spin; }
+.winky-enter.is-2 { animation-name: winky-enter-fall; }
+.winky-enter.is-3 { animation-name: winky-enter-skid; }
+@keyframes winky-enter-hop { 0% { transform: translateY(90px); } 40% { transform: translateY(-46px) rotate(-8deg); } 65% { transform: translateY(6px) scale(1.08, .92); } 82% { transform: translateY(-12px); } 100% { transform: none; } }
+@keyframes winky-enter-spin { from { transform: scale(.2) rotate(-720deg); } to { transform: none; } }
+@keyframes winky-enter-fall { 0% { transform: translateY(-160px) rotate(12deg); } 55% { transform: translateY(8px) scale(1.12, .86); } 75% { transform: translateY(-14px); } 100% { transform: none; } }
+@keyframes winky-enter-skid { 0% { transform: translateX(200px) skewX(16deg); } 60% { transform: translateX(-16px) skewX(-12deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .winky-enter { animation: none; } }
+/* El nombre con la letra del logo */
+.winky-name { height: 1em; aspect-ratio: 622 / 253; display: inline-block; background: currentColor; -webkit-mask: url("/winky/nombre.svg") left center / contain no-repeat; mask: url("/winky/nombre.svg") left center / contain no-repeat; }
+.winky-panel h2 .winky-name { font-size: 38px; }
+/* Cada tipo de novedad, con su color y su símbolo */
+.news-icon { width: 44px; height: 44px; flex: none; display: inline-grid; place-items: center; border-radius: 14px; }
+.news-icon svg { width: 26px; height: 26px; }
+.staff-winky .news-icon, .winky-stage .news-icon { width: 36px; height: 36px; border: 1.500px solid #ffffffb3; border-radius: 12px; }
+.staff-winky .news-icon svg, .winky-stage .news-icon svg { width: 21px; height: 21px; }
+.news-clear .news-icon { width: 26px; height: 26px; margin-right: 4px; border-radius: 8px; vertical-align: middle; }
+.news-clear .news-icon svg { width: 16px; height: 16px; }
+.staff-list > li.news-message { flex-flow: row wrap; align-items: center; padding-left: 14px; box-shadow: inset 5px 0 0 var(--look); }
+.staff-list > li.news-message > .news-text { flex: 1 1 200px; min-width: 0; }
 @keyframes winky-late-in { from { opacity: 0; transform: scale(.55); } }
-.staff-winky-late .winky-figure { width: 270px; margin-left: -12px; }
-.staff-winky-late h2 { margin: 0 0 10px; font-family: "Playfair Display", Georgia, serif; font-size: 29px; line-height: 1.15; }
-.staff-winky-late p { margin: 0 0 20px; font-size: 17px; line-height: 1.5; }
-.staff-winky-late span { display: flex; flex-wrap: wrap; gap: 10px; }
-.staff-winky-late :is(a, button) { min-height: 48px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ffffff80; border-radius: 999px; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
-.staff-winky-late a { border-color: #fff; background: #fff; color: #111; }
-@media (max-width: 600px) { .staff-winky-late section { padding: 18px 20px 24px; flex-direction: column; text-align: center; } .staff-winky-late .winky-figure { width: 210px; margin: 0; } .staff-winky-late h2 { font-size: 25px; } .staff-winky-late span { justify-content: center; } }
-@media (prefers-reduced-motion: reduce) { .staff-winky-late, .staff-winky-late section { animation: none; } .winky-runner { display: none; } }
-@media print { .staff-winky-late { display: none; } }
+.winky-stage .winky-figure { width: 270px; margin-left: -12px; }
+.winky-stage h2 { margin: 0 0 10px; font-family: "Playfair Display", Georgia, serif; font-size: 29px; line-height: 1.15; }
+.winky-stage p { margin: 0 0 20px; font-size: 17px; line-height: 1.5; }
+.winky-stage-buttons, .winky-stage .note-kinds { display: flex; flex-wrap: wrap; gap: 10px; }
+.winky-stage .note-kinds { margin: -6px 0 20px; }
+.winky-stage section > div { min-width: 0; flex: 1; }
+.winky-stage .winky-name { margin-bottom: 8px; font-size: 40px; }
+.winky-stage ul { margin: 0 0 20px; padding: 0; display: grid; gap: 8px; max-height: 34vh; overflow-y: auto; list-style: none; text-align: left; }
+.winky-stage li { padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 16px; background: #ffffff1a; font-size: 14px; }
+.winky-stage li strong { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.winky-stage li em { margin-top: 4px; padding: 2px 10px; display: inline-block; border-radius: 999px; background: #fff; color: #8f0a1c; font-size: 12px; font-style: normal; font-weight: 700; }
+.winky-stage li button { min-height: 40px; padding: 0 14px; flex: none; }
+.winky-price { flex: none; display: grid; text-align: right; }
+.winky-price del { color: #ffffffa8; }
+.winky-price b { font-size: 19px; }
+.winky-stage :is(a, button) { min-height: 48px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ffffff80; border-radius: 999px; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.winky-stage .is-main { border-color: #fff; background: #fff; color: #111; }
+@media (max-width: 600px) { .winky-stage section { padding: 18px 20px 24px; flex-direction: column; text-align: center; } .winky-stage .winky-figure { width: 210px; margin: 0; } .winky-stage h2 { font-size: 25px; } .winky-stage-buttons, .winky-stage .note-kinds { justify-content: center; } .winky-stage section > div { width: 100%; flex: none; } }
+@media (prefers-reduced-motion: reduce) { .winky-stage, .winky-stage section { animation: none; } .winky-runner { display: none; } }
+@media print { .winky-stage { display: none; } }
 @media (max-width: 600px) { .staff-account-panel { width: auto; position: fixed; top: 72px; right: 12px; left: 12px; } }
 
 /* El banner de cada pestaña */

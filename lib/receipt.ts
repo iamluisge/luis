@@ -1,8 +1,9 @@
 import { longDay } from "@/lib/calendar";
 import { publicSite } from "@/lib/deliveries";
-import type { AppliedPromotion } from "@/lib/offers";
+import { offerNames, type AppliedPromotion } from "@/lib/offers";
 import { formatPhone } from "@/lib/dominican-republic";
 import { invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
+import { mergePrices, type PriceChange } from "@/lib/winky-news";
 
 export const changeReasons = {
   unavailable: "No está disponible",
@@ -43,6 +44,8 @@ export type Receipt = {
   route?: string | null;
   items: { product_name: string; option_name: string; color?: string | null; design?: string | null; size?: string | null; photos?: string[]; quantity: number; unit_price: number }[];
   changes: (OrderChange & { notice_id: string | null })[];
+  /** Falta hasta instalar 20261227110000_price_and_removal_notices.sql. */
+  price_changes?: (PriceChange & { notice_id: string })[];
 };
 
 const customerReasons: Record<ChangeReason, string> = { unavailable: "no estaba disponible", damaged: "tenía un defecto", mistake: "había un error en el pedido", customer: "a petición tuya" };
@@ -66,15 +69,63 @@ export const receiptDue = (receipt: Pick<Receipt, "total" | "paid" | "credit">) 
 
 export const receiptLink = (token: string) => `${publicSite()}/prefactura/${token}`;
 
-/** La frase central del aviso: también va en la plantilla oficial de WhatsApp. */
-export function noticeSummary(kind: "confirmed" | "changed", receipt: Pick<Receipt, "number" | "total" | "delivery_date">, changes: OrderChange[]) {
-  if (kind === "confirmed") return `Confirmamos tu pedido N.º ${receipt.number} por ${money(Number(receipt.total))}.${receipt.delivery_date ? ` Fecha aproximada de entrega: ${longDay(receipt.delivery_date)}.` : ""}`;
-  const listed = changes.slice(0, 3).map(changeText);
-  const more = changes.length > 3 ? ` y ${changes.length - 3} cambios más` : "";
-  return `Tu pedido N.º ${receipt.number} tuvo cambios.${listed.length ? ` ${listed.join(". ")}${more}.` : ""} El nuevo total es ${money(Number(receipt.total))}.`;
+export const priceText = (change: PriceChange) =>
+  `${change.product_name}: antes ${money(Number(change.old_price))}, ahora ${money(Number(change.new_price))}${change.offer_kind ? ` (${offerNames[change.offer_kind].toLowerCase()})` : ""}`;
+
+type Counted = Pick<Receipt, "number" | "units" | "total" | "paid" | "delivery_date">;
+
+/** Qué le pasó al pedido, en una frase. */
+export function changeTitle(number: number, changes: OrderChange[], prices: PriceChange[]) {
+  const count = (many: number, plural: string) => many === 1 ? "un artículo" : `${many} ${plural}`;
+  if (changes.length > 0 && prices.length === 0 && changes.every((change) => change.quantity < 0)) return `Retiramos ${count(changes.length, "artículos")} de tu pedido N.º ${number}`;
+  if (prices.length > 0 && changes.length === 0) return `Cambió el precio de ${count(prices.length, "artículos")} de tu pedido N.º ${number}`;
+  return `Tu pedido N.º ${number} tuvo cambios`;
 }
-export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Pick<Receipt, "number" | "total" | "delivery_date" | "located">, changes: OrderChange[], token: string) =>
-  `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} ${kind === "confirmed" ? "Aquí está tu prefactura" : "Aquí está tu prefactura actualizada"}: ${receiptLink(token)}${kind === "confirmed" && receipt.located === false ? `\n\nSi todavía no lo has hecho, envíanos la ubicación donde lo vas a recibir: ${publicSite()}/ubicacion/${token}` : ""}\n\nGracias por comprar en Winkel.`;
+/** Cómo queda la cuenta después del cambio. */
+function newAccount({ units, total, paid }: Counted) {
+  const due = Math.round((Number(total) - Number(paid)) * 100) / 100;
+  return [
+    `Artículos: ${units}`, `Total: ${money(Number(total))}`,
+    ...(Number(paid) > 0 ? [`Pagado: ${money(Number(paid))}`, due >= 0 ? `Te falta por pagar: ${money(due)}` : `Te queda a favor: ${money(-due)} (te contactaremos)`] : []),
+  ];
+}
+
+/** La frase central del aviso: también va en la plantilla oficial de WhatsApp. */
+export function noticeSummary(kind: "confirmed" | "changed", receipt: Counted, changes: OrderChange[], prices: PriceChange[] = []) {
+  if (kind === "confirmed") return `Confirmamos tu pedido N.º ${receipt.number} por ${money(Number(receipt.total))}.${receipt.delivery_date ? ` Fecha aproximada de entrega: ${longDay(receipt.delivery_date)}.` : ""}`;
+  const told = [...changes.map(changeText), ...prices.map(priceText)];
+  const more = told.length > 3 ? ` y ${told.length - 3} cambios más` : "";
+  return `${changeTitle(receipt.number, changes, prices)}.${told.length ? ` ${told.slice(0, 3).join(". ")}${more}.` : ""} ${newAccount(receipt).slice(1).join(". ")}.`;
+}
+/** WhatsApp corta los textos muy largos al pie de una foto: lo demás se ve en la factura. */
+const listedChanges = 12;
+function changedText(name: string, receipt: Counted, changes: OrderChange[], prices: PriceChange[], token: string) {
+  // Si todo lo de la lista se retiró, ya lo dice la primera frase.
+  const removed = changeTitle(receipt.number, changes, prices).startsWith("Retiramos");
+  const told = [...changes.map((change) => removed ? changeText(change).replace("Retiramos ", "") : changeText(change)), ...prices.map(priceText)];
+  const list = told.slice(0, listedChanges).map((line) => `• ${line}`);
+  if (told.length > listedChanges) list.push(`• Y ${told.length - listedChanges} más, que verás en tu factura`);
+  return [
+    `Hola, ${name}. ${changeTitle(receipt.number, changes, prices)}${list.length ? ":" : "."}`,
+    ...(list.length ? [list.join("\n")] : []),
+    `Así queda tu factura:\n${newAccount(receipt).join("\n")}`,
+    `Revisa aquí tu factura actualizada: ${receiptLink(token)}`,
+    "Si tienes alguna duda, responde a este mensaje. Gracias por comprar en Winkel.",
+  ].join("\n\n");
+}
+export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Counted & Pick<Receipt, "located">, changes: OrderChange[], token: string, prices: PriceChange[] = []) => kind === "changed"
+  ? changedText(name, receipt, changes, prices, token)
+  : `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} Aquí está tu prefactura: ${receiptLink(token)}${receipt.located === false ? `\n\nSi todavía no lo has hecho, envíanos la ubicación donde lo vas a recibir: ${publicSite()}/ubicacion/${token}` : ""}\n\nGracias por comprar en Winkel.`;
+
+/** A quien tiene un apartado se le dice qué precio cambió, sin mandarle factura. */
+export const priceSummary = (number: number, total: number, prices: PriceChange[]) =>
+  `${prices.length === 1 ? "Cambió el precio de un artículo" : `Cambió el precio de ${prices.length} artículos`} que tienes en tu apartado N.º ${number}: ${prices.map(priceText).join("; ")}. El total ahora es ${money(Number(total))}.`;
+export function priceMessage(name: string, number: number, total: number, prices: PriceChange[]) {
+  const list = prices.slice(0, listedChanges).map((change) => `• ${priceText(change)}`);
+  if (prices.length > listedChanges) list.push(`• Y ${prices.length - listedChanges} más`);
+  return `Hola, ${name}. ${prices.length === 1 ? "Cambió el precio de un artículo" : `Cambió el precio de ${prices.length} artículos`} que tienes en tu apartado N.º ${number} de Winkel:\n\n${list.join("\n")}\n\nEl total de tu apartado ahora es ${money(Number(total))}. Si tienes alguna duda, responde a este mensaje.`;
+}
+export { mergePrices };
 
 /** La cuenta de un apartado, cuando el cliente la pide. */
 export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "total" | "paid" | "credit">) {

@@ -512,7 +512,7 @@ export default function AdminNewOrder() {
                           </span>
                           {variant.stock > 0
                             ? <Stepper name={name} value={chosen.quantities[variant.id] ?? 0} min={0} max={Math.min(variant.stock, Math.max(0, roomFor(chosen.product.id) - chosenUnits + (chosen.quantities[variant.id] ?? 0)))} disabled={busy} onChange={(quantity) => setChosen({ ...chosen, quantities: { ...chosen.quantities, [variant.id]: quantity } })} />
-                            : <button className="staff-button is-light" type="button" disabled={busy || waiting} onClick={() => void askAlert(variant.id)}>{waiting ? "✓ Te avisaremos" : "Notificarme"}</button>}
+                            : <button className="staff-button is-light" type="button" disabled={busy || waiting} onClick={() => void askAlert(variant.id)}>{waiting ? "✓ Te avisaremos" : reserved.has(variant.id) ? "Notificarme" : "Agregar a lista de deseos"}</button>}
                         </li>
                       );
                     })}

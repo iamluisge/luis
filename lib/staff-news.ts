@@ -7,6 +7,7 @@ export type NewsTopic = { kind: string; items: { key: string; label: string }[];
 
 /** En orden de urgencia: qué dice cada noticia, a dónde lleva y qué dice cuando no queda nada. */
 export const newsTopics: Record<string, { title: (count: number) => string; clear: string; href: string; action: string; /** No se puede marcar como vista: solo se va al resolverla. */ stays?: string }> = {
+  problems: { title: (count) => count === 1 ? "1 problema reportado en la página" : `${count} problemas reportados en la página`, clear: "Problemas reportados", href: "/admin/problemas", action: "Ver reportes" },
   payments: { title: (count) => count === 1 ? "1 pago por confirmar" : `${count} pagos por confirmar`, clear: "Pagos por confirmar", href: "/admin/pagos", action: "Ver pagos" },
   waiting: { title: (count) => count === 1 ? "1 cliente espera respuesta hace más de 8 horas" : `${count} clientes esperan respuesta hace más de 8 horas`, clear: "Clientes esperando respuesta en WhatsApp", href: "/admin/esperando", action: "Ver clientes", stays: "Se quita cuando les contesten en WhatsApp." },
   undelivered: { title: (count) => count === 1 ? "1 pedido no se pudo entregar" : `${count} pedidos no se pudieron entregar`, clear: "Pedidos no entregados", href: "/admin/pedidos?estado=packed", action: "Ver pedidos" },
@@ -21,7 +22,7 @@ export const newsTopics: Record<string, { title: (count: number) => string; clea
   returns: { title: (count) => count === 1 ? "1 cambio o devolución por recibir en la tienda" : `${count} cambios o devoluciones por recibir en la tienda`, clear: "Cambios y devoluciones por recibir", href: "/admin/devoluciones", action: "Ver cambios" },
   fast: { title: (count) => count === 1 ? "1 producto se está agotando rápido" : `${count} productos se están agotando rápido`, clear: "Mercancía que se agota rápido", href: "/admin/existencias?ver=rapido", action: "Ver productos" },
   low: { title: (count) => count === 1 ? "1 artículo con poca existencia" : `${count} artículos con poca existencia`, clear: "Mercancía con poca existencia", href: "/admin/existencias?ver=poca", action: "Ver artículos" },
-  hot: { title: (count) => count === 1 ? "🔥 1 producto entre los más vendidos" : `🔥 ${count} productos entre los más vendidos`, clear: "🔥 Los más vendidos", href: "/admin/existencias?ver=vendidos", action: "Ver productos" },
+  hot: { title: (count) => count === 1 ? "1 producto entre los más vendidos" : `${count} productos entre los más vendidos`, clear: "Los más vendidos", href: "/admin/existencias?ver=vendidos", action: "Ver productos" },
 };
 
 let waiting: { at: number; list: Promise<WaitingCustomer[]> } | null = null;
@@ -60,17 +61,24 @@ async function askedTopic() {
   return topicOf("asked", data.map((asked) => ({ key: asked.id, label: `N.º ${asked.number}${asked.customers ? ` · ${asked.customers.first_name}` : ""}` })));
 }
 
+/** Los reportes de los clientes que nadie ha resuelto. */
+async function problemsTopic() {
+  const { data, error } = await getSupabaseBrowserClient()!.from("problem_reports").select("id, number, customer_name").is("resolved_at", null).order("number", { ascending: false }).limit(200)
+    .returns<{ id: string; number: number; customer_name: string | null }[]>();
+  if (error) throw error;
+  return topicOf("problems", data.map((report) => ({ key: report.id, label: `N.º ${report.number}${report.customer_name ? ` · ${report.customer_name}` : ""}` })));
+}
+
 export async function loadNews(): Promise<NewsTopic[]> {
   const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_news");
   if (error) throw error;
   const topics = data as NewsTopic[];
-  // «due» solo les sale a quienes atienden clientes.
-  if (topics.some((topic) => topic.kind === "due")) {
-    const extra = await Promise.allSettled([waitingTopic(), askedTopic()]);
-    for (const result of extra) {
-      if (result.status === "fulfilled") topics.push(result.value);
-      else reportBackground("No se pudo cargar una de las noticias.", result.reason);
-    }
+  const has = (kind: string) => topics.some((topic) => topic.kind === kind);
+  // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
+  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic()] : [])]);
+  for (const result of extra) {
+    if (result.status === "fulfilled") topics.push(result.value);
+    else reportBackground("No se pudo cargar una de las noticias.", result.reason);
   }
   const order = Object.keys(newsTopics);
   return topics.filter((topic) => topic.kind in newsTopics).sort((first, second) => order.indexOf(first.kind) - order.indexOf(second.kind));

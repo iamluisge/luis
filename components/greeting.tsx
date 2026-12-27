@@ -174,7 +174,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
   if (!shown || phase === "loading") return null;
   return (
     <aside className={`greeting${phase === "leaving" ? " is-leaving" : ""}`} role="status">
-      <WinkyFigure className="greeting-winky" talking={talking} />
+      <i className={`winky-enter is-${shown.turn % 4}`}><WinkyFigure className="greeting-winky" talking={talking} /></i>
       <span className="greeting-text" lang={shown.language}><strong>{shown.hello}</strong><small>{shown.welcome}</small></span>
     </aside>
   );

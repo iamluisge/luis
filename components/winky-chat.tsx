@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import WinkyFigure from "@/components/winky-figure";
+import WinkyName from "@/components/winky-name";
 import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
 
@@ -96,7 +97,7 @@ export default function WinkyChat({ product, articles, phone, onSee, onPhoto, on
     <section className="winky-panel" role="dialog" aria-labelledby="winky-title">
       <header>
         <WinkyFigure className="winky-hero" talking={talking} />
-        <div><h2 id="winky-title">Winky</h2><p>{t("Tu asistente virtual")}</p></div>
+        <div><h2 id="winky-title"><WinkyName /></h2><p>{t("Tu asistente virtual")}</p></div>
         <button type="button" aria-label={t(muted ? "Activar la voz de Winky" : "Silenciar a Winky")} aria-pressed={muted} title={t(muted ? "Activar la voz de Winky" : "Silenciar a Winky")} onClick={toggleMuted}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={muted ? "M4 9v6h4l5 4V5L8 9H4ZM17 9l5 6M22 9l-5 6" : "M4 9v6h4l5 4V5L8 9H4ZM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"} /></svg></button>
         <button type="button" aria-label={t("Cerrar")} onClick={onClose}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </header>

@@ -5,7 +5,7 @@ import { daysText } from "@/lib/calendar";
 import { emailAccount, hasEmail } from "@/lib/email";
 import { dueText, dueVariables, greet, inactiveText, routeText, routeVariables } from "@/lib/reminders";
 import { publicSite } from "@/lib/deliveries";
-import { sendOrderNotices } from "@/lib/order-notices";
+import { sendOrderNotices, sendPriceNotices } from "@/lib/order-notices";
 import { sendProblemNotices } from "@/lib/problem-notices";
 import { reminderDays, reservedDays } from "@/lib/orders";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
@@ -138,6 +138,7 @@ export async function GET(request: NextRequest) {
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   // Prefacturas que no salieron al confirmar el pedido.
   await sendOrderNotices(client).catch((cause) => console.error("No se pudieron enviar las prefacturas pendientes.", cause));
+  await sendPriceNotices(client).catch((cause) => console.error("No se pudieron avisar los cambios de precio.", cause));
   await sendProblemNotices(client).catch((cause) => console.error("No se pudo avisar de los problemas reportados.", cause));
   // Antes que los correos: a quien le escribe Winky no se le manda también el correo.
   const returned = await offerReturned(client).catch((cause) => { console.error("Winky no pudo avisar de lo que volvió.", cause); return 0; });

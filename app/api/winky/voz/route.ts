@@ -3,7 +3,8 @@ import { isLanguage } from "@/lib/greeting";
 import { isStaffRole } from "@/lib/staff";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { isSealed, winkySays } from "@/lib/winky-speaker";
-import { helloText, noteText, senderName } from "@/lib/winky-voice";
+import { backSpeech, guestSpeech, mergePrices, pricesSpeech, type PriceNews, type StockAlert } from "@/lib/winky-news";
+import { cleanName, helloText, noteText, senderName } from "@/lib/winky-voice";
 
 export const runtime = "nodejs";
 export const maxDuration = 25;
@@ -11,9 +12,11 @@ export const maxDuration = 25;
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status });
 const wordsOf = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, 15) : [];
 
+const backOf = (value: unknown) => Array.isArray(value) ? value.slice(0, 15).map((item: { product?: unknown; customer?: unknown } | null) => ({ product: cleanName(item?.product, 80), customer: cleanName(item?.customer, 40) })) : [];
+
 /** La voz de Winky: lo que acaba de contestar en la página, o el aviso de una novedad para el equipo. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown };
+  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; news?: unknown; back?: unknown };
   if (!process.env.OPENAI_API_KEY) return jsonError("Falta conectar la voz.", 503);
   let text: string;
   let language: Parameters<typeof winkySays>[1] = "es";
@@ -21,6 +24,24 @@ export async function POST(request: Request) {
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
     ({ language } = body as { language: typeof language });
     text = helloText[language];
+  } else if (body.news === "prices" || body.news === "back") {
+    // Lo que cambió para este cliente sale de la base de datos, no de quien lo pide.
+    if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
+    ({ language } = body as { language: typeof language });
+    const token = getAccessToken(request);
+    const client = token ? getSupabaseClient(token) : null;
+    if (!client) text = guestSpeech(language);
+    else {
+      const { data, error } = await client.rpc(body.news === "prices" ? "price_news" : "my_stock_alerts");
+      if (error) {
+        console.error("No se pudo saber qué cambió para el cliente.", error);
+        return jsonError("No se pudo preparar la voz.", 500);
+      }
+      const prices = body.news === "prices" ? mergePrices(data as PriceNews[]) : [];
+      const back = body.news === "back" ? (data as StockAlert[]).filter((alert) => alert.stock > 0) : [];
+      if (prices.length + back.length === 0) return jsonError("No hay nada nuevo.", 404);
+      text = prices.length > 0 ? pricesSpeech(language, prices) : backSpeech(language, back);
+    }
   } else if (typeof body.text === "string") {
     if (!isLanguage(body.language) || typeof body.seal !== "string" || !isSealed(body.text, body.language, body.seal)) return jsonError("Ese texto no es de Winky.", 403);
     ({ text } = body);
@@ -37,7 +58,7 @@ export async function POST(request: Request) {
       return jsonError("No se pudo validar tu cuenta.", 500);
     }
     if (!isStaffRole(profile?.role)) return jsonError("Solo para el equipo.", 403);
-    text = noteText({ senders: wordsOf(body.senders).map(senderName), topics: wordsOf(body.topics), turn: Math.abs(Math.trunc(Number(body.turn))) || 0, late: body.late === true, again: body.again === true });
+    text = noteText({ senders: wordsOf(body.senders).map(senderName), topics: wordsOf(body.topics), back: backOf(body.back), turn: Math.abs(Math.trunc(Number(body.turn))) || 0, late: body.late === true, again: body.again === true });
   }
   try {
     return await winkySays(text, language);

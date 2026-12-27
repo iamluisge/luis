@@ -43,6 +43,7 @@ export type Product = {
   /** Está en oferta: cuesta esto y no suma para el descuento por monto. */
   offerPrice?: number;
   /** Cuándo termina la oferta, si tiene fecha. */
+  offerKind?: "offer" | "clearance";
   offerEndsAt?: string;
   emoji: string;
   color: string;

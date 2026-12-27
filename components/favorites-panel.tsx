@@ -38,7 +38,7 @@ export default function FavoritesPanel({ favorites, picks, failed, onClose, onSe
                   {state && <span className={`favorite-state${state === "Agotado" ? " is-out" : ""}`}>{t(state)}</span>}
                   <div className="favorite-actions">
                     <button type="button" onClick={() => onSee(product)}>{t("Ver producto")}</button>
-                    {state && <button type="button" disabled={waiting} onClick={() => onNotify(product)}>{t(waiting ? "✓ Te avisaremos cuando vuelva" : "Notificarme")}</button>}
+                    {state && <button type="button" disabled={waiting} onClick={() => onNotify(product)}>{t(waiting ? "✓ Te avisaremos cuando vuelva" : state === "Agotado" ? "Agregar a mi lista de deseos" : "Notificarme")}</button>}
                   </div>
                 </div>
                 <RemoveButton label={t("Quitar {name} de favoritos", { name: t(product.name) })} onClick={() => onRemove(product.id)} />

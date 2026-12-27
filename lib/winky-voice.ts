@@ -1,5 +1,6 @@
 /** Lo que Winky le dice al equipo cuando entra algo nuevo. El servidor arma el mismo texto antes de ponerle voz. */
 const topicLines: Record<string, string> = {
+  problems: "un problema de la página que reportó un cliente",
   payments: "un pago por confirmar",
   waiting: "clientes esperando que les contesten",
   undelivered: "un pedido que no se pudo entregar",
@@ -99,18 +100,26 @@ const againMessages = [
 ];
 
 /** "late": lleva un rato sin ir a verlas. "again": ya se le había dicho y sigue sin ir. "turn" sube de uno en uno, para no repetir. */
-export type StaffNote = { senders: string[]; topics: string[]; turn: number; late?: boolean; again?: boolean };
+export type StaffNote = { senders: string[]; topics: string[]; turn: number; late?: boolean; again?: boolean; /** Artículos que volvieron y los clientes que los querían. */ back?: { product: string; customer: string }[] };
+
+/** Un nombre sin signos que la voz no deba leer. */
+export const cleanName = (value: unknown, longest: number) => (typeof value === "string" ? value : "").replace(/[^\p{L}\p{M}\p{N} .,'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, longest);
 
 /** Solo el nombre, sin nada que la voz no deba leer. */
 export const senderName = (name: string | null) => (name ?? "").replace(/·.*$/, "").replace(/[^\p{L}\p{M} .'-]/gu, "").trim().split(/\s+/)[0]?.slice(0, 24) || "la administración";
 
-export function noteText({ senders, topics, turn, late, again }: StaffNote) {
+export function noteText({ senders, topics, turn, late, again, back = [] }: StaffNote) {
   const pick = <Line,>(lines: Line[]) => lines[turn % lines.length];
   if (senders.length > 0) {
     const names = new Intl.ListFormat("es").format(senders.slice(0, 3));
     if (late && again) return pick(againMessages)(names);
     if (late) return pick(lateMessages)(names).replace(/ le escribió/, senders.length > 1 ? " le escribieron" : " le escribió");
     return `¡Tiene ${senders.length === 1 ? "un nuevo mensaje" : "nuevos mensajes"} de ${names}! ${pick(messageEndings)}`;
+  }
+  if (back.length > 0 && !late) {
+    const [{ product, customer }] = back;
+    const others = back.length > 1 ? ` Y hay ${back.length - 1} más en Novedades.` : "";
+    return `¡Buenas noticias! ${product} está disponible otra vez, y ${customer || "un cliente"} lo quería. Avísele antes de que se agote.${others}`;
   }
   if (late) return pick(again ? againLines : lateLines);
   const known = topics.filter((topic) => topic in topicLines);

@@ -45,6 +45,7 @@ function entryText(entry: HistoryEntry): string {
       const left = change < 0 && Number(detail.to) > 0 ? `, quedan ${detail.to}` : "";
       return `${change > 0 ? "Agregó" : "Quitó"} ${Math.abs(change)} × ${itemOf(detail)}${left}${reason && `.${reason}`}`;
     }
+    case "price": return `Cambió el precio de ${text(detail.name)}: de ${amount(detail.from)} a ${amount(detail.to)}`;
     case "scanned": return `Verificó ${detail.units} × ${itemOf(detail)}`;
     case "master": return `Usó el código máster${text(detail.text) && `. ${text(detail.text)}`}`;
     case "printed": return prints[text(detail.what)] ?? "Imprimió";

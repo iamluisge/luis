@@ -4,8 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
-import { itemName } from "@/lib/orders";
-import { changeText, mergeChanges, receiptTicket, type Receipt } from "@/lib/receipt";
+import { changeText, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const storePhone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
@@ -65,7 +64,7 @@ export default function OrderReceipt({ token }: { token: string }) {
     setBusy(false);
   }
 
-  const changes = reserved ? [] : mergeChanges(receipt.changes);
+  const changes = reserved ? [] : [...mergeChanges(receipt.changes).map(changeText), ...mergePrices(receipt.price_changes ?? []).map(priceText)];
   return (
     <main className="receipt is-ticket">
       <header>
@@ -74,7 +73,7 @@ export default function OrderReceipt({ token }: { token: string }) {
         <h1>{ticket.title}</h1>
       </header>
       <div className="receipt-details">{ticket.details.map(([left, right]) => <p key={left}><span>{left}</span><span>{right}</span></p>)}</div>
-      {changes.length > 0 && <section className="receipt-changes"><strong>Este pedido tuvo cambios</strong><ul>{changes.map((change) => <li key={itemName(change)}>{changeText(change)}</li>)}</ul></section>}
+      {changes.length > 0 && <section className="receipt-changes"><strong>Este pedido tuvo cambios</strong><ul>{changes.map((change) => <li key={change}>{change}</li>)}</ul></section>}
       <table>
         <thead><tr><th>Descripción</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead>
         <tbody>{ticket.lines.map((line, index) => <tr key={index}><td>{line.photos ? <ItemPhoto paths={line.photos} name={line.name}>{line.name}</ItemPhoto> : line.name}{line.options.map((option) => <small key={option.label}><b>{option.label}:</b> {option.value}</small>)}</td><td>{line.quantity}</td><td>{line.price}</td><td>{line.total}</td></tr>)}</tbody>

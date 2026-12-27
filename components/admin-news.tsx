@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import { useStaff } from "@/components/admin-shell";
 import NewsCenter from "@/components/news-center";
+import NewsIcon from "@/components/news-icon";
+import { lookOf } from "@/lib/news-looks";
 import ItemPhoto from "@/components/item-photo";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
@@ -127,8 +129,9 @@ export default function AdminNews() {
         {messages?.length === 0 && <p>{done ? "Todavía no hay mensajes realizados." : "No tienes mensajes pendientes."}</p>}
         <ul className="staff-list">
           {messages?.map((message) => (
-            <li key={message.id}>
-              <span>{content(message)}<small>{shortDate(message.created_at)}{message.recipient_id !== staff.id && ` · Para ${message.recipient_name}`}{message.done_at && ` · Realizada ${shortDate(message.done_at)}`}</small></span>
+            <li key={message.id} className="news-message" style={{ "--look": lookOf(message.body ? "message" : "back").color } as CSSProperties}>
+              <NewsIcon kind={message.body ? "message" : "back"} />
+              <span className="news-text">{content(message)}<small>{shortDate(message.created_at)}{message.recipient_id !== staff.id && ` · Para ${message.recipient_name}`}{message.done_at && ` · Realizada ${shortDate(message.done_at)}`}</small></span>
               {!message.done_at && (
                 <span className="staff-row-buttons">
                   {message.customers && message.inventory_variants && message.inventory_variants.stock > 0 && (isAdmin || staff.role === "seller") && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${message.customers.id}`}>Hacer apartado</Link>}

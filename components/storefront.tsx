@@ -19,7 +19,8 @@ import { bannerOf, isGender, storeSections, type StoreSection } from "@/lib/stor
 import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
 import { RejectedPayment } from "@/components/my-orders";
-import StockAlerts, { type StockAlert } from "@/components/stock-alerts";
+import WinkyNews from "@/components/winky-news";
+import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
 import ColorCircle, { isSingleColor } from "@/components/color-circle";
 import { compressPhoto } from "@/lib/photo";
@@ -358,6 +359,7 @@ export default function Storefront() {
             offerPrice: typeof item.offerPrice === "number" ? item.offerPrice : undefined,
             emoji: "📦",
             color: "sand",
+            offerKind: item.offerKind === "clearance" ? "clearance" : "offer",
             offerEndsAt: typeof item.offerEndsAt === "string" ? item.offerEndsAt : undefined,
             badges: [
               typeof item.offerPrice === "number" && offerNames[item.offerKind === "clearance" ? "clearance" : "offer"],
@@ -542,6 +544,10 @@ export default function Storefront() {
   }, [accountCode, placedOrder]);
   const isFirstPurchase = !hasSession || (!pricesLoading && (!accountCode || hasOrdered === false));
   const arrivedAlerts = stockAlerts.filter((alert) => alert.stock > 0);
+  // Lo que cuesta ahora cada producto del carrito de quien no ha entrado: Winky le dice si cambió desde que lo eligió.
+  const cartProducts = Object.keys(cart).map((key) => parseCartLineKey(key)?.productId).join();
+  const guestProducts = useMemo(() => signedIn || !publishedProducts?.length ? null : publishedProducts.filter((product) => cartProducts.split(",").includes(product.id))
+    .map((product) => ({ id: product.id, name: product.name, price: Math.min(product.price, product.offerPrice ?? product.price), offer: product.offerPrice === undefined ? undefined : product.offerKind })), [cartProducts, publishedProducts, signedIn]);
 
   const longDate = (date: string) => new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "America/Santo_Domingo" }).format(new Date(date));
   const cartPrice = (product: Product) => unitPrice(product, unitsInCart(product.id));
@@ -1267,8 +1273,9 @@ export default function Storefront() {
                 {quickViewUnavailable ? (
                   <>
                     <button className="product-add-button quick-view-add" type="button" disabled={quickViewWaiting} onClick={() => void askStockAlert([quickViewVariant])}>
-                      {t(quickViewWaiting ? "✓ Te avisaremos cuando vuelva" : customerCode ? "Notificarme cuando esté disponible" : "Inicia sesión para que te avisemos")}
+                      {t(quickViewWaiting ? (quickViewReserved ? "✓ Te avisaremos cuando vuelva" : "✓ En tu lista de deseos") : quickViewReserved ? "Notificarme cuando esté disponible" : "Agregar a mi lista de deseos")}
                     </button>
+                    <p className="cart-price-note">{t(customerCode ? "Winky te avisará en cuanto vuelva a estar disponible." : "Entra a tu cuenta para que podamos avisarte cuando vuelva.")}</p>
                     {alertError && <p className="cart-price-note is-error" role="alert">{t("No pudimos guardar tu aviso. Inténtalo otra vez.")}</p>}
                   </>
                 ) : <button className="product-add-button quick-view-add" type="button" disabled={!quickViewCanAdd} onClick={addQuickViewToCart}>
@@ -1296,7 +1303,20 @@ export default function Storefront() {
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} picks={picks} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
-      {arrivedAlerts.length > 0 && !favoritesOpen && !cartOpen && !accountOpen && !quickViewProduct && <StockAlerts alerts={arrivedAlerts.filter((alert, index) => arrivedAlerts.findIndex((item) => item.product_id === alert.product_id) === index)} onSee={seeArrived} onClose={() => void closeStockAlerts(arrivedAlerts)} t={t} />}
+      <WinkyNews
+        customerCode={customerCode}
+        guest={guestProducts}
+        alerts={arrivedAlerts.filter((alert, index) => arrivedAlerts.findIndex((item) => item.product_id === alert.product_id) === index)}
+        hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null}
+        language={language}
+        formatPrice={formatPrice}
+        onLook={loadStockAlerts}
+        onPrices={refreshCatalog}
+        onCart={() => setCartOpen(true)}
+        onSee={seeArrived}
+        onCloseAlerts={() => void closeStockAlerts(arrivedAlerts)}
+        t={t}
+      />
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">
           <div role="alertdialog" aria-modal="true" aria-labelledby="reminder-title">

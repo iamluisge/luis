@@ -227,7 +227,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     let active = true;
     const refresh = async () => {
       const [{ data: messages, error }, topics] = await Promise.all([
-        supabase.from("staff_messages").select("id, sender_name, body").eq("recipient_id", staffId).is("done_at", null).order("created_at", { ascending: false }).limit(500),
+        supabase.from("staff_messages").select("id, sender_name, body, inventory_variants(stock, inventory_products(name)), customers(first_name, last_name)").eq("recipient_id", staffId).is("done_at", null).order("created_at", { ascending: false }).limit(500)
+          .returns<{ id: string; sender_name: string | null; body: string | null; inventory_variants: { stock: number; inventory_products: { name: string } } | null; customers: { first_name: string; last_name: string | null } | null }[]>(),
         loadNews().catch((cause) => { reportBackground("No se pudieron cargar las noticias.", cause); return []; }),
       ]);
       if (error) reportBackground("No se pudieron contar las novedades.", error);
@@ -237,6 +238,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         // Sin texto es un artículo que volvió: cuenta como novedad, no como mensaje de alguien.
         setPending({
           messages: messages.filter(({ body }) => body).map(({ id, sender_name: sender }) => ({ id, sender })),
+          back: messages.flatMap(({ id, body, inventory_variants: variant, customers: customer }) => !body && variant && customer && variant.stock > 0
+            ? [{ id, product: variant.inventory_products.name, customer: [customer.first_name, customer.last_name].filter(Boolean).join(" ") }] : []),
           topics: open.map(({ kind, items }) => ({ kind, keys: items.map(({ key }) => key) })),
         });
       }

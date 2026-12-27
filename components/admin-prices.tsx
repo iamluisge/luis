@@ -54,7 +54,7 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
       console.error("No se pudieron guardar los precios.", error);
       return fail("No se pudieron guardar los precios. Inténtalo otra vez.");
     }
-    setMessage({ text: product.web_wanted && !product.needs_data ? "Precios guardados. Este producto sale en la página web." : "Precios guardados. Este producto no sale en la página web.", failed: false });
+    setMessage({ text: product.web_wanted && !product.needs_data ? "Precios guardados. Este producto sale en la página web. Si cambió el precio, se les avisará a los clientes que lo tienen pedido." : "Precios guardados. Este producto no sale en la página web.", failed: false });
     onSaved({
       ...product,
       retail_price: retailPrice,
