@@ -1,15 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listenForTouch, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
+import { barkFile, barkUrl, listenForTouch, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
 const mutedChanged = "winkel-winky-muda-cambio";
 /** La voz de reserva se reproduce más rápido y más aguda: así suena a caricatura. La elegida ya viene «natural». */
 const speechRate = 1.4;
-const barkRate = 1.9;
-/** Después de este segundo la grabación del ladrido es puro silencio. */
-const barkEnds = 1.9;
 /** Avisa a la voz de bienvenida de que Winky va a hablar, para que no suenen a la vez. */
 export const winkyTalks = "winkel-winky-habla";
 
@@ -68,13 +65,13 @@ export function useWinkyVoice(canMute = false) {
       for (const { bark, source } of parts) {
         const blob = typeof source === "string" ? null : await source;
         if (turn !== voiceTurn.current) return false;
-        const url = blob ? URL.createObjectURL(new Blob([blob], { type: "audio/mpeg" })) : source as string;
+        const url = bark ? barkUrl() : blob ? URL.createObjectURL(new Blob([blob], { type: "audio/mpeg" })) : source as string;
         try {
           audio.src = url;
-          audio.defaultPlaybackRate = audio.playbackRate = bark ? barkRate : blob?.type.includes("natural") ? 1 : speechRate;
+          audio.defaultPlaybackRate = audio.playbackRate = bark || blob?.type.includes("natural") ? 1 : speechRate;
           await audio.play();
           setTalking(true);
-          await new Promise<void>((done) => { voiceTurn.release = done; audio.onended = audio.onpause = audio.onerror = () => done(); if (bark) window.setTimeout(done, barkEnds / barkRate * 1000); });
+          await new Promise<void>((done) => { voiceTurn.release = done; audio.onended = audio.onpause = audio.onerror = () => done(); });
         } finally {
           if (blob) URL.revokeObjectURL(url);
         }
@@ -92,7 +89,7 @@ export function useWinkyVoice(canMute = false) {
   return { muted, toggleMuted, talking, say, hush, audible };
 }
 
-export const bark = { bark: true, source: "/winky/ladrido.mp3" };
+export const bark = { bark: true, source: barkFile };
 
 export async function fetchVoice(body: Record<string, unknown>, token?: string) {
   const response = await fetch("/api/winky/voz", {

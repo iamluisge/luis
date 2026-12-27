@@ -9,9 +9,24 @@ let silence = "";
 let unlocked = false;
 let listening = false;
 let triedAlone = false;
+let askedForBark = false;
 const waiting: (() => void)[] = [];
 
 export const voiceTurn = { current: 0, release: null as (() => void) | null };
+
+/** El ladrido, ya acelerado y sin silencios: así termina solo y ningún teléfono lo corta a la mitad. */
+export const barkFile = "/winky/ladrido-corto.wav";
+let barkReady = "";
+/** Se baja antes de hacer falta, para que no se trabe esperando la conexión. */
+async function loadBark() {
+  try {
+    const response = await fetch(barkFile);
+    if (response.ok) barkReady = URL.createObjectURL(await response.blob());
+  } catch (error) {
+    console.warn("No se pudo preparar el ladrido: se oirá directo de la página.", error);
+  }
+}
+export const barkUrl = () => barkReady || barkFile;
 
 export function winkyPlayer() {
   if (!player) {
@@ -53,6 +68,10 @@ function prime() {
 
 /** Desde que abre la página, cualquier toque deja lista la voz. */
 export function listenForTouch() {
+  if (!askedForBark) {
+    askedForBark = true;
+    void loadBark();
+  }
   if (unlocked || listening) return;
   listening = true;
   for (const event of gestures) window.addEventListener(event, prime, { capture: true, passive: true });
