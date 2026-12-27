@@ -6,11 +6,12 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import NewsIcon from "@/components/news-icon";
 import WinkyFigure from "@/components/winky-figure";
 import WinkyName from "@/components/winky-name";
-import WinkyStage, { arrivalMs } from "@/components/winky-stage";
-import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
+import WinkyStage from "@/components/winky-stage";
+import { bark, fetchVoice, soundArrival, useWinkyVoice } from "@/components/use-winky-voice";
 import { lookOf, mixedLook } from "@/lib/news-looks";
 import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
 
 export type StaffPending = { messages: { id: string; sender: string | null }[]; /** Artículos que volvieron y un cliente de este empleado quería. */ back: { id: string; product: string; customer: string }[]; topics: { kind: string; keys: string[] }[] };
@@ -47,7 +48,7 @@ function nextTurn() {
 
 /** Winky le avisa a cada empleado de lo nuevo, con ladrido, voz y un cartelito que se va solo. */
 export default function StaffWinky({ staffId, pending }: { staffId: string; pending: StaffPending | null }) {
-  const [note, setNote] = useState<StaffNote | null>(null);
+  const [note, setNote] = useState<StaffNote & { /** Solo cuando sale en el centro. */ arrival?: Arrival } | null>(null);
   const { talking, say, hush, audible } = useWinkyVoice();
   const [heard, setHeard] = useState(false);
   const closeRef = useRef<number | undefined>(undefined);
@@ -96,7 +97,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     if (onNews) setNote((current) => current?.late ? null : current);
     if (!insist) return;
     const messages = pending.messages.filter(({ id }) => isLate(id));
-    setNote({ late: true, again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
+    setNote({ late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
   }, [onNews, pending, staffId]);
 
   useEffect(() => {
@@ -116,9 +117,10 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
       await audible();
       if (!active) return;
       // La bienvenida va primero, y necesita un momento para salir.
-      await new Promise((next) => window.setTimeout(next, 600));
+      if (performance.now() < 3000) await new Promise((next) => window.setTimeout(next, 600));
       for (let turn = 0; turn < 40 && document.querySelector(".greeting"); turn += 1) await new Promise((next) => window.setTimeout(next, 500));
-      // Primero llega, y entonces ladra.
+      // Primero llega, con su sonido, y entonces ladra y habla.
+      if (active && note.arrival) await soundArrival(say, note.arrival);
       await arrived;
       if (active) await say([bark, { source: voice }]);
     };
@@ -155,7 +157,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   const kinds = kindsOf(note);
   const look = kinds.length === 1 ? lookOf(kinds[0]) : mixedLook;
   if (note.late) return (
-    <WinkyStage key={note.turn} talking={talking} title={note.again ? "¡Volví, volví!" : "Tiene novedades sin ver"} text={noteText(note)} color={look.color}
+    <WinkyStage key={note.turn} arrival={note.arrival ?? null} talking={talking} title={note.again ? "¡Volví, volví!" : "Tiene novedades sin ver"} text={noteText(note)} color={look.color}
       list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
       <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link><button type="button" onClick={later}>Más tarde</button>
     </WinkyStage>

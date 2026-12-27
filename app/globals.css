@@ -1446,7 +1446,6 @@ body { background: #fff; }
 .news-center h3 { margin: 20px 0 4px; font-size: 15px; }
 .news-center ul { margin: 0; padding: 0; list-style: none; }
 .news-center > ul:not(.news-clear) > li { padding: 14px 0 14px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; border-top: 1px solid #ececef; }
-.news-center > ul > li.is-new { padding-right: 14px !important; background: color-mix(in srgb, var(--look) 9%, #fff); box-shadow: inset 5px 0 0 var(--look); }
 .news-center li > .news-text { flex: 1 1 240px; min-width: 0; }
 .news-center li a:not(.staff-button) { color: #111; text-decoration: none; }
 .news-center li a:not(.staff-button):hover { text-decoration: underline; }
@@ -2308,6 +2307,71 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-runner.is-carro { aspect-ratio: 820 / 551; background-image: url("/winky/carro.webp"); transform-origin: 50% 80%; animation-name: winky-drift; }
 .winky-runner.is-pony { width: min(380px, 74vw); aspect-ratio: 820 / 722; background-image: url("/winky/pony.webp"); transform-origin: 50% 90%; animation-name: winky-trot; }
 .winky-runner.is-caballo { aspect-ratio: 820 / 551; background-image: url("/winky/caballo.webp"); transform-origin: 40% 80%; animation-name: winky-ride; }
+.winky-runner:is(.is-patineta, .is-patines, .is-zorro, .is-marchanta, .is-gallo) { width: min(400px, 78vw); aspect-ratio: 820 / 657; background: url("/winky/patineta.webp") center / contain no-repeat; transform-origin: 50% 80%; animation: winky-skate var(--run) linear both; }
+.winky-runner.is-patines { aspect-ratio: 820 / 717; background-image: url("/winky/patines.webp"); animation-name: winky-glide; }
+.winky-runner.is-zorro { width: min(460px, 84vw); aspect-ratio: 1064 / 820; background-image: url("/winky/zorro.webp"); animation-name: winky-lunge; }
+.winky-runner.is-marchanta { width: min(320px, 62vw); aspect-ratio: 666 / 820; background-image: url("/winky/marchanta.webp"); transform-origin: 50% 95%; animation-name: winky-vendor; }
+.winky-runner.is-gallo { width: min(380px, 70vw); aspect-ratio: 820 / 479; background-image: url("/winky/cansada.webp"); animation-name: winky-run; }
+/* El gallo viene detrás, y cuando ella frena sigue de largo por encima. */
+.winky-runner.is-gallo::after { content: ""; width: 92%; aspect-ratio: 820 / 644; position: absolute; right: 88%; bottom: -6%; background: url("/winky/gallo.webp") center / contain no-repeat; animation: winky-rooster var(--run) linear both; }
+@keyframes winky-rooster {
+  0% { transform: translate(-30%, 0); }
+  10% { transform: translate(-20%, -12%) rotate(-6deg); }
+  20% { transform: translate(-12%, 0) rotate(5deg); }
+  30% { transform: translate(-4%, -12%) rotate(-6deg); }
+  40% { transform: translate(4%, 0) rotate(7deg); }
+  50% { transform: translate(0, -12%) rotate(-6deg); }
+  60% { transform: translate(8%, 0) rotate(8deg); }
+  70% { transform: translate(14%, -14%) rotate(-8deg); }
+  84% { transform: translate(110%, -95%) rotate(-14deg); }
+  100% { transform: translate(calc(60vw + 200%), -40%) rotate(12deg); }
+}
+@keyframes winky-skate {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  26% { transform: translate(calc(-28vw - 80%), -50%) rotate(-2deg); }
+  34% { transform: translate(calc(-22vw - 74%), -50%) rotate(-20deg); }
+  46% { transform: translate(calc(-12vw - 62%), -112%) rotate(-150deg); }
+  58% { transform: translate(calc(-4vw - 54%), -104%) rotate(-300deg); }
+  68% { transform: translate(-48%, -47%) rotate(-360deg) scale(1.06, .92); }
+  78% { opacity: 1; transform: translate(-44%, -50%) rotate(-374deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%) rotate(-360deg); }
+  100% { opacity: 0; transform: translate(-60%, -50%) rotate(-360deg) scale(.8); }
+}
+@keyframes winky-glide {
+  0% { transform: translate(calc(-50vw - 110%), -70%) rotate(-5deg); }
+  22% { transform: translate(calc(-32vw - 85%), -38%) rotate(6deg); }
+  44% { transform: translate(calc(-14vw - 64%), -66%) rotate(-6deg); }
+  58% { transform: translate(-50%, -50%) rotate(3deg); }
+  64% { transform: translate(-50%, -52%) scaleX(-1); }
+  70% { transform: translate(-50%, -54%) scaleX(1); }
+  76% { transform: translate(-50%, -54%) scaleX(-1); }
+  83% { opacity: 1; transform: translate(-50%, -52%) scaleX(1); }
+  91% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-lunge {
+  0% { transform: translate(calc(-50vw - 110%), calc(-50vh - 60%)) rotate(-24deg); }
+  30% { transform: translate(-70%, -46%) rotate(4deg) scale(1.06, .92); }
+  38% { transform: translate(-60%, -50%); }
+  46% { transform: translate(-24%, -54%) rotate(-10deg); }
+  54% { transform: translate(-64%, -50%) rotate(4deg); }
+  62% { transform: translate(-22%, -46%) rotate(9deg); }
+  72% { transform: translate(-56%, -52%) rotate(-3deg); }
+  82% { opacity: 1; transform: translate(-50%, -58%) scale(1.1) rotate(-6deg); }
+  91% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-vendor {
+  0% { transform: translate(calc(-50vw - 110%), -50%) rotate(-5deg); }
+  15% { transform: translate(calc(-39vw - 94%), -53%) rotate(5deg); }
+  30% { transform: translate(calc(-28vw - 80%), -50%) rotate(-5deg); }
+  45% { transform: translate(calc(-17vw - 68%), -53%) rotate(5deg); }
+  60% { transform: translate(calc(-7vw - 58%), -50%) rotate(-5deg); }
+  74% { opacity: 1; transform: translate(-50%, -53%) rotate(5deg); }
+  84% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg); }
+  92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
 @keyframes winky-leap {
   0% { transform: translate(calc(-50vw - 110%), -50%); }
   14% { transform: translate(calc(-40vw - 95%), -105%) rotate(-10deg) scale(.96, 1.05); }
@@ -2397,8 +2461,6 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .staff-winky .news-icon svg, .winky-stage .news-icon svg { width: 21px; height: 21px; }
 .news-clear .news-icon { width: 26px; height: 26px; margin-right: 4px; border-radius: 8px; vertical-align: middle; }
 .news-clear .news-icon svg { width: 16px; height: 16px; }
-.staff-list > li.news-message { flex-flow: row wrap; align-items: center; padding-left: 14px; box-shadow: inset 5px 0 0 var(--look); }
-.staff-list > li.news-message > .news-text { flex: 1 1 200px; min-width: 0; }
 @keyframes winky-late-in { from { opacity: 0; transform: scale(.55); } }
 .winky-stage .winky-figure { width: 270px; margin-left: -12px; }
 .winky-stage h2 { margin: 0 0 10px; font-family: "Playfair Display", Georgia, serif; font-size: 29px; line-height: 1.15; }
@@ -2551,3 +2613,17 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .required-mark { color: #d3000d; font-style: normal; font-weight: 700; }
 .account-required { margin: 0; color: #55555c; font-size: 13px; }
 .account-hint { margin-top: 6px; display: block; color: #a50012; font-size: 13px; font-weight: 500; }
+
+/* Cada aviso, en un cuadro de su color. Lleno mientras está pendiente; claro cuando ya se vio o se hizo. */
+.news-center > ul:not(.news-clear), .staff-list:has(> .news-message) { display: grid; gap: 10px; }
+.news-center > ul:not(.news-clear) > li, .staff-list > li.news-message { padding: 14px 16px; display: flex; flex-flow: row wrap; align-items: center; gap: 10px 14px; border: 1px solid color-mix(in srgb, var(--look) 35%, #fff); border-radius: 18px; background: color-mix(in srgb, var(--look) 10%, #fff); }
+.staff-list > li.news-message > .news-text { flex: 1 1 200px; min-width: 0; }
+.news-kind { margin-bottom: 2px; display: block; font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--look); }
+.news-center > ul:not(.news-clear) > li.is-new, .staff-list > li.news-message:not(.is-done) { border-color: transparent; background: var(--look); color: #fff; }
+.news-center li.is-new .news-text a:not(.staff-button), .news-center li.is-new small, .news-message:not(.is-done) :is(.news-kind, small, .news-text a, .news-text button) { color: #fff; }
+.news-center li.is-new .news-icon, .news-message:not(.is-done) .news-icon { background: #ffffff2b !important; }
+.news-center li.is-new .staff-button, .staff-list > li.news-message:not(.is-done) .staff-row-buttons .staff-button { background: #fff; color: #111; }
+.news-center li.is-new .staff-button.is-light, .news-message:not(.is-done) .staff-row-buttons button { min-height: 40px; padding: 0 14px; border: 1px solid #ffffffa6; border-radius: 10px; background: transparent; color: #fff; }
+.news-center li.is-new .staff-button.is-light:hover, .news-message:not(.is-done) .staff-row-buttons button:hover { background: #ffffff2b; color: #fff; }
+.news-center .news-clear li { background: color-mix(in srgb, var(--look) 12%, #fff); }
+.news-center .news-clear li a:not(.staff-button) { color: color-mix(in srgb, var(--look) 80%, #000); }

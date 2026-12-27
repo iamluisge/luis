@@ -6,6 +6,10 @@ export const newsLooks: Record<string, NewsLook> = {
   problems: { color: "#c8102e", icon: "M12 3 2 20.5h20L12 3ZM12 10v4.5M12 17.6h.01" },
   // Burbuja de mensaje.
   message: { color: "#1d4ed8", icon: "M4 4.5h16a1.5 1.5 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H11l-5 4v-4H4A1.500 1.500 0 0 1 2.500 16V6A1.500 1.500 0 0 1 4 4.500ZM7 9.500h10M7 13h6" },
+  // Sobre: los correos del día o del mes se están acabando.
+  quota: { color: "#111827", icon: "M3 5.500h18v13H3v-13ZM3 6l9 7 9-7" },
+  // Chispa: la inteligencia artificial se quedó sin créditos.
+  ai: { color: "#581c87", icon: "M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6ZM18.500 15.500v5M16 18h5" },
   // Caja con un brillo: volvió.
   back: { color: "#0369a1", icon: "M3 9.500 11 6l8 3.500v8L11 21l-8-3.500v-8ZM3 9.500l8 3.500 8-3.500M11 13v8M19.500 2v4M17.500 4h4" },
   // Billete.
@@ -42,3 +46,10 @@ export const newsLooks: Record<string, NewsLook> = {
 /** Varias novedades distintas a la vez. */
 export const mixedLook: NewsLook = { color: "#7d0a1b", icon: "M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15L6 17ZM10 21.500h4" };
 export const lookOf = (kind: string) => newsLooks[kind] ?? mixedLook;
+
+/** Así empiezan los mensajes que escribe el sistema (report_problem lib/email-quota.ts y lib/openai-credit.ts). */
+export const quotaStart = "Correos de la tienda: ";
+export const aiStart = "Inteligencia artificial: ";
+export const messageKinds: Record<string, string> = { problems: "Reporte de la página", quota: "Límite de correos", ai: "Inteligencia artificial", message: "Mensaje interno", back: "Artículo que volvió" };
+/** Qué es cada fila de "Mensajes": un reporte de la página no se ve igual que un mensaje de un compañero. */
+export const messageKind = (body: string | null) => !body ? "back" : /^Problema reportado en la página/.test(body) ? "problems" : body.startsWith(quotaStart) ? "quota" : body.startsWith(aiStart) ? "ai" : "message";

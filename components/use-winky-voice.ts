@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Arrival } from "@/lib/winky-arrivals";
 import { barkFile, barkUrl, listenForTouch, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
@@ -52,7 +53,7 @@ export function useWinkyVoice(canMute = false) {
   }, []);
 
   /** Dice cada parte, una detrás de otra. Devuelve si se pudo oír completa. "greeting": es la propia bienvenida. */
-  const say = useCallback(async (parts: { bark?: boolean; source: Source }[], greeting = false) => {
+  const say = useCallback(async (parts: { bark?: boolean; /** Un sonido ya listo, a su velocidad. */ sound?: boolean; source: Source }[], greeting = false) => {
     hush();
     if (mutedRef.current) return false;
     const audio = winkyPlayer();
@@ -62,13 +63,13 @@ export function useWinkyVoice(canMute = false) {
     voiceTurn.release?.();
     if (!greeting) window.dispatchEvent(new Event(winkyTalks));
     try {
-      for (const { bark, source } of parts) {
+      for (const { bark, sound, source } of parts) {
         const blob = typeof source === "string" ? null : await source;
         if (turn !== voiceTurn.current) return false;
         const url = bark ? barkUrl() : blob ? URL.createObjectURL(new Blob([blob], { type: "audio/mpeg" })) : source as string;
         try {
           audio.src = url;
-          audio.defaultPlaybackRate = audio.playbackRate = bark || blob?.type.includes("natural") ? 1 : speechRate;
+          audio.defaultPlaybackRate = audio.playbackRate = bark || sound || blob?.type.includes("natural") ? 1 : speechRate;
           await audio.play();
           setTalking(true);
           await new Promise<void>((done) => { voiceTurn.release = done; audio.onended = audio.onpause = audio.onerror = () => done(); });
@@ -90,6 +91,18 @@ export function useWinkyVoice(canMute = false) {
 }
 
 export const bark = { bark: true, source: barkFile };
+/** El motor, el caballo, el gallo…: suena mientras llega, antes del mensaje. */
+const arrivalSound = (arrival: Arrival) => ({ sound: true, source: `/winky/sonidos/${arrival}.wav` });
+
+/** Hace el sonido de su llegada. Si no se puede oír, el mensaje sale igual; sin permiso del navegador, avisa para intentarlo de nuevo. */
+export async function soundArrival(say: (parts: { sound?: boolean; source: string }[]) => Promise<boolean>, arrival: Arrival) {
+  try {
+    await say([arrivalSound(arrival)]);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "NotAllowedError") throw error;
+    console.warn("No se pudo oír la llegada de Winky.", error);
+  }
+}
 
 export async function fetchVoice(body: Record<string, unknown>, token?: string) {
   const response = await fetch("/api/winky/voz", {

@@ -1,6 +1,8 @@
 /** Lo que Winky le dice al equipo cuando entra algo nuevo. El servidor arma el mismo texto antes de ponerle voz. */
 const topicLines: Record<string, string> = {
   problems: "un problema de la página que reportó un cliente",
+  quota: "un aviso de que los correos de la tienda se están acabando",
+  ai: "un aviso de que se acabaron los créditos de la inteligencia artificial",
   payments: "un pago por confirmar",
   waiting: "clientes esperando que les contesten",
   undelivered: "un pedido que no se pudo entregar",

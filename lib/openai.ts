@@ -1,3 +1,5 @@
+import { watchCredit } from "@/lib/openai-credit";
+
 export type AskFailure = "connection" | "invalid" | "key" | "limit" | "rejected";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -75,6 +77,7 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
       status: response.status,
       message: isRecord(body) && isRecord(body.error) ? body.error.message : "Unknown provider error",
     });
+    await watchCredit(response, JSON.stringify(body));
     return { failure: response.status === 401 ? "key" : response.status === 429 ? "limit" : "rejected" };
   }
   try {

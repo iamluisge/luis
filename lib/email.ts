@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { watchQuota } from "@/lib/email-quota";
 
 /** Solo en el servidor. */
 export const hasEmail = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
@@ -14,5 +15,7 @@ export async function emailAccount(client: SupabaseClient, profileId: string, ke
     signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ from: process.env.EMAIL_FROM, to: account.user.email, subject, text, ...(html ? { html } : {}) }),
   });
-  if (!response.ok) throw new Error(`Resend HTTP ${response.status}: ${await response.text()}`);
+  const failure = response.ok ? "" : await response.text();
+  await watchQuota(client, response.headers, /(daily|monthly)_quota_exceeded/.exec(failure)?.[0] ?? null);
+  if (!response.ok) throw new Error(`Resend HTTP ${response.status}: ${failure}`);
 }

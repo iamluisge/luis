@@ -12,6 +12,7 @@ const templates = {
   problem: "WHATICKET_TEMPLATE_PROBLEM",
   stock: "WHATICKET_TEMPLATE_STOCK",
   price: "WHATICKET_TEMPLATE_PRICE",
+  system: "WHATICKET_TEMPLATE_SYSTEM",
 } as const;
 export type WhatsAppTemplate = keyof typeof templates;
 

@@ -9,6 +9,7 @@ import StaffAccount from "@/components/staff-account";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
+import { messageKind } from "@/lib/news-looks";
 import { loadNews } from "@/lib/staff-news";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
@@ -237,10 +238,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         setNews(messages.length + open.length);
         // Sin texto es un artículo que volvió: cuenta como novedad, no como mensaje de alguien.
         setPending({
-          messages: messages.filter(({ body }) => body).map(({ id, sender_name: sender }) => ({ id, sender })),
+          // Un reporte de la página ya lo anuncia su noticia, en rojo.
+          messages: messages.filter(({ body }) => messageKind(body) === "message").map(({ id, sender_name: sender }) => ({ id, sender })),
           back: messages.flatMap(({ id, body, inventory_variants: variant, customers: customer }) => !body && variant && customer && variant.stock > 0
             ? [{ id, product: variant.inventory_products.name, customer: [customer.first_name, customer.last_name].filter(Boolean).join(" ") }] : []),
-          topics: open.map(({ kind, items }) => ({ kind, keys: items.map(({ key }) => key) })),
+          topics: [
+            ...open.map(({ kind, items }) => ({ kind, keys: items.map(({ key }) => key) })),
+            ...["quota", "ai"].map((kind) => ({ kind, keys: messages.filter(({ body }) => messageKind(body) === kind).map(({ id }) => id) })).filter(({ keys }) => keys.length > 0),
+          ],
         });
       }
     };

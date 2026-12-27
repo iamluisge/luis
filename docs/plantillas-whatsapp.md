@@ -68,3 +68,12 @@ Ejemplos: 1 = Administración, 2 = 1, 3 = No puedo agregar un producto al carrit
 Hola, {{1}}. Te escribimos de Winkel sobre tu apartado. {{2}} Si tienes alguna duda, responde a este mensaje.
 
 Ejemplos: 1 = María, 2 = Cambió el precio de un artículo que tienes en tu apartado N.º 125: Termo grande: antes RD$900.00, ahora RD$950.00. El total ahora es RD$2,150.00.
+
+## 8. Avisos del sistema (solo para el dueño)
+- Nombre: winkel_aviso_del_sistema
+- Categoría: Utilidad
+- Variable en Vercel: WHATICKET_TEMPLATE_SYSTEM
+
+Hola, {{1}}. Aviso del sistema de Winkel: {{2}} Es un aviso automático del sistema.
+
+Ejemplos: 1 = Administración, 2 = Ya van 80 de los 100 correos que se pueden enviar hoy.

@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import WinkyStage, { arrivalMs } from "@/components/winky-stage";
-import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
+import WinkyStage from "@/components/winky-stage";
+import { bark, fetchVoice, soundArrival, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
 import { offerNames } from "@/lib/offers";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
 import { mergePrices, type PriceChange, type PriceNews, type StockAlert } from "@/lib/winky-news";
 
@@ -41,6 +42,7 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
 }) {
   const [news, setNews] = useState<PriceNews[]>([]);
   const [guestNews, setGuestNews] = useState<PriceChange[]>([]);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
   const { talking, say, hush, audible } = useWinkyVoice(true);
   // La bienvenida va primero: Winky no puede estar en dos sitios.
   const [greeted, setGreeted] = useState(false);
@@ -100,6 +102,8 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
   useEffect(() => {
     if (!mode) return;
     let active = true;
+    const coming = nextArrival();
+    setArrival(coming);
     async function speak() {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const arrived = new Promise((next) => window.setTimeout(next, arrivalMs));
@@ -108,11 +112,13 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
       while (active) {
         await audible();
         // La bienvenida va primero, y necesita un momento para salir.
-        await new Promise((next) => window.setTimeout(next, 600));
+        await new Promise((next) => window.setTimeout(next, 250));
         for (let turn = 0; turn < 40 && active && document.querySelector(".greeting"); turn += 1) await new Promise((next) => window.setTimeout(next, 500));
-        await arrived;
         if (!active) return;
         try {
+          await soundArrival(say, coming);
+          await arrived;
+          if (!active) return;
           await say([bark, { source: voice }]);
           return;
         } catch (error) {
@@ -139,13 +145,13 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
 
   if (!mode) return null;
   if (mode === "back") return (
-    <WinkyStage key={subject} talking={talking} title={t("¡Ya está disponible!")} text={t("Volvió lo que estabas esperando. Añádelo a tu carrito antes de que se agote.")}
+    <WinkyStage key={subject} arrival={arrival} talking={talking} title={t("¡Ya está disponible!")} text={t("Volvió lo que estabas esperando. Añádelo a tu carrito antes de que se agote.")}
       list={<ul>{alerts.map((alert) => <li key={alert.id}><span><strong>{t(alert.product_name)}</strong>{[alert.color, alert.design, alert.size].filter(Boolean).map((text) => t(text)).join(" · ")}</span><button type="button" onClick={() => onSee(alert)}>{t("Ver producto")}</button></li>)}</ul>}>
       <button type="button" onClick={onCloseAlerts}>{t("Entendido")}</button>
     </WinkyStage>
   );
   return (
-    <WinkyStage key={subject} talking={talking} title={t(prices.length === 1 ? "Cambió un precio en tu carrito" : "Cambiaron precios en tu carrito")} text={t("Revísalo antes de finalizar tu pedido.")}
+    <WinkyStage key={subject} arrival={arrival} talking={talking} title={t(prices.length === 1 ? "Cambió un precio en tu carrito" : "Cambiaron precios en tu carrito")} text={t("Revísalo antes de finalizar tu pedido.")}
       list={<ul>{prices.map((change) => <li key={change.product_id}><span><strong>{t(change.product_name)}</strong>{change.offer_kind && <em>{t(offerNames[change.offer_kind])}</em>}</span><span className="winky-price"><del>{formatPrice(Number(change.old_price))}</del><b>{formatPrice(Number(change.new_price))}</b></span></li>)}</ul>}>
       <button className="is-main" type="button" onClick={() => { void closePrices(); onCart(); }}>{t("Ver mi carrito")}</button>
       <button type="button" onClick={() => void closePrices()}>{t("Entendido")}</button>

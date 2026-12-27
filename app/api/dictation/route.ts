@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { watchCredit } from "@/lib/openai-credit";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     const result = await response.json().catch(() => null) as { text?: string; error?: { message?: string } } | null;
     if (!response.ok) {
       console.error("OpenAI dictation failed.", { status: response.status, message: result?.error?.message });
+      await watchCredit(response, JSON.stringify(result));
       return jsonError(response.status === 429 ? "La cuenta de inteligencia artificial llegó a su límite o no tiene saldo." : "No se pudo pasar tu voz a texto. Inténtalo otra vez.", 502);
     }
     const text = result?.text?.trim().slice(0, 600);

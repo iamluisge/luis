@@ -77,7 +77,7 @@ export default function NewsCenter() {
       {topics && open.length === 0 && <p>✓ No hay nada nuevo.</p>}
       <ul>{open.map(row)}</ul>
       {seen.length > 0 && <><h3>Ya visto</h3><ul>{seen.map(row)}</ul></>}
-      {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
+      {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": lookOf(topic.kind).color } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
     </section>
   );
 }

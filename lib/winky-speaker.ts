@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import type { Language } from "@/lib/i18n";
+import { watchCredit } from "@/lib/openai-credit";
 
 /** Solo en el servidor: la voz de Winky. */
 const accents: Record<Language, string> = {
@@ -23,7 +24,11 @@ async function recordOpenAi(text: string, language: Language) {
       response_format: "mp3",
     }),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status} ${(await response.text()).slice(0, 300)}`);
+  if (!response.ok) {
+    const failure = await response.text();
+    await watchCredit(response, failure);
+    throw new Error(`HTTP ${response.status} ${failure.slice(0, 300)}`);
+  }
   return Buffer.from(await response.arrayBuffer()).toString("base64");
 }
 /** «The Perpetual Assistant», de ElevenLabs: la voz que eligió el dueño. Las de su biblioteca piden un plan de pago. */
