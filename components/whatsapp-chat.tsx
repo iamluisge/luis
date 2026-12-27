@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import WinkyChat, { type ChatArticle } from "@/components/winky-chat";
+import WinkyFigure from "@/components/winky-figure";
 import type { Language, Translate } from "@/lib/i18n";
 
 const phone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "");
@@ -43,7 +43,7 @@ export function WhatsAppChat({ product, articles, onSee, onPhoto, onAccount, lan
         : (
           <button ref={buttonRef} className="winky-button" type="button" aria-label={t("Pregúntale a Winky")} onClick={() => setOpen(true)}>
             <span>{t("Pregúntale a Winky")}</span>
-            <i><Image src="/winky/carita.webp" alt="" width={480} height={483} /></i>
+            <WinkyFigure className="is-waving" talking={false} />
           </button>
         )}
     </div>

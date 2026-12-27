@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as { turns?: unknown; language?: unknown } | null;
   const turns = readTurns(body?.turns);
   if (!turns || !isLanguage(body?.language)) return jsonError("Escribe tu pregunta.", 400);
+  const { language } = body;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const apiKey = process.env.OPENAI_API_KEY;
@@ -48,5 +49,5 @@ export async function POST(request: Request) {
     available: product.inventory_variants.some((variant) => Number(variant.stock) > 0),
   }));
   const reply = await askWinky({ apiKey, turns, language: body.language, facts: storeFacts(facts, facts.winky && flowIsOn), articles });
-  return reply ? NextResponse.json({ ...reply, seal: sealOf(reply.spoken, body.language) }) : jsonError("Winky no pudo contestar.", 502);
+  return reply ? NextResponse.json({ ...reply, spoken: reply.spoken.map((text) => ({ text, seal: sealOf(text, language) })) }) : jsonError("Winky no pudo contestar.", 502);
 }

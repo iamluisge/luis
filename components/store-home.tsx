@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Translate } from "@/lib/i18n";
-import { barSections, type StoreSection } from "@/lib/store-sections";
+import { homeTiles, type StoreSection } from "@/lib/store-sections";
 
 const Next = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>;
 const Previous = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>;
@@ -27,17 +27,18 @@ function useTurns(count: number, seconds: number) {
   return { turn, move: (step: number) => setTurn((current) => (current + step + count) % count), go: setTurn, hold };
 }
 
-/** La línea negra de arriba. */
-export function PromoBar({ texts, t }: { texts: string[]; t: Translate }) {
-  const { turn, move, hold } = useTurns(texts.length, 6);
+/** La línea negra de arriba: el mensaje completo pasa sin parar de un lado al otro. */
+export function PromoBar({ texts }: { texts: string[] }) {
   return (
-    <section className="promo-bar" aria-label={t("Promociones")} {...hold}>
-      <button type="button" aria-label={t("Anterior")} onClick={() => move(-1)}><Previous /></button>
-      <p key={turn}>
-        <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M8 5h12v12h-6M20 9h5l4 4v4h-2M8 17H6v-4M2 5h4M1 9h6M3 13h3" /><circle cx="11" cy="18" r="2.500" /><circle cx="24" cy="18" r="2.500" /></svg>
-        {texts[turn]}
-      </p>
-      <button type="button" aria-label={t("Siguiente")} onClick={() => move(1)}><Next /></button>
+    <section className="promo-ticker" aria-label={`${texts.join(". ")}.`}>
+      <div className="promo-ticker-track" aria-hidden="true">
+        {/* Dos mitades iguales: al terminar la primera, el movimiento vuelve a empezar sin saltos. */}
+        {[0, 1].map((half) => (
+          <div className="promo-ticker-half" key={half}>
+            {[0, 1, 2].flatMap((round) => texts.map((text, index) => <span key={`${round}-${index}`}>{text}</span>))}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -92,10 +93,6 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
   );
 }
 
-const tiles: [name: string, photo: string][] = [
-  ["Hogar", "hogar"], ["Cocina", "cocina"], ["Moda", "moda"], ["Electrónica", "electronica"], ["Juguetes", "juguetes"], ["Belleza", "belleza"],
-];
-
 export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSection) => void; t: Translate }) {
   const listRef = useRef<HTMLUListElement>(null);
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
@@ -109,11 +106,11 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
         </div>
       </header>
       <ul className="category-tiles" ref={listRef}>
-        {tiles.map(([name, photo]) => (
-          <li key={name}>
-            <button type="button" onClick={() => onChoose(barSections.find((section) => section.name === name)!)}>
-              <span>{t(name)}</span>
-              <Image src={`/categorias/${photo}.webp`} alt="" width={384} height={320} />
+        {homeTiles.map(({ section, photo }) => (
+          <li key={section.name}>
+            <button type="button" onClick={() => onChoose(section)}>
+              <span className={t(section.name).length > 9 ? "is-long" : undefined}>{t(section.name)}</span>
+              <Image src={`/categorias/${photo}.webp`} alt="" width={384} height={320} loading="lazy" />
             </button>
           </li>
         ))}

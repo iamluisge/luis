@@ -14,7 +14,7 @@ function WhatsAppIcon() {
   );
 }
 
-type Reply = { answer: string; spoken: string; seal: string; action: "none" | "whatsapp" | "photo" | "account"; articles: string[] };
+type Reply = { answer: string; spoken: { text: string; seal: string }[]; action: "none" | "whatsapp" | "photo" | "account"; articles: string[] };
 type Line = { from: "customer" | "winky"; text: string; action?: Reply["action"]; articles?: string[] };
 export type ChatArticle = { id: string; name: string; photo?: string; price: string };
 
@@ -71,7 +71,12 @@ export default function WinkyChat({ product, articles, phone, onSee, onPhoto, on
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const reply = await response.json() as Reply;
       setLines([...next, { from: "winky", text: reply.answer, action: reply.action, articles: reply.articles }]);
-      if (!muted && reply.spoken) void say([{ source: fetchVoice({ text: reply.spoken, language, seal: reply.seal }) }]).catch((error: unknown) => console.warn("No se pudo oír a Winky.", error));
+      if (!muted && reply.spoken.length > 0) void say(reply.spoken.map(({ text: part, seal }) => {
+        const voice = fetchVoice({ text: part, language, seal });
+        // Si falla, se sabe cuando le toque hablar.
+        voice.catch(() => {});
+        return { source: voice };
+      })).catch((error: unknown) => console.warn("No se pudo oír a Winky.", error));
     } catch (error) {
       console.warn("Winky no contestó.", error);
       setLines([...next, { from: "winky", text: t("Ahora mismo no puedo contestarte. Escríbenos por WhatsApp y te ayudamos."), action: "whatsapp" }]);

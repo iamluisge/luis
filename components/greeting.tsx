@@ -51,14 +51,15 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase || (!staffId && (isStaffDevice() || isStorePreview()))) return;
+    if (!supabase) return;
     let active = true;
 
     async function greet(session: Session | null) {
       if (!active || (staffId && !session)) return;
+      // En un equipo de la tienda no se saluda a quien solo mira; al cliente que inicia sesión, siempre.
+      if (!staffId && !session && (isStaffDevice() || isStorePreview())) return;
       const visit = `${staffId ?? session?.user.id ?? "visita"}|${storeDay()}|${session?.user.last_sign_in_at ?? ""}`;
       if (window.localStorage.getItem(greetedKey) === visit) return;
-      window.localStorage.setItem(greetedKey, visit);
       let name = staffName;
       if (!staffId && session) {
         const { data, error } = await supabase!.from("profiles").select("full_name, role").eq("id", session.user.id).maybeSingle();
@@ -66,6 +67,9 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
         if (!active || isStaffRole(data?.role)) return;
         name = data?.full_name ?? "";
       }
+      // El aviso de Supabase puede llegar dos veces seguidas.
+      if (window.localStorage.getItem(greetedKey) === visit) return;
+      window.localStorage.setItem(greetedKey, visit);
       const region = window.localStorage.getItem("winkel-region");
       const language = !staffId && isRegionCode(region) ? regions[region].language : "es";
       const part = currentDayPart();

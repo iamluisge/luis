@@ -906,13 +906,13 @@ export default function Storefront() {
   }
 
   const promoTexts = [
-    t("Envío gratis desde {minimum} + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent }),
+    t("Órdenes desde {minimum}: envío GRATIS + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent }),
     t("En productos sin oferta"),
   ];
 
   return (
     <main>
-      <PromoBar texts={promoTexts} t={t} />
+      <PromoBar texts={promoTexts} />
       <header className="site-header">
         <button className="header-icon menu-button" type="button" aria-label={t("Abrir el menú")} onClick={() => setMenuOpen(true)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h12M3 17h18" /></svg>
@@ -1021,7 +1021,7 @@ export default function Storefront() {
         <>
           <HomeBanner
             photos={availableProducts.flatMap((product) => pickOf(product).photo ?? [])}
-            promotion={promoTexts[0]}
+            promotion={t("Envío gratis desde {minimum} + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent })}
             onExplore={() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" })}
             onPhoto={() => photoInputRef.current?.click()}
             t={t}
@@ -1413,7 +1413,7 @@ export default function Storefront() {
                       {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}
                       <DeliveryFields total={toPay} formatPrice={formatPrice} value={delivery} onChange={setDelivery} t={t} savedAddress={customer?.address} />
                       {orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
-                      <button className="primary-button checkout-button" type="submit" disabled={!reserved || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : "Hacer pedido")}</button>
+                      <button className="primary-button checkout-button" type="submit" disabled={!reserved || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : "Finalizar pedido")}</button>
                     </form>
                   )}
                 </div>

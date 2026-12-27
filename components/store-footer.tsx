@@ -14,7 +14,7 @@ const brands = [
   { name: "gestevez", logo: "/marcas/gestevez-sin-fondo.webp", width: 560, height: 196 },
   { name: "Hammer Hardware", logo: "/marcas/hammer-sin-fondo.webp", width: 560, height: 213 },
   { name: "Scrubby", logo: "/marcas/scrubby-sin-fondo.webp", width: 560, height: 176 },
-  { name: "Hormiga's", logo: "/marcas/hormigas-sin-fondo.webp", width: 450, height: 300 },
+  { name: "Hormiga's", logo: "/marcas/hormigas-perrito.webp", width: 423, height: 420 },
 ];
 
 const thisYear = () => new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "America/Santo_Domingo" }).format(new Date());

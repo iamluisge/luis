@@ -75,6 +75,18 @@ COSTO DE ENVÍO
 ${facts.rates.map((rate) => `- ${placeName(rate)}: ${money(Number(rate.amount))}`).join("\n")}`;
 }
 
+/** Lo que se dice de una vez: así la primera parte suena pronto y las demás se preparan mientras tanto. */
+const longestBreath = 260;
+function inBreaths(text: string) {
+  const breaths: string[] = [];
+  for (const sentence of text.replace(/\s+/g, " ").trim().match(/.+?(?:[.!?…]+["»”)]*(?=\s|$)|$)/g) ?? []) {
+    const last = breaths.at(-1);
+    if (last !== undefined && last.length + sentence.length <= longestBreath) breaths[breaths.length - 1] = last + sentence;
+    else breaths.push(sentence);
+  }
+  return breaths.map((breath) => breath.trim()).filter(Boolean);
+}
+
 const languages: Record<Language, string> = { es: "español dominicano sencillo, tratando al cliente de usted", en: "inglés sencillo", ht: "criollo haitiano sencillo" };
 
 export async function askWinky({ apiKey, turns, language, facts, articles }: { apiKey: string; turns: Turn[]; language: Language; facts: string; articles: Article[] }) {
@@ -84,7 +96,7 @@ export async function askWinky({ apiKey, turns, language, facts, articles }: { a
     instructions: `${character} Eres la asistente virtual de Winkel, una tienda en línea de República Dominicana, y atiendes el chat de la página web. Hoy hablas ${anyMood()}, sin decirlo. La respuesta siempre es clara, completa y correcta, y la gracia la envuelve: un comentario ocurrente, un chiste corto o una comparación distinta cada vez, sin «¡guau!» en todas. Lo que ya dijiste en la conversación no lo repitas: si te preguntan lo mismo, explícalo de otra manera. Casi siempre termina invitando con naturalidad a seguir, con una pregunta o una idea relacionada. Si el cliente está molesto o tiene un problema, sin chistes. Contesta la última pregunta del cliente en ${languages[language]}, aunque los datos estén en español; si el cliente escribe en otro de estos idiomas (español, inglés o criollo haitiano), contesta en el suyo.
 Usa SOLO los datos de abajo. Si algo no está ahí, dilo con sinceridad y ofrece hablar con una representante: nunca inventes precios, fechas, direcciones, existencias ni promesas. No ves pedidos, cuentas ni pagos de nadie; para eso, que entre a Mi cuenta o hable con una representante. No puedes apartar ni cambiar nada desde este chat.
 Contesta corto: de 1 a 4 frases, o una lista de pasos con un paso por línea. Sin formato Markdown y con 1 emoji a lo sumo. Si pregunta cuándo le llega y no dijo su provincia, pregúntasela. Si pide el calendario completo, dalo por provincia, una por línea. No nombres otras tiendas. Si te preguntan, eres una asistente virtual con inteligencia artificial, no una persona.
-"spoken" es lo mismo, con la misma gracia, para decirlo en voz alta: como mucho 2 frases y 220 letras, sin emojis, listas ni enlaces. Si la respuesta escrita es una lista larga, di lo principal y que el detalle quedó escrito ahí. Los montos, en palabras: «trescientos noventa pesos».
+"spoken" es "answer" completo, leído en voz alta de principio a fin: las mismas frases, en el mismo orden y sin resumir, saltar ni agregar nada, porque el cliente lo va siguiendo en la pantalla. Solo cambia lo que no se puede leer: sin emojis ni enlaces, y una lista se dice de corrido, con todos sus renglones. Los montos, en palabras: «trescientos noventa pesos».
 Cuando venga al caso (precios, envío, compras al por mayor), recuérdale en una frase que mientras más compra más barato le sale, o lo del envío gratis; sin repetirlo en cada respuesta.
 "action" es el botón que sale debajo: "whatsapp" si quiere o necesita una persona, o pedir por WhatsApp; "photo" si le sirve buscar un artículo con una foto en esta página; "account" si tiene que entrar, crear su cuenta o su código; "none" en los demás casos.
 "articles": si pregunta por un artículo, los "id" de hasta 3 artículos de la lista que de verdad le sirven; si no, vacío. Los que dicen agotado, avísalo.
@@ -102,5 +114,5 @@ ${articles.map((article) => `${article.id} | ${article.name} | ${article.categor
   if (failure) return null;
   const { answer, spoken, action, articles: chosen } = data as { answer: string; spoken: string; action: WinkyAction; articles: string[] };
   if (!answer.trim()) return null;
-  return { answer: answer.trim(), spoken: spoken.trim().slice(0, 400), action, articles: articles.filter(({ id }) => chosen.includes(id)).slice(0, 3).map(({ id }) => id) };
+  return { answer: answer.trim(), spoken: inBreaths(spoken), action, articles: articles.filter(({ id }) => chosen.includes(id)).slice(0, 3).map(({ id }) => id) };
 }
