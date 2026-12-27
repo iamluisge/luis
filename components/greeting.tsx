@@ -19,8 +19,11 @@ const turnOf = (day: string) => Number(day.slice(-2));
 const tomorrowsTurn = () => turnOf(storeDay(Date.now() + 86_400_000));
 const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
-type Phase = "loading" | "written" | "speaking" | "leaving";
-type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; token?: string };
+const touchToHear: Record<Language, string> = { es: "Toca la pantalla para oírme", en: "Tap the screen to hear me", ht: "Touche ekran an pou tande m" };
+
+/** waiting: el navegador no la deja sonar hasta que toquen la pantalla, y se queda esperando ese toque. */
+type Phase = "loading" | "waiting" | "written" | "speaking" | "leaving";
+type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; token?: string; signedIn: boolean };
 
 type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
 
@@ -90,7 +93,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
       const part = currentDayPart();
       setPhase("loading");
       const turn = turnOf(storeDay());
-      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, token: session?.access_token });
+      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, token: session?.access_token, signedIn: session !== null });
     }
 
     // Supabase no permite pedirle datos dentro de su propio aviso: se saluda justo después.
@@ -120,10 +123,15 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
         if (heard) await prepare([...dayParts.map((part) => lineOf("hello", part)), lineOf("welcome"), lineOf("welcome", greeting.part, tomorrowsTurn())]).catch((error: unknown) => console.warn("No se pudo preparar el próximo saludo.", error));
       } catch (error) {
         if (!active) return;
-        setPhase("written");
         // El navegador puede callar la voz hasta que la persona toque la pantalla: suena en el primer toque.
-        if (error instanceof DOMException && error.name === "NotAllowedError") for (const event of ["pointerup", "keydown"]) window.addEventListener(event, unlock);
-        else console.warn("No se pudo oír el saludo de Winky.", error);
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          // A quien solo mira la tienda no se le deja el aviso puesto.
+          setPhase(greeting.signedIn ? "waiting" : "written");
+          for (const event of ["pointerup", "keydown"]) window.addEventListener(event, unlock);
+        } else {
+          setPhase("written");
+          console.warn("No se pudo oír el saludo de Winky.", error);
+        }
       }
     }
     void attempt();
@@ -138,7 +146,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
   }, []);
 
   useEffect(() => {
-    if (!shown || phase === "loading") return;
+    if (!shown || phase === "loading" || phase === "waiting") return;
     const timer = phase === "leaving"
       ? window.setTimeout(() => setShown(null), 400)
       : window.setTimeout(() => setPhase("leaving"), phase === "speaking" ? longestVoiceMs : writtenMs);
@@ -149,7 +157,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
   return (
     <aside className={`greeting${phase === "leaving" ? " is-leaving" : ""}`} role="status">
       <WinkyFigure className="greeting-winky" talking={talking} />
-      <span className="greeting-text" lang={shown.language}><strong>{shown.hello}</strong><small>{shown.welcome}</small></span>
+      <span className="greeting-text" lang={shown.language}><strong>{shown.hello}</strong><small>{shown.welcome}</small>{phase === "waiting" && <em>{touchToHear[shown.language]}</em>}</span>
     </aside>
   );
 }

@@ -70,11 +70,11 @@ const icons = {
 const Icon = ({ name }: { name: keyof typeof icons }) => <svg className="account-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>;
 
 /** Un campo de correo o usuario. En cuanto tiene algo escrito, sale la X que lo borra entero. */
-function ClearableField({ label, hint, clearLabel, value, onChange, onClear, ...input }: { label: string; hint?: string; clearLabel: string; value: string; onChange: (value: string) => void; onClear?: () => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+function ClearableField({ label, marked, hint, clearLabel, value, onChange, onClear, ...input }: { label: string; marked?: boolean; hint?: string; clearLabel: string; value: string; onChange: (value: string) => void; onClear?: () => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="account-field">
-      <label htmlFor={input.id}>{input.required ? <Must>{label}</Must> : label}</label>
+      <label htmlFor={input.id}>{marked ? <Must>{label}</Must> : label}</label>
       <div className="account-input">
         <Icon name="mail" />
         <input {...input} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} />
@@ -653,8 +653,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                   <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
                   <CustomerFields value={customer} onChange={setCustomer} t={t} />
                   <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-                  <ClearableField id="account-email" label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} {...typedByHand} hint={hintOf("account-email")} />
-                  <ClearableField id="account-confirm" label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} {...typedByHand} hint={hintOf("account-confirm")} />
+                  <ClearableField id="account-email" marked label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} {...typedByHand} hint={hintOf("account-email")} />
+                  <ClearableField id="account-confirm" marked label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} {...typedByHand} hint={hintOf("account-confirm")} />
                 </>
               )}
               {mode !== "register" && (
