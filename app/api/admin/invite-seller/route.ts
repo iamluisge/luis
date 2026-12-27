@@ -1,3 +1,4 @@
+import { publicSite } from "@/lib/deliveries";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Revisa el nombre y el correo electrónico.", 400);
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ? publicSite() : request.nextUrl.origin;
   const { data: inviteData, error: inviteError } =
     await adminClient.auth.admin.inviteUserByEmail(email.trim().toLowerCase(), {
       data: { full_name: name.trim() },

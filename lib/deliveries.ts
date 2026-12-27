@@ -173,7 +173,8 @@ export function routeLinks(start: Point, deliveries: Delivery[]) {
 /** Los mensajes salen siempre con la dirección pública: el cliente no puede abrir "localhost". */
 export const publicSite = () => {
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-  return /^https:\/\//.test(site) ? site.replace(/\/$/, "") : "https://winkel.com.do";
+  // La dirección oficial lleva "www", aunque la variable se haya guardado sin él.
+  return /^https:\/\//.test(site) ? site.replace(/\/$/, "").replace("//winkel.com.do", "//www.winkel.com.do") : "https://www.winkel.com.do";
 };
 export const locationText = (name: string, number: number, day: "hoy" | "mañana", token: string) =>
   `Hola, ${name}. Somos Winkel. Tu pedido N.º ${number} sale para entrega ${day}. Toca este enlace y envíanos la ubicación donde lo vas a recibir, para llegar más rápido: ${publicSite()}/ubicacion/${token}`;

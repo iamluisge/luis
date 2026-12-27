@@ -166,7 +166,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "No se pudieron cargar los avisos." }, { status: 500 });
   }
 
-  const store = process.env.NEXT_PUBLIC_SITE_URL ?? "https://winkel.com.do";
+  const store = publicSite();
   const email = (profileId: string, key: string, subject: string, text: string) => emailAccount(client, profileId, key, subject, text);
 
   let sent = asked;

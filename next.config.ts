@@ -4,9 +4,9 @@ const nextConfig: NextConfig = {
   // Los archivos del lector de rostros y del de códigos de barra pesan: se descargan una vez y se quedan en el equipo.
   // Si alguno cambia, hay que cambiarle el nombre a la carpeta o al archivo.
   headers: async () => ["/rostro/:path*", "/lector/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),
-  // Una sola dirección: con "www" el navegador guarda aparte la sesión, las cuentas y el carrito.
+  // Una sola dirección: la dirección oficial lleva "www". Sin "www" el navegador guarda aparte la sesión, las cuentas y el carrito.
   // Las rutas de /api no se mueven, porque otros servicios las llaman directamente.
-  redirects: async () => [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "www.winkel.com.do" }], destination: "https://winkel.com.do/:path", permanent: false }],
+  redirects: async () => [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "winkel.com.do" }], destination: "https://www.winkel.com.do/:path", permanent: false }],
   images: {
     remotePatterns: [
       {

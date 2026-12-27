@@ -857,7 +857,12 @@ export default function Storefront() {
 
     return (
       <article className="product-card" key={product.id}>
-        <div className="product-art">
+        {/* Toda la foto abre la ficha; con el teclado se entra por el botón «Ver». */}
+        <div className="product-art" onClick={(event) => {
+          if ((event.target as HTMLElement).closest("button")) return;
+          const see = event.currentTarget.querySelector<HTMLButtonElement>(".card-see");
+          if (see) openQuickView(product, see);
+        }}>
           {productImage
             ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
             : <span className="product-emoji">{product.emoji}</span>}
@@ -873,9 +878,15 @@ export default function Storefront() {
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
-          {best && <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openQuickView(product, event.currentTarget)}>{t("Ver")} <Diagonal /></button>}
+          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openQuickView(product, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
         </div>
         <div className="product-info">
+          <div className="product-title-row"><h3>{t(product.name)}</h3></div>
+          {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
+          <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
+          {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
+          {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
+          {/* Van debajo del precio para que los nombres queden a la misma altura. */}
           {!best && options.length > 0 && (
             <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
               {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
@@ -888,18 +899,6 @@ export default function Storefront() {
               {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
             </div>
           )}
-          <div className="product-title-row"><h3>{t(product.name)}</h3></div>
-          {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
-          <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
-          {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
-          {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
-          {!best && <button
-              className="product-add-button"
-            type="button"
-            onClick={(event) => openQuickView(product, event.currentTarget)}
-          >
-            {t("Ver producto")}
-            </button>}
         </div>
       </article>
     );

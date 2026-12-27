@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://winkel.com.do"),
+  metadataBase: new URL("https://www.winkel.com.do"),
   title: {
     default: "Winkel — Encuentra algo que te encante",
     template: "%s | Winkel",

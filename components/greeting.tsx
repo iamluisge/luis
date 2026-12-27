@@ -14,28 +14,43 @@ const greetedKey = "winkel-saludo";
 const writtenMs = 7000;
 /** Por si el audio se queda trabado a la mitad. */
 const longestVoiceMs = 15_000;
-const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
+const storeDay = (from = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(from);
+const turnOf = (day: string) => Number(day.slice(-2));
+const tomorrowsTurn = () => turnOf(storeDay(Date.now() + 86_400_000));
+const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
 type Phase = "loading" | "written" | "speaking" | "leaving";
-type Shown = { hello: string; welcome: string; part: DayPart; language: Language; turn: number; token?: string };
+type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; token?: string };
 
-/** Cada saludo se pide una sola vez y se guarda en el dispositivo: después suena al instante. */
-async function loadVoice({ hello, welcome, part, language, turn, token }: Shown) {
-  // Aquí quedaron guardados los saludos con la voz de antes.
-  void window.caches?.delete("winkel-voz").catch(() => false);
-  const store = await window.caches?.open("winkel-voz-winky").catch(() => undefined);
-  const key = `/voz/${encodeURIComponent(`${hello} ${welcome}`)}`;
-  const saved = await store?.match(key);
-  if (saved) return saved.blob();
+type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
+
+/** Pide una frase y la guarda en el dispositivo. */
+async function fetchLine({ piece, text, part, language, turn, token }: Line) {
   const response = await fetch("/api/greeting", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
-    body: JSON.stringify({ part, language, turn }),
+    body: JSON.stringify({ piece, part, language, turn }),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  // La de reserva no se guarda: cuando vuelva la elegida, se oirá esa.
-  if (response.headers.get("Content-Type")?.includes("natural")) await store?.put(key, response.clone()).catch((error: unknown) => console.warn("No se pudo guardar la voz del saludo.", error));
+  const store = await openStore();
+  await store?.put(keyOf(text), response.clone()).catch((error: unknown) => console.warn("No se pudo guardar la voz del saludo.", error));
   return response.blob();
+}
+const openStore = async () => window.caches?.open("winkel-voz-winky").catch(() => undefined);
+const keyOf = (text: string) => `/voz/${encodeURIComponent(text)}`;
+const savedLine = async (text: string) => (await openStore())?.match(keyOf(text));
+
+/** El saludo va en dos frases: la que lleva el nombre es corta y sirve todos los días. Si ya está guardada, suena al instante. */
+async function loadLine(line: Line) {
+  return (await savedLine(line.text))?.blob() ?? fetchLine(line);
+}
+
+/** Deja listo lo que se dirá la próxima vez. La voz de reserva se vuelve a pedir, por si ya volvió la elegida. */
+async function prepare(lines: Line[]) {
+  for (const line of lines) {
+    const saved = await savedLine(line.text);
+    if (!saved?.headers.get("Content-Type")?.includes("natural")) await fetchLine(line);
+  }
 }
 
 /**
@@ -74,8 +89,8 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
       const language = !staffId && isRegionCode(region) ? regions[region].language : "es";
       const part = currentDayPart();
       setPhase("loading");
-      const turn = Number(storeDay().slice(-2));
-      setShown({ ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, token: session?.access_token });
+      const turn = turnOf(storeDay());
+      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, token: session?.access_token });
     }
 
     // Supabase no permite pedirle datos dentro de su propio aviso: se saluda justo después.
@@ -89,17 +104,20 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
   useEffect(() => {
     if (!shown) return;
     let active = true;
-    const voice = loadVoice(shown);
-    voice.catch(() => {});
+    const greeting = shown;
+    const lineOf = (piece: Line["piece"], part = greeting.part, turn = greeting.turn): Line =>
+      ({ piece, text: greetingOf(part, greeting.name, greeting.language, turn)[piece], part, turn, language: greeting.language, token: piece === "hello" ? greeting.token : undefined });
+    const voices = [lineOf("hello"), lineOf("welcome")].map(loadLine);
+    for (const voice of voices) voice.catch(() => {});
     const forget = () => { for (const event of ["pointerup", "keydown"]) window.removeEventListener(event, unlock); };
     const unlock = () => { forget(); void attempt(); };
     async function attempt() {
       try {
-        const source = await voice;
-        if (!active) return;
+        // Ladra de una vez: mientras tanto termina de llegar la voz.
         setPhase("speaking");
-        const heard = await say([bark, { source: Promise.resolve(source) }], true);
+        const heard = await say([bark, ...voices.map((source) => ({ source }))], true);
         if (active) setPhase(heard ? "leaving" : "written");
+        if (heard) await prepare([...dayParts.map((part) => lineOf("hello", part)), lineOf("welcome"), lineOf("welcome", greeting.part, tomorrowsTurn())]).catch((error: unknown) => console.warn("No se pudo preparar el próximo saludo.", error));
       } catch (error) {
         if (!active) return;
         setPhase("written");

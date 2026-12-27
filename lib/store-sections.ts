@@ -59,8 +59,8 @@ const fashion = ofCategories("Moda", [...department("Ropa y calzado"), ...depart
 const named = (name: string) => storeSections.find((section) => section.name === name)!;
 /** Las pestañas de arriba. Lo demás está en «Categorías». */
 export const navSections = [storeSections[0], named("Hogar"), named("Cocina"), fashion, ...["Electrodomésticos", "Electrónica", "Juguetes", "Ofertas"].map(named)];
-/** «Explora por categoría», en la portada. Cada una con su foto de public/categorias. */
-export const homeTiles: { section: StoreSection; photo: string }[] = [
+/** «Explora por categoría», en la portada. Cada una con su foto de public/circulos. onlyMonth: solo sale en ese mes. */
+export const homeTiles: { section: StoreSection; photo: string; onlyMonth?: number }[] = [
   { section: named("Hogar"), photo: "hogar" },
   { section: named("Cocina"), photo: "cocina" },
   { section: fashion, photo: "moda" },
@@ -81,19 +81,21 @@ export const homeTiles: { section: StoreSection; photo: string }[] = [
   { section: ofCategories("Oficina", ["Papelería y oficina", "Libros", "Arte y manualidades"]), photo: "oficina" },
   { section: ofCategories("Mascotas", ["Mascotas"]), photo: "mascotas" },
   { section: ofCategories("Regalos", ["Fiestas y regalos"]), photo: "regalos" },
-  { section: ofCategories("Navidad", ["Navidad y temporada"]), photo: "navidad" },
-  { section: ofCategories("Alimentos", ["Alimentos y bebidas"]), photo: "alimentos" },
+  { section: ofCategories("Navidad", ["Navidad y temporada"]), photo: "navidad", onlyMonth: 12 },
 ];
 
-const sectionBanners: Record<string, string> = { Mujer: "mujer", Hombre: "hombre", Hogar: "hogar", Cocina: "cocina", Moda: "ropa", Electrónica: "electronica", Belleza: "belleza", Accesorios: "carteras", Juguetes: "juguetes", Electrodomésticos: "electrodomesticos", Deportes: "deportes", Niños: "ninos" };
+const sectionBanners: Record<string, string> = { Mujer: "mujer", Hombre: "hombre", Hogar: "hogar", Cocina: "cocina", Moda: "ropa", Electrónica: "electronica", Belleza: "belleza", Accesorios: "carteras", Juguetes: "juguetes", Electrodomésticos: "electrodomesticos", Deportes: "deportes", Niños: "ninos", Ofertas: "ofertas", Calzado: "calzado", Perfumes: "perfumes", Bebés: "bebes", Herramientas: "herramientas", Vehículos: "vehiculos", Oficina: "oficina", Mascotas: "mascotas", Regalos: "regalos" };
 const categoryBanners: Partial<Record<Category, string>> = {
   "Ropa de mujer": "ropa", "Ropa de hombre": "hombre", "Ropa unisex": "ropa", "Ropa interior y pijamas": "ropa-interior", Calzado: "calzado",
   "Bolsos y carteras": "carteras", Accesorios: "carteras", "Cocina y comedor": "cocina",
-  "Deportes y ejercicio": "deportes", "Camping y playa": "deportes", "Ropa de niños": "ninos", Bebés: "ninos",
+  "Deportes y ejercicio": "deportes", "Camping y playa": "deportes", "Ropa de niños": "ninos", Bebés: "bebes",
   "Juguetes y juegos": "juguetes", Electrodomésticos: "electrodomesticos", "Climatización y abanicos": "electrodomesticos",
   ...Object.fromEntries(department("Hogar").slice(0, -2).filter((category) => category !== "Cocina y comedor").map((category) => [category, "hogar"])),
   ...Object.fromEntries(department("Electrónica").map((category) => [category, "electronica"])),
   ...Object.fromEntries(department("Belleza y salud").map((category) => [category, "belleza"])),
+  ...Object.fromEntries(department("Ferretería y vehículos").map((category) => [category, "herramientas"])),
+  "Vehículos y motocicletas": "vehiculos", Perfumes: "perfumes", Mascotas: "mascotas", "Fiestas y regalos": "regalos",
+  "Papelería y oficina": "oficina", Libros: "oficina", "Arte y manualidades": "oficina",
 };
 /** El banner de lo que se está viendo: el de la categoría elegida o, si no tiene, el de la pestaña. Sin valor: todavía no tiene. */
 export function bannerOf(section: StoreSection, category: Category | "Todo") {

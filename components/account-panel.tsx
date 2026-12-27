@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
-import CustomerFields from "@/components/customer-fields";
+import CustomerFields, { Must } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
@@ -70,16 +70,17 @@ const icons = {
 const Icon = ({ name }: { name: keyof typeof icons }) => <svg className="account-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>;
 
 /** Un campo de correo o usuario. En cuanto tiene algo escrito, sale la X que lo borra entero. */
-function ClearableField({ label, clearLabel, value, onChange, onClear, ...input }: { label: string; clearLabel: string; value: string; onChange: (value: string) => void; onClear?: () => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+function ClearableField({ label, hint, clearLabel, value, onChange, onClear, ...input }: { label: string; hint?: string; clearLabel: string; value: string; onChange: (value: string) => void; onClear?: () => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="account-field">
-      <label htmlFor={input.id}>{label}</label>
+      <label htmlFor={input.id}>{input.required ? <Must>{label}</Must> : label}</label>
       <div className="account-input">
         <Icon name="mail" />
         <input {...input} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} />
         {value && <button type="button" aria-label={clearLabel} title={clearLabel} onClick={() => { onChange(""); onClear?.(); inputRef.current?.focus(); }}><Icon name="close" /></button>}
       </div>
+      {hint && <small className="account-hint" role="status">{hint}</small>}
     </div>
   );
 }
@@ -94,6 +95,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [username, setUsername] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  /** El campo donde se intentó copiar o pegar. */
+  const [blockedField, setBlockedField] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
@@ -105,6 +109,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
 
   useEffect(() => {
     setShowPassword(false);
+    setConfirmPassword("");
+    setBlockedField("");
   }, [mode]);
 
   useEffect(() => {
@@ -229,6 +235,14 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setErrorMessage(message);
   }
 
+  // Al crear la cuenta el correo y la contraseña se escriben dos veces: copiar el primero repetiría el mismo error.
+  const block = (event: ClipboardEvent<HTMLInputElement> | DragEvent<HTMLInputElement>) => {
+    event.preventDefault();
+    setBlockedField(event.currentTarget.id);
+  };
+  const typedByHand = { onCopy: block, onCut: block, onPaste: block, onDrop: block, onDragStart: block };
+  const hintOf = (id: string) => blockedField === id ? t("Aquí no se puede copiar ni pegar. Escríbelo con el teclado.") : undefined;
+
   async function submitAccountForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
@@ -239,6 +253,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     try {
       let normalizedEmail = mode === "login" ? loginEmail(email) : email.trim().toLowerCase();
       if (mode === "register") {
+        if ([customer.firstName, customer.lastName, customer.sector, customer.address].some((text) => text.trim().length < 2) || !customer.province || !customer.municipality) {
+          showError("Completa todos los datos marcados con asterisco.");
+          return;
+        }
         if (normalizedEmail !== confirmEmail.trim().toLowerCase()) {
           showError("Los correos no coinciden. Verifícalos e inténtalo otra vez.");
           return;
@@ -250,6 +268,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         }
         if (password.length < 8) {
           showError("La contraseña debe tener al menos 8 caracteres.");
+          return;
+        }
+        if (password !== confirmPassword) {
+          showError("Las contraseñas no coinciden. Escríbelas otra vez.");
           return;
         }
 
@@ -397,6 +419,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       if (mode === "new-password") {
         if (password.length < 8) {
           showError("La contraseña debe tener al menos 8 caracteres.");
+          return;
+        }
+        if (password !== confirmPassword) {
+          showError("Las contraseñas no coinciden. Escríbelas otra vez.");
           return;
         }
         const { error } = await supabase.auth.updateUser({ password });
@@ -624,10 +650,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "register" && (
                 <>
+                  <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
                   <CustomerFields value={customer} onChange={setCustomer} t={t} />
                   <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-                  <ClearableField id="account-email" label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} />
-                  <ClearableField id="account-confirm" label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={confirmEmail} onChange={setConfirmEmail} />
+                  <ClearableField id="account-email" label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} {...typedByHand} hint={hintOf("account-email")} />
+                  <ClearableField id="account-confirm" label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} {...typedByHand} hint={hintOf("account-confirm")} />
                 </>
               )}
               {mode !== "register" && (
@@ -635,14 +662,25 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               )}
               {(mode === "login" || mode === "register" || mode === "new-password") && (
                 <div className="account-field">
-                  <label htmlFor="account-password">{mode === "new-password" ? t("Nueva contraseña") : t("Contraseña")}</label>
+                  <label htmlFor="account-password">{mode === "login" ? t("Contraseña") : <Must>{t(mode === "new-password" ? "Nueva contraseña" : "Contraseña")}</Must>}</label>
                   <div className="account-input">
                     <Icon name="lock" />
-                    <input id="account-password" name="password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
+                    <input id="account-password" name="password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} {...(mode !== "login" && typedByHand)} />
                     <button type="button" aria-label={showPassword ? t("Ocultar contraseña") : t("Mostrar contraseña")} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
                       <Icon name={showPassword ? "hidden" : "eye"} />
                     </button>
                   </div>
+                  {hintOf("account-password") && <small className="account-hint" role="status">{hintOf("account-password")}</small>}
+                </div>
+              )}
+              {(mode === "register" || mode === "new-password") && (
+                <div className="account-field">
+                  <label htmlFor="account-password-again"><Must>{t("Confirma tu contraseña")}</Must></label>
+                  <div className="account-input">
+                    <Icon name="lock" />
+                    <input id="account-password-again" required type={showPassword ? "text" : "password"} minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} {...typedByHand} />
+                  </div>
+                  {hintOf("account-password-again") && <small className="account-hint" role="status">{hintOf("account-password-again")}</small>}
                 </div>
               )}
               {mode === "login" && (

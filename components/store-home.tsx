@@ -95,26 +95,44 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
 
 export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSection) => void; t: Translate }) {
   const listRef = useRef<HTMLUListElement>(null);
+  // El mes se mira en el navegador, con la hora del país: la página pudo prepararse el mes anterior.
+  const [month, setMonth] = useState(0);
+  const [ends, setEnds] = useState({ start: true, end: false });
+  const measure = () => {
+    const list = listRef.current;
+    if (!list) return;
+    const start = list.scrollLeft < 8;
+    const end = list.scrollLeft + list.clientWidth > list.scrollWidth - 8;
+    setEnds((current) => current.start === start && current.end === end ? current : { start, end });
+  };
+  useEffect(() => {
+    setMonth(Number(new Intl.DateTimeFormat("en", { month: "numeric", timeZone: "America/Santo_Domingo" }).format(new Date())));
+  }, []);
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [month]);
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
   return (
     <section className="home-section" aria-labelledby="tiles-title">
       <header>
-        <h2 id="tiles-title">{t("Explora por categoría")}</h2>
-        <div className="tiles-arrows">
-          <button type="button" aria-label={t("Anterior")} onClick={() => slide(-1)}><Previous /></button>
-          <button type="button" aria-label={t("Siguiente")} onClick={() => slide(1)}><Next /></button>
-        </div>
+        <h2 id="tiles-title">{t("Explora por categoría")}<i aria-hidden="true">.</i></h2>
       </header>
-      <ul className="category-tiles" ref={listRef}>
-        {homeTiles.map(({ section, photo }) => (
+      <div className="tiles-row">
+      <button className="tiles-arrow is-previous" type="button" aria-label={t("Anterior")} disabled={ends.start} onClick={() => slide(-1)}><Previous /></button>
+      <ul className="category-tiles" ref={listRef} onScroll={measure}>
+        {homeTiles.filter((tile) => !tile.onlyMonth || tile.onlyMonth === month).map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className={t(section.name).length > 9 ? "is-long" : undefined}>{t(section.name)}</span>
-              <Image src={`/categorias/${photo}.webp`} alt="" width={384} height={320} loading="lazy" />
+              <span className="tile-glass"><Image src={`/circulos/${photo}.webp`} alt="" fill sizes="190px" loading="lazy" /></span>
+              <span className={`tile-name${t(section.name).length > 11 ? " is-long" : ""}`}>{t(section.name)}</span>
             </button>
           </li>
         ))}
       </ul>
+      <button className="tiles-arrow is-next" type="button" aria-label={t("Siguiente")} disabled={ends.end} onClick={() => slide(1)}><Next /></button>
+      </div>
     </section>
   );
 }

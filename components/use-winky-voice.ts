@@ -7,6 +7,8 @@ const mutedChanged = "winkel-winky-muda-cambio";
 /** La voz de reserva se reproduce más rápido y más aguda: así suena a caricatura. La elegida ya viene «natural». */
 const speechRate = 1.4;
 const barkRate = 1.9;
+/** Después de este segundo la grabación del ladrido es puro silencio. */
+const barkEnds = 1.9;
 /** Avisa a la voz de bienvenida de que Winky va a hablar, para que no suenen a la vez. */
 export const winkyTalks = "winkel-winky-habla";
 
@@ -69,7 +71,7 @@ export function useWinkyVoice() {
           audio.defaultPlaybackRate = audio.playbackRate = bark ? barkRate : blob?.type.includes("natural") ? 1 : speechRate;
           await audio.play();
           setTalking(true);
-          await new Promise<void>((done) => { audio.onended = audio.onpause = audio.onerror = () => done(); });
+          await new Promise<void>((done) => { audio.onended = audio.onpause = audio.onerror = () => done(); if (bark) window.setTimeout(done, barkEnds / barkRate * 1000); });
         } finally {
           if (blob) URL.revokeObjectURL(url);
         }

@@ -7,7 +7,7 @@ export const departments = [
   { name: "Hogar", categories: ["Hogar", "Cocina y comedor", "Muebles", "Decoración", "Ropa de cama y baño", "Iluminación", "Limpieza", "Organización y almacenamiento", "Electrodomésticos", "Climatización y abanicos"] },
   { name: "Electrónica", categories: ["Electrónica", "Celulares y accesorios", "Computadoras y tabletas", "Audio y bocinas", "Televisores y video", "Cámaras y seguridad", "Videojuegos"] },
   { name: "Ferretería y vehículos", categories: ["Herramientas", "Ferretería", "Electricidad", "Plomería", "Pintura", "Jardín y exteriores", "Vehículos y motocicletas"] },
-  { name: "Otros departamentos", categories: ["Deportes y ejercicio", "Camping y playa", "Papelería y oficina", "Libros", "Instrumentos musicales", "Arte y manualidades", "Mascotas", "Fiestas y regalos", "Navidad y temporada", "Alimentos y bebidas", "Otros"] },
+  { name: "Otros departamentos", categories: ["Deportes y ejercicio", "Camping y playa", "Papelería y oficina", "Libros", "Instrumentos musicales", "Arte y manualidades", "Mascotas", "Fiestas y regalos", "Navidad y temporada", "Otros"] },
 ] as const;
 
 export type Category = (typeof departments)[number]["categories"][number];
