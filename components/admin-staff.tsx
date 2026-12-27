@@ -12,6 +12,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Account = { id: string; full_name: string; email: string; document: string | null; role: "customer" | StaffRole; is_owner: boolean };
 
+/** Se escribe el sueldo del mes; la nómina trabaja con la quincena, que es la mitad. */
+const halfOf = (monthly: string) => Math.round(Number(monthly) * 50) / 100;
 type StaffFile = { id: string; biweekly: number | null; hired_on: string | null; has_face: boolean; face_photo: string | null };
 type Files = { full_day: number; employees: StaffFile[] };
 /** Los que marcan asistencia y cobran por nómina. */
@@ -34,7 +36,7 @@ const errors: Record<string, string> = {
   INVALID_PASSWORD: "La contraseña debe tener entre 8 y 72 caracteres.",
   INVALID_NAME: "Escribe el nombre completo: nombre y apellido.",
   INVALID_ROLE: "Elige el puesto.",
-  INVALID_SALARY: "Revisa el sueldo quincenal.",
+  INVALID_SALARY: "Revisa el sueldo mensual.",
   OWN_ACCOUNT: "No puedes cambiar tu propio sueldo.",
   FACE_OF_ANOTHER: "Ese rostro ya está registrado en otro empleado.",
 };
@@ -104,7 +106,7 @@ export default function AdminStaff() {
       return showError(error, "No se pudo crear el empleado. Inténtalo otra vez.");
     }
     const inStore = files !== null && worksInStore(form.role);
-    const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: Number(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
+    const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
     setBusy(false);
     if (payError) showError(payError, "El empleado se creó, pero su sueldo no se guardó. Ponlo en Editar.");
     if (inStore && staff.isOwner) openFace({ id: created as string, name: form.name.trim() });
@@ -176,7 +178,7 @@ export default function AdminStaff() {
       return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
     }
     if (salary && editing.id !== staff.id) {
-      const { error: payError } = await supabase.rpc("admin_set_staff_pay", { p_account: editing.id, p_biweekly: Number(salary), p_hired: hired || null });
+      const { error: payError } = await supabase.rpc("admin_set_staff_pay", { p_account: editing.id, p_biweekly: halfOf(salary), p_hired: hired || null });
       if (payError) {
         setBusy(false);
         void load();
@@ -207,10 +209,10 @@ export default function AdminStaff() {
     account.role === "customer" && `${account.full_name} ${account.email}`.toLocaleLowerCase("es").includes(query)).slice(0, 20);
 
   const fileOf = (account: Account) => files?.employees.find((file) => file.id === account.id);
-  const ratesText = (biweekly: string) => {
-    if (!files || !(Number(biweekly) > 0)) return null;
-    const rates = payRates(Number(biweekly), files.full_day);
-    return <p>Al mes {money(rates.monthly)} · Por día {money(rates.day)} · Por hora {money(rates.hour)}</p>;
+  const ratesText = (monthly: string) => {
+    if (!files || !(Number(monthly) > 0)) return null;
+    const rates = payRates(halfOf(monthly), files.full_day);
+    return <p className="pay-split">Le pagas cada quincena<strong>{money(halfOf(monthly))}</strong><small>Por día {money(rates.day)} · Por hora {money(rates.hour)}</small></p>;
   };
 
   function roleSelect(account: Account) {
@@ -246,7 +248,7 @@ export default function AdminStaff() {
           <label>Contraseña (mínimo 8 caracteres)<input required minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
           {files && worksInStore(form.role) && (
             <>
-              <label>Sueldo quincenal (RD$)<input required type="number" inputMode="decimal" min={1} max={1000000} step="0.01" value={form.salary} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></label>
+              <label>Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={form.salary} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></label>
               <label>Empezó a trabajar<input required type="date" value={form.hired || storeToday()} onChange={(event) => setForm({ ...form, hired: event.target.value })} /></label>
               {ratesText(form.salary)}
             </>
@@ -265,12 +267,12 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly!)} quincenal` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
               <span className="staff-row-buttons">
                 {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
                 {staff.isOwner && fileOf(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
                 {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
-                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(String(fileOf(account)?.biweekly ?? "")); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
+                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
               </span>
             </li>
           ))}
@@ -298,7 +300,7 @@ export default function AdminStaff() {
             <label className="staff-field">Cédula (opcional)<input maxLength={30} value={editing.document ?? ""} onChange={(event) => setEditing({ ...editing, document: event.target.value })} /></label>
             {fileOf(editing) && editing.id !== staff.id && (
               <>
-                <label className="staff-field">Sueldo quincenal (RD$)<input required type="number" inputMode="decimal" min={1} max={1000000} step="0.01" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>
+                <label className="staff-field">Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>
                 <label className="staff-field">Empezó a trabajar<input required type="date" value={hired} onChange={(event) => setHired(event.target.value)} /></label>
                 {ratesText(salary)}
               </>

@@ -108,7 +108,7 @@ export default function PunchClock() {
 
   return (
     <main className="staff-gate punch-clock">
-      <Image className="staff-logo" src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority />
+      <Image className="staff-logo" src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority />
       {status === "loading" && <p>Comprobando este dispositivo…</p>}
       {status === "unavailable" && <><strong>No se pudo comprobar este dispositivo.</strong><button className="staff-button" type="button" onClick={() => void check()}>Reintentar</button></>}
       {status === "forbidden" && <><strong>Este dispositivo no está autorizado para marcar.</strong><p>El administrador principal puede autorizarlo entrando aquí con su usuario, en Nómina &gt; Asistencia.</p></>}

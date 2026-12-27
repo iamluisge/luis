@@ -30,7 +30,7 @@ export default function AdminNews() {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [done, setDone] = useState(false);
   const [employees, setEmployees] = useState<{ id: string; full_name: string; role: StaffRole }[]>([]);
-  const [form, setForm] = useState({ recipient: "", body: "" });
+  const [form, setForm] = useState<{ recipients: string[]; body: string }>({ recipients: [], body: "" });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -76,21 +76,25 @@ export default function AdminNews() {
     window.dispatchEvent(new Event("winkel-news"));
   }
 
+  const everyone = employees.length > 0 && form.recipients.length === employees.length;
+  const namesOf = (people: typeof employees) => new Intl.ListFormat("es").format(people.map((employee) => employee.full_name));
+
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || form.recipients.length === 0) return;
     setBusy(true);
     setNotice("");
     setErrorMessage("");
-    const { error } = await supabase.rpc("send_staff_message", { p_recipient: form.recipient, p_body: form.body });
+    const chosen = employees.filter(({ id }) => form.recipients.includes(id));
+    const failed = (await Promise.all(chosen.map(async (employee) => {
+      const { error } = await supabase.rpc("send_staff_message", { p_recipient: employee.id, p_body: form.body });
+      if (error) console.error("No se pudo enviar el mensaje.", error);
+      return error ? employee : null;
+    }))).filter((employee) => employee !== null);
     setBusy(false);
-    if (error) {
-      console.error("No se pudo enviar el mensaje.", error);
-      setErrorMessage("No se pudo enviar el mensaje. Inténtalo otra vez.");
-      return;
-    }
-    setNotice(`Mensaje enviado a ${employees.find((employee) => employee.id === form.recipient)?.full_name}.`);
-    setForm({ recipient: "", body: "" });
+    if (chosen.length > failed.length) setNotice(`Mensaje enviado a ${failed.length === 0 && everyone ? "todo el equipo" : namesOf(chosen.filter((employee) => !failed.includes(employee)))}.`);
+    if (failed.length > 0) setErrorMessage(`No le llegó a ${namesOf(failed)}. Pulsa Enviar para intentarlo otra vez solo con esas personas.`);
+    setForm(failed.length > 0 ? { ...form, recipients: failed.map(({ id }) => id) } : { recipients: [], body: "" });
     await load();
   }
 
@@ -138,15 +142,16 @@ export default function AdminNews() {
       {isAdmin && (
         <section className="staff-card">
           <h2>Enviar un mensaje o tarea</h2>
-          <form className="staff-form" onSubmit={send}>
-            <label>Para
-              <select required value={form.recipient} onChange={(event) => setForm({ ...form, recipient: event.target.value })}>
-                <option value="" disabled>Elige el empleado</option>
-                {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.full_name} · {staffRoleNames[employee.role]}</option>)}
-              </select>
-            </label>
-            <label>Mensaje<input required maxLength={1000} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} /></label>
-            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>Enviar</button></div>
+          <form className="news-form" onSubmit={send}>
+            <div className="expense-chips" role="group" aria-label="Para quién es">
+              <button type="button" aria-pressed={everyone} disabled={employees.length === 0} onClick={() => setForm({ ...form, recipients: everyone ? [] : employees.map(({ id }) => id) })}>👥 Todo el equipo</button>
+              {employees.map(({ id, full_name: name, role }) => {
+                const chosen = form.recipients.includes(id);
+                return <button key={id} type="button" aria-pressed={chosen} onClick={() => setForm({ ...form, recipients: chosen ? form.recipients.filter((other) => other !== id) : [...form.recipients, id] })}>{chosen && "✓ "}{name} · {staffRoleNames[role]}</button>;
+              })}
+            </div>
+            <label className="staff-field">Mensaje<textarea required rows={4} maxLength={1000} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} /></label>
+            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || form.recipients.length === 0 || !form.body.trim()}>{busy ? "Enviando…" : everyone ? "Enviar a todo el equipo" : form.recipients.length > 1 ? `Enviar a ${form.recipients.length} personas` : "Enviar"}</button>{form.recipients.length === 0 && <small>Elige a quién se lo envías.</small>}</div>
           </form>
         </section>
       )}

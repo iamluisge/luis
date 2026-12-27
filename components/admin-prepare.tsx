@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
+import MasterCodeField from "@/components/master-code-field";
 import { PackageSheets, PrintJob } from "@/components/print";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
@@ -83,6 +84,8 @@ export default function AdminPrepare({ id }: { id: string }) {
       if (error) {
         const known = Object.keys(scanErrors).find((name) => error.message.includes(name));
         if (!known) console.error("No se pudo registrar la lectura.", error);
+        // Si pasó aquí el código máster, no se escribe en la pantalla.
+        if (known === "NOT_IN_ORDER" && /^\d{6,10}$/.test(barcode)) return setResult({ good: false, text: `${scanErrors[known]} Si es el código máster, pulsa primero «Empacar sin pasar los artículos».` });
         setResult({ good: false, text: `${known ? scanErrors[known] : "No se pudo registrar. Pásalo otra vez."} (${barcode})` });
         return;
       }
@@ -96,12 +99,11 @@ export default function AdminPrepare({ id }: { id: string }) {
   }
 
   // Da por pasados todos los artículos y sigue con las hojas de embalaje, como siempre.
-  async function completeWithMaster(event: FormEvent) {
-    event.preventDefault();
-    if (!supabase || !master) return;
+  async function completeWithMaster(masterCode: string) {
+    if (!supabase || !masterCode || busy) return;
     setBusy(true);
     setErrorMessage("");
-    const { data, error } = await supabase.rpc("complete_with_master_code", { p_order: id, p_code: master });
+    const { data, error } = await supabase.rpc("complete_with_master_code", { p_order: id, p_code: masterCode });
     setBusy(false);
     if (error) {
       console.error("No se pudo usar el código máster.", error);
@@ -180,10 +182,10 @@ export default function AdminPrepare({ id }: { id: string }) {
 
       {order.status === "preparing" && pending > 0 && master !== null && (
         <div className="staff-dialog">
-          <form role="dialog" aria-modal="true" aria-labelledby="master-title" onSubmit={completeWithMaster}>
+          <form role="dialog" aria-modal="true" aria-labelledby="master-title" onSubmit={(event) => { event.preventDefault(); void completeWithMaster(master); }}>
             <h2 id="master-title">Empacar sin pasar los artículos</h2>
             <p>{pending === 1 ? "Falta 1 unidad" : `Faltan ${pending} unidades`} por pasar. Revisa a mano que todo esté en el paquete.</p>
-            <label className="staff-field">Código máster<input autoFocus required type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={master} onChange={(event) => setMaster(event.target.value.replace(/\D/g, ""))} /></label>
+            <MasterCodeField autoFocus busy={busy} value={master} onChange={setMaster} onRead={(read) => void completeWithMaster(read)} />
             <p>Lo tiene el administrador principal. Vale solo para este pedido.</p>
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || !master}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>

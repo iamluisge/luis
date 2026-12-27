@@ -12,7 +12,7 @@ const cameraErrors: Record<string, string> = {
 const forget = 1500;
 
 /** La cámara del teléfono como lector: se queda abierta y avisa de cada código que ve. */
-export default function BarcodeCamera({ onCode, result, onClose }: { onCode: (code: string) => void; result: { good: boolean; text: string } | null; onClose: () => void }) {
+export default function BarcodeCamera({ onCode, result, onClose, hint = "Apunta al código de la hoja de embalaje" }: { hint?: string; onCode: (code: string) => void; result: { good: boolean; text: string } | null; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState("Preparando la cámara…");
   const [problem, setProblem] = useState("");
@@ -77,7 +77,7 @@ export default function BarcodeCamera({ onCode, result, onClose }: { onCode: (co
         <div className={`barcode-camera-view${result ? result.good ? " is-good" : " is-bad" : ""}`}>
           <video ref={videoRef} muted playsInline />
           <span className="barcode-camera-line" aria-hidden="true" />
-          <p role={result && !result.good ? "alert" : "status"}>{message || (result ? `${result.good ? "✓" : "✕"} ${result.text}` : "Apunta al código de la hoja de embalaje")}</p>
+          <p role={result && !result.good ? "alert" : "status"}>{message || (result ? `${result.good ? "✓" : "✕"} ${result.text}` : hint)}</p>
         </div>
       )}
       <div className="staff-form-buttons">

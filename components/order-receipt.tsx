@@ -69,7 +69,7 @@ export default function OrderReceipt({ token }: { token: string }) {
   return (
     <main className="receipt is-ticket">
       <header>
-        <Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo-papel.png" alt="Winkel" width={702} height={242} priority /></Link>
+        <Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo.svg" alt="Winkel" width={680} height={220} priority /></Link>
         <p>{ticket.place}<br />{ticket.phone}</p>
         <h1>{ticket.title}</h1>
       </header>

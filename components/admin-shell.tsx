@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import StaffGreeting from "@/components/staff-greeting";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import { loadNews } from "@/lib/staff-news";
@@ -29,12 +30,12 @@ const menu: MenuItem[] = [
   { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
   { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
   { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
-  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Asignar pedidos al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
+  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes esperando", href: "/admin/esperando", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Asignar pedidos al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
   { label: "Compras", icon: "M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01", links: [{ label: "Registrar compra", href: "/admin/compras" }, { label: "Historial de compras", href: "/admin/compras/historial" }] },
   { label: "Cuentas x Cobrar", icon: "M4 4h16v16H4ZM12 8v8M8 12h8", links: [{ label: "Balances de clientes" }, { label: "Registrar cobro" }] },
-  { label: "Inventario", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [{ label: "Productos", href: "/admin/productos" }, { label: "Existencias", href: "/admin/existencias", roles: ["seller"] }, { label: "Lista de precios", href: "/admin/precios" }, { label: "Ofertas", href: "/admin/ofertas" }, { label: "Códigos de barra", href: "/admin/codigos" }, { label: "Ajustes de inventario" }] },
+  { label: "Inventario", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [{ label: "Productos", href: "/admin/productos" }, { label: "Existencias", href: "/admin/existencias", roles: ["seller"] }, { label: "Lista de precios", href: "/admin/precios" }, { label: "Ofertas", href: "/admin/ofertas" }, { label: "Opiniones de clientes", href: "/admin/opiniones", roles: ["seller"] }, { label: "Códigos de barra", href: "/admin/codigos" }, { label: "Ajustes de inventario" }] },
   { label: "Cuentas x Pagar", icon: "M4 4h16v16H4ZM8 12h8", links: [{ label: "Balances de suplidores" }, { label: "Registrar pago" }] },
-  { label: "Finanzas/Banco", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [{ label: "Cuentas bancarias", href: "/admin/cuentas" }, { label: "Gastos" }] },
+  { label: "Finanzas/Banco", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [{ label: "Cuentas bancarias", href: "/admin/cuentas" }, { label: "Gastos y ganancias", href: "/admin/gastos" }] },
   { label: "Contabilidad", icon: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 18h15M9 7h6", links: [{ label: "Catálogo de cuentas" }] },
   { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Asistencia", href: "/admin/asistencia", roles: ["seller", "packer"] }, { label: "Pagos de nómina", href: "/admin/nomina" }] },
   { label: "Caja", icon: "M3 8h18v12H3ZM9 8V5h6v3M3 13h18", links: [{ label: "Cuadres de delivery", href: "/admin/cuadres" }, { label: "Apertura y cierre" }, { label: "Movimientos" }] },
@@ -55,7 +56,7 @@ export function useStaff() {
 }
 
 function Logo() {
-  return <Image className="staff-logo" src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority />;
+  return <Image className="staff-logo" src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority />;
 }
 
 function Icon({ path }: { path: string }) {
@@ -363,6 +364,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           </header>
           <main className="staff-content">{news > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
+        <StaffGreeting key={staff.id} staffId={staff.id} fullName={staff.name} />
         {showWelcome && (
           <div className="staff-dialog">
             <div className="welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title">

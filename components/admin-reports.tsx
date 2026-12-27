@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { money } from "@/lib/orders";
+import { addDays, dayName, periods, rangeOf, today, type Period } from "@/lib/periods";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Figures = { amount: number; cost: number; profit: number };
@@ -21,25 +22,9 @@ type Report = Figures & {
   products: ProductRow[];
 };
 
-type Period = "today" | "week" | "month" | "last" | "custom";
-const periods: Record<Period, string> = { today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", custom: "Elegir fechas" };
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
-const iso = (date: Date) => date.toISOString().slice(0, 10);
-const addDays = (day: string, days: number) => iso(new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000));
-
-function rangeOf(period: Exclude<Period, "custom">) {
-  const now = today();
-  const [year, month] = now.split("-").map(Number);
-  if (period === "today") return { from: now, to: now };
-  if (period === "week") return { from: addDays(now, -6), to: now };
-  if (period === "month") return { from: `${now.slice(0, 8)}01`, to: now };
-  return { from: iso(new Date(Date.UTC(year, month - 2, 1))), to: iso(new Date(Date.UTC(year, month - 1, 0))) };
-}
-
 const percent = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toLocaleString("es-DO", { maximumFractionDigits: 1 })}%` : "—";
 /** Lo vendido que tiene costo conocido: sin costo no se sabe cuánto se ganó. */
 const margin = ({ cost, profit }: Figures) => percent(profit, cost + profit);
-const dayName = (day: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Intl.DateTimeFormat("es-DO", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 const sorts = {

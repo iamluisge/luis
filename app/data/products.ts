@@ -37,6 +37,8 @@ export type Product = {
   name: string;
   description: string;
   category: Category;
+  /** Sin valor: todavía no lo han marcado. */
+  gender?: "women" | "men" | "unisex" | "none";
   price: number;
   /** Está en oferta: cuesta esto y no suma para el descuento por monto. */
   offerPrice?: number;
@@ -44,7 +46,8 @@ export type Product = {
   offerEndsAt?: string;
   emoji: string;
   color: string;
-  badge?: string;
+  /** Etiquetas de la foto, de la más importante a la menos. */
+  badges?: string[];
   variants?: ProductVariant[];
   photos?: ProductPhoto[];
 };
@@ -58,7 +61,7 @@ export const products: Product[] = [
     price: 1290,
     emoji: "🥤",
     color: "peach",
-    badge: "Favorito",
+    badges: ["Favorito"],
   },
   {
     id: "lampara-nube",
@@ -68,7 +71,7 @@ export const products: Product[] = [
     price: 2450,
     emoji: "💡",
     color: "lilac",
-    badge: "Nuevo",
+    badges: ["Nuevo"],
   },
   {
     id: "audifonos-pulse",
@@ -87,7 +90,7 @@ export const products: Product[] = [
     price: 1790,
     emoji: "👜",
     color: "sand",
-    badge: "Más vendido",
+    badges: ["Más vendido"],
   },
   {
     id: "taza-manana",
@@ -115,7 +118,7 @@ export const products: Product[] = [
     price: 5990,
     emoji: "📸",
     color: "pink",
-    badge: "Pocas unidades",
+    badges: ["Pocas unidades"],
   },
   {
     id: "gafas-sol",

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { NumberBarcode } from "@/components/barcode";
+import { PrintJob } from "@/components/print";
 import { masterCodeMissing } from "@/lib/master-code";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -15,6 +17,7 @@ export default function AdminMasterCode() {
   const { isOwner } = useStaff();
   const [secret, setSecret] = useState<{ code: string; changed_at: string; uses: Use[]; revoked: Revoked[] } | null>(null);
   const [shown, setShown] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,13 +60,14 @@ export default function AdminMasterCode() {
       {secret && (
         <>
           <section className="staff-card">
-            <p>Autoriza algo una sola vez, en un solo pedido. Para repetirlo, hay que escribirlo de nuevo.</p>
+            <p>Autoriza algo una sola vez, en un solo pedido. Para repetirlo, hay que ponerlo de nuevo: escrito, con el lector de barras o con la cámara.</p>
             <ul>
               <li><strong>Empacadora:</strong> empacar un pedido sin pasar todos los artículos por el lector.</li>
               <li><strong>Vendedora:</strong> cambiar el costo de envío de un apartado.</li>
             </ul>
             <p className="master-code"><strong>{shown ? secret.code : "•".repeat(secret.code.length)}</strong><button className="staff-button is-light" type="button" onClick={() => setShown(!shown)}>{shown ? "Ocultar" : "Mostrar"}</button></p>
-            <p><small>Solo lo ves tú. Puesto el {shortDate(secret.changed_at)}. Si se lo dictas a alguien, cámbialo después.</small></p>
+            {shown && <div className="master-bars"><NumberBarcode code={secret.code} label="Código máster en barras" /><button className="staff-button is-light" type="button" disabled={printing} onClick={() => setPrinting(true)}>Imprimir tarjeta</button></div>}
+            <p><small>Solo lo ves tú. Puesto el {shortDate(secret.changed_at)}. Quien tenga la tarjeta puede autorizar: guárdala tú. Si la prestas, se pierde o dictas el número, cambia el código y la tarjeta vieja deja de servir.</small></p>
             {notice && <p role="status"><strong>{notice}</strong></p>}
             {changing ? (
               <form className="payment-credit-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void change(code); }}>
@@ -80,6 +84,7 @@ export default function AdminMasterCode() {
               </ul>
             )}
           </section>
+          {printing && <PrintJob kind="barcode" onDone={() => setPrinting(false)}><article className="print-page is-barcode"><span>WINKEL</span><span>Autorización</span><NumberBarcode code={secret.code} label="Código máster en barras" /></article></PrintJob>}
           {secret.revoked.length > 0 && (
             <section className="staff-card">
               <h2>Facturas revocadas</h2>

@@ -7,10 +7,10 @@ import { returnDays, returnKinds, type ReturnableInvoice } from "@/lib/returns";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /**
- * Pedir un cambio o una devolución. En la web se elige entre "invoices", las facturas a tiempo del
- * cliente; en el sistema interno se escribe el número de la factura.
+ * Pedir un cambio o una devolución. Se escribe el número de la factura y salen sus
+ * artículos. La base de datos solo le enseña a cada cliente las suyas.
  */
-export default function ReturnForm({ invoices, customerId, onSaved, t }: { invoices?: ReturnableInvoice[]; customerId?: string; onSaved: (number: number) => void; t: Translate }) {
+export default function ReturnForm({ isCustomer = false, customerId, onSaved, t }: { /** Lo pide el cliente en la web. */ isCustomer?: boolean; customerId?: string; onSaved: (number: number) => void; t: Translate }) {
   const [text, setText] = useState("");
   const [invoice, setInvoice] = useState<ReturnableInvoice | null>(null);
   const [kind, setKind] = useState<keyof typeof returnKinds>("change");
@@ -35,8 +35,8 @@ export default function ReturnForm({ invoices, customerId, onSaved, t }: { invoi
     const next = data as ReturnableInvoice | null;
     if (error) {
       console.error("No se pudo buscar la factura.", error);
-      setErrorMessage("No se pudo buscar la factura. Inténtalo otra vez.");
-    } else if (!next) setErrorMessage("No existe una factura entregada con ese número.");
+      setErrorMessage(t("No se pudo buscar la factura. Inténtalo otra vez."));
+    } else if (!next) setErrorMessage(t(isCustomer ? "No encontramos una factura entregada tuya con ese número." : "No existe una factura entregada con ese número."));
     else if (customerId && next.customer_id !== customerId) setErrorMessage(`Esa factura es de ${next.customer}, no de este cliente.`);
     else choose(next);
   }
@@ -63,13 +63,14 @@ export default function ReturnForm({ invoices, customerId, onSaved, t }: { invoi
 
   return (
     <form className="return-form" onSubmit={(event) => void save(event)}>
-      {invoices
-        ? <label className="staff-field">{t("Factura")}<select required value={invoice?.invoice_number ?? ""} onChange={(event) => choose(invoices.find((item) => item.invoice_number === Number(event.target.value)) ?? null)}><option value="" disabled>{t("Elige la factura")}</option>{invoices.map((item) => <option key={item.invoice_number} value={item.invoice_number}>{invoiceName(item.invoice_number)}</option>)}</select></label>
-        : <div className="return-search"><label className="staff-field">Número de factura<input required inputMode="numeric" autoComplete="off" placeholder="F-000123" value={text} onChange={(event) => { setText(event.target.value); if (invoice) choose(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void find(); } }} /></label><button className="staff-button is-light" type="button" disabled={busy || !text.trim()} onClick={() => void find()}>Buscar</button></div>}
-      {invoice?.expired && <p className="voucher-alert" role="alert">La factura de {invoice.customer} venció para cambios el {shortDate(invoice.until)}. Solo se permiten {returnDays} días.</p>}
+      <div className="return-search"><label className="staff-field">{t("Número de factura")}<input required inputMode="numeric" autoComplete="off" placeholder="F-000123" value={text} onChange={(event) => { setText(event.target.value); if (invoice) choose(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void find(); } }} /></label><button className="staff-button is-light" type="button" disabled={busy || !text.trim()} onClick={() => void find()}>{t("Buscar")}</button></div>
+      {isCustomer && !invoice && !errorMessage && <p><small>{t("Está arriba en tu factura y también en Mis pedidos.")}</small></p>}
+      {invoice?.expired && <p className="voucher-alert" role="alert">{isCustomer
+        ? t("Los {count} días para cambiar esa factura terminaron el {date}. Ya no se puede cambiar.", { count: returnDays, date: shortDate(invoice.until) })
+        : `La factura de ${invoice.customer} venció para cambios el ${shortDate(invoice.until)}. Solo se permiten ${returnDays} días.`}</p>}
       {invoice && !invoice.expired && (
         <>
-          {!invoices && <p><strong>{invoice.customer}</strong> · {invoice.code}</p>}
+          {!isCustomer && <p><strong>{invoice.customer}</strong> · {invoice.code}</p>}
           <p>{t("Puedes pedirlo hasta el {date}.", { date: shortDate(invoice.until) })}</p>
           <label className="staff-field">{t("¿Qué necesitas?")}<select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>{Object.entries(returnKinds).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></label>
           <fieldset><legend>{t("¿Qué vas a enviar y cuántos?")}</legend>

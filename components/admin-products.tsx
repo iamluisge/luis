@@ -8,6 +8,7 @@ import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
 import { colorSamples } from "@/lib/colors";
+import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { productColor } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -19,6 +20,7 @@ type InventoryProduct = {
   name: string;
   description: string;
   category: Category | null;
+  gender: Gender | null;
   retail_price: number | null;
   needs_data: boolean;
   cost_price: number | null;
@@ -73,6 +75,8 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [supplierId, setSupplierId] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [showOnWeb, setShowOnWeb] = useState(false);
+  const [gender, setGender] = useState<Gender | "">("");
+  const [onlyWithoutGender, setOnlyWithoutGender] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
 
   useEffect(() => {
@@ -146,6 +150,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setCostPrice(product?.cost_price == null ? "" : String(Number(product.cost_price)));
     setOptions(emptyOptions);
     setShowOnWeb(false);
+    setGender(product?.gender ?? "");
     setNotice("");
     setErrorMessage("");
   }
@@ -168,6 +173,10 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       return;
     }
 
+    if (!gender) {
+      setErrorMessage("Elige el género: mujer, hombre, unisex o sin género.");
+      return;
+    }
     const pendingReview = aiFieldsProblem(aiFields);
     if (pendingReview) {
       setErrorMessage(pendingReview);
@@ -237,6 +246,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             supplierId,
             costPrice: cost,
             showOnWeb,
+            gender,
           },
           variants: variantsOf(options),
           images: imageRows,
@@ -286,6 +296,20 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     }
   }
 
+  async function changeGender(product: InventoryProduct, value: Gender) {
+    if (!supabase) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { error } = await supabase.rpc("admin_set_product_gender", { p_product: product.id, p_gender: value });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo guardar el género.", error);
+      setErrorMessage("No se pudo guardar el género. Inténtalo otra vez.");
+      return;
+    }
+    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, gender: value } : item));
+  }
+
   async function changeListed(product: InventoryProduct) {
     if (!supabase) return;
     setBusy(true);
@@ -303,7 +327,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -349,6 +373,14 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <ProductAiFields key={formNumber} photoGroups={photoGroupsOf(options).map((group) => options.photos[group] ?? [])} value={aiFields} onChange={setAiFields} />
 
             <fieldset className="inventory-fieldset product-options">
+              <legend>¿Para quién es?</legend>
+              <div className="option-choices">
+                {genders.map((item) => <button key={item.value} type="button" aria-pressed={gender === item.value} onClick={() => setGender(item.value)}>{item.name}</button>)}
+              </div>
+              <p>{gender === "women" ? "Sale en el menú Mujer." : gender === "men" ? "Sale en el menú Hombre." : gender === "unisex" ? "Sale en Mujer y también en Hombre." : gender === "none" ? "No sale en Mujer ni en Hombre, solo en su categoría." : "Elige una opción."}</p>
+            </fieldset>
+
+            <fieldset className="inventory-fieldset product-options">
               <legend>¿Mostrar en la página web?</legend>
               <div className="option-choices">
                 <button type="button" aria-pressed={!showOnWeb} onClick={() => setShowOnWeb(false)}>No mostrar</button>
@@ -373,6 +405,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             </div>
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
+            <label className="staff-check"><input type="checkbox" checked={onlyWithoutGender} onChange={(event) => { setOnlyWithoutGender(event.target.checked); setLimit(listSize); }} />Solo los que faltan por marcar género</label>
             {visible.length === 0 ? (
               <p className="inventory-empty">{inventory.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>
             ) : (
@@ -406,6 +439,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                         <span>Al por mayor: {product.inventory_wholesale_tiers.length === 0 ? "sin precio" : product.inventory_wholesale_tiers.map((tier) => `${tier.min_quantity}+ ${formatPrice(Number(tier.price))}`).join(" · ")}</span>
                       </div>
                       <div className="inventory-product-buttons">
+                        <label className={`product-gender${product.gender ? "" : " is-missing"}`}>Género
+                          <select value={product.gender ?? ""} disabled={busy} aria-label={`Género de ${product.name}`} onChange={(event) => { if (isGender(event.target.value)) void changeGender(product, event.target.value); }}>
+                            <option value="" disabled>Sin marcar</option>
+                            {genders.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
+                          </select>
+                        </label>
                         {product.retail_price === null && <Link className="staff-button is-light" href="/admin/precios">Poner precios</Link>}
                         {product.photos.length > 0 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void changeListed(product)}>{product.web_wanted ? "Quitar de la web" : "Mostrar en la web"}</button>}
                       </div>

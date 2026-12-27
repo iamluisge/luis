@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
+import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
 import CustomerFields from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
+import { MyReviews } from "@/components/product-reviews";
+import ProfilePhoto from "@/components/profile-photo";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -52,6 +56,34 @@ function knownCustomer(user: User, fullName: string): CustomerForm {
   };
 }
 
+const icons = {
+  mail: "M4 6h16v12H4ZM4 7l8 6 8-6",
+  lock: "M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3M12 15v2",
+  eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  hidden: "M4 4l16 16M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.6M6.4 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9M10 10a3 3 0 0 0 4 4",
+  close: "M7 7l10 10M17 7 7 17",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  bag: "M5 8h14l-1 12H6ZM9 8V6a3 3 0 0 1 6 0v2",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6",
+  exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+} as const;
+const Icon = ({ name }: { name: keyof typeof icons }) => <svg className="account-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>;
+
+/** Un campo de correo o usuario. En cuanto tiene algo escrito, sale la X que lo borra entero. */
+function ClearableField({ label, clearLabel, value, onChange, onClear, ...input }: { label: string; clearLabel: string; value: string; onChange: (value: string) => void; onClear?: () => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="account-field">
+      <label htmlFor={input.id}>{label}</label>
+      <div className="account-input">
+        <Icon name="mail" />
+        <input {...input} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} />
+        {value && <button type="button" aria-label={clearLabel} title={clearLabel} onClick={() => { onChange(""); onClear?.(); inputRef.current?.focus(); }}><Icon name="close" /></button>}
+      </div>
+    </div>
+  );
+}
+
 export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -65,7 +97,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
-  const [showAccounts, setShowAccounts] = useState(false);
   const [customer, setCustomer] = useState(emptyCustomer);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -78,7 +109,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
 
   useEffect(() => {
     setRemember(shouldRememberSession());
-    setAccounts(getSavedAccounts());
+    const saved = getSavedAccounts();
+    setAccounts(saved);
+    // El correo de la última cuenta ya sale escrito.
+    if (saved[0]) setEmail((current) => current || usernameOf(saved[0].email) || saved[0].email);
   }, []);
 
   useEffect(() => {
@@ -342,6 +376,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         setAccounts(remember
           ? saveAccount({ email: normalizedEmail, name: "", token: "" })
           : forgetAccount(normalizedEmail));
+        if (remember) void offerToSavePassword(email.trim(), password);
         setPassword("");
         setNotice("Sesión iniciada.");
         return;
@@ -433,17 +468,24 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     }
   }
 
+  /** La contraseña que guardó el navegador; si no hay, queda lista para escribirla. */
+  async function fillPassword() {
+    const found = await askSavedPassword();
+    if (found) {
+      setEmail(found.id);
+      setPassword(found.password);
+      setErrorMessage("");
+    }
+    document.getElementById(found ? "account-submit" : "account-password")?.focus();
+  }
+
   async function enterWithAccount(account: SavedAccount) {
     if (!supabase) return;
-    setShowAccounts(false);
     setEmail(usernameOf(account.email) || account.email);
     setPassword("");
     setNotice("");
     setErrorMessage("");
-    if (!account.token) {
-      document.getElementById("account-password")?.focus();
-      return;
-    }
+    if (!account.token) return fillPassword();
     setBusy(true);
     try {
       setRememberSession(true);
@@ -457,7 +499,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       setAccounts(saveAccount({ ...account, token: "" }));
       if (error) {
         showError("Por seguridad, escribe tu contraseña una vez más. Después podrás volver a entrar sin ella.");
-        document.getElementById("account-password")?.focus();
+        await fillPassword();
       }
     } catch (error) {
       console.error("No se pudo entrar con la cuenta guardada.", error);
@@ -480,8 +522,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setProfile(null);
     setNeedsCode(false);
     setCustomer(emptyCustomer);
-    setEmail("");
-    setAccounts(getSavedAccounts());
+    const saved = getSavedAccounts();
+    setEmail(saved[0] ? usernameOf(saved[0].email) || saved[0].email : "");
+    setAccounts(saved);
     setNotice("Sesión cerrada.");
     setMode("login");
   }
@@ -496,14 +539,24 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           ? t("Nueva contraseña")
           : t("Iniciar sesión");
 
+  const signedIn = user && !choosingPassword && profile && !isStaff;
+  const go = (next: AccountMode) => { setMode(next); setNotice(""); setErrorMessage(""); };
+
   return (
     <div className="drawer-backdrop account-backdrop">
       <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar cuenta")} onClick={onClose} />
       <aside className="cart-drawer account-drawer" role="dialog" aria-modal="true" aria-labelledby="account-title">
-        <div className="drawer-heading">
-          <div><span className="eyebrow">WINKEL</span><h2 id="account-title">{user && !choosingPassword ? t("Mi cuenta") : title}</h2></div>
-          <button className="close-button" type="button" aria-label={t("Cerrar")} onClick={onClose}>×</button>
-        </div>
+        <header className="account-hero">
+          <Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} />
+          <button type="button" aria-label={t("Cerrar")} onClick={onClose}><Icon name="close" /></button>
+          {signedIn ? (
+            <div className="account-person">
+              <ProfilePhoto accountId={user.id} initial={profile.full_name.trim()[0]?.toUpperCase() ?? "W"} t={t} />
+              <div><small id="account-title">{t("Mi cuenta")}</small><h2>{t("Hola,")} {profile.full_name.trim().split(/\s+/)[0] || user.email}</h2></div>
+            </div>
+          ) : <><h2 id="account-title">{title}</h2>{mode === "login" && !user && <p>{t("Tus pedidos, tus puntos y tus apartados en un solo lugar.")}</p>}</>}
+        </header>
+        <div className="account-body">
 
         {!supabase ? (
           <p className="setup-notice">
@@ -514,8 +567,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           </p>
         ) : user && !choosingPassword ? (isStaff || !profile ? <p className="account-role">{t("Cargando…")}</p> :
           <div className="account-content">
-            <p className="account-welcome">{t("Hola,")} <strong>{profile?.full_name || user.email}</strong></p>
-            <p className="account-role">{t("Tipo de cuenta:")} <strong>{t("Cliente")}</strong></p>
             {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
             {needsCode && (
               <form className="order-form account-form" onSubmit={activateCode}>
@@ -526,90 +577,96 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             )}
             {onBackToCart
               ? !needsCode && <button className="primary-button checkout-button" type="button" onClick={onBackToCart}>{t("Volver al carrito")}</button>
-              : <a className="admin-products-link" href="#catalogo" onClick={onClose}>{t("Explorar y comprar en la tienda →")}</a>}
-            {!needsCode && (
-              <details className="account-username">
-                <summary>{profile.username ? <>{t("Usuario:")} <strong>{profile.username}</strong> · {t("Cambiar")}</> : t("Crear un usuario para entrar más fácil")}</summary>
-                <form className="order-form account-form" onSubmit={saveUsername}>
-                  <label>{t(profile.username ? "Usuario nuevo" : "Usuario")}<input required {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-                  <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Guardar usuario")}</button>
-                </form>
-              </details>
-            )}
+              : <a className="account-shop" href="#catalogo" onClick={onClose}><Icon name="bag" /><span>{t("Seguir comprando")}</span><Icon name="arrow" /></a>}
             <MyOrders t={t} />
-            <ProblemReport t={t} />
-            <button className="account-secondary" type="button" onClick={() => void signOut()}>{t("Cerrar sesión")}</button>
+            <MyReviews t={t} />
+            <div className="account-menu">
+              {!needsCode && (
+                <details className="account-username">
+                  <summary><Icon name="user" /><span>{profile.username ? <>{t("Usuario:")} <strong>{profile.username}</strong> · {t("Cambiar")}</> : t("Crear un usuario para entrar más fácil")}</span></summary>
+                  <form className="order-form account-form" onSubmit={saveUsername}>
+                    <label>{t(profile.username ? "Usuario nuevo" : "Usuario")}<input required {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+                    <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Guardar usuario")}</button>
+                  </form>
+                </details>
+              )}
+              <ProblemReport t={t} />
+              <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
+            </div>
           </div>
         ) : (
           <>
+            {(mode === "login" || mode === "register") && (
+              <div className="account-tabs" role="group" aria-label={t("Mi cuenta")}>
+                <button type="button" aria-pressed={mode === "login"} onClick={() => go("login")}>{t("Iniciar sesión")}</button>
+                <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
+              </div>
+            )}
+            {mode === "login" && accounts.length > 0 && (
+              <section className="account-saved" aria-labelledby="account-saved-title">
+                <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>
+                <ul>
+                  {accounts.map((account) => {
+                    const login = usernameOf(account.email) || account.email;
+                    return (
+                      <li key={account.email}>
+                        <button type="button" disabled={busy} onClick={() => void enterWithAccount(account)}>
+                          <span className="account-initial" aria-hidden="true">{(account.name || login)[0].toUpperCase()}</span>
+                          <span><strong>{account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
+                        </button>
+                        <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: login })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "register" && (
                 <>
                   <CustomerFields value={customer} onChange={setCustomer} t={t} />
                   <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-                  <label>{t("Correo electrónico")}<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-                  <label>{t("Confirma tu correo")}<input required type="email" autoComplete="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} /></label>
+                  <ClearableField id="account-email" label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} />
+                  <ClearableField id="account-confirm" label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={confirmEmail} onChange={setConfirmEmail} />
                 </>
               )}
               {mode !== "register" && (
-                <div
-                  className="account-email-field"
-                  onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setShowAccounts(false); }}
-                  onKeyDown={(event) => { if (event.key === "Escape") setShowAccounts(false); }}
-                >
-                  <label>{t(mode === "login" ? "Correo electrónico o usuario" : "Correo electrónico")}<input required type={mode === "login" ? "text" : "email"} inputMode="email" autoCapitalize="none" spellCheck={false} name="email" autoComplete="username" value={email} onFocus={() => setShowAccounts(true)} onClick={() => setShowAccounts(true)} onChange={(event) => { setEmail(event.target.value); setShowAccounts(false); }} /></label>
-                  {mode === "login" && showAccounts && accounts.length > 0 && (
-                    <ul className="account-saved" aria-label={t("Cuentas guardadas")} onMouseDown={(event) => event.preventDefault()}>
-                      {accounts.map((account) => (
-                        <li key={account.email}>
-                          <button type="button" disabled={busy} onClick={() => void enterWithAccount(account)}>
-                            <strong>{account.name || usernameOf(account.email) || account.email}</strong>
-                            <small>{account.name ? usernameOf(account.email) || account.email : ""}{account.token ? "" : ` ${t("Pide contraseña")}`}</small>
-                          </button>
-                          <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: usernameOf(account.email) || account.email })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                <ClearableField id="account-email" label={t(mode === "login" ? "Correo electrónico o usuario" : "Correo electrónico")} clearLabel={t("Borrar")} required type={mode === "login" ? "text" : "email"} inputMode="email" autoCapitalize="none" spellCheck={false} name="email" autoComplete="username" value={email} onChange={setEmail} onClear={() => { setPassword(""); setErrorMessage(""); }} />
               )}
               {(mode === "login" || mode === "register" || mode === "new-password") && (
-                <div className="account-password-field">
+                <div className="account-field">
                   <label htmlFor="account-password">{mode === "new-password" ? t("Nueva contraseña") : t("Contraseña")}</label>
-                  <div className="account-password-input">
+                  <div className="account-input">
+                    <Icon name="lock" />
                     <input id="account-password" name="password" required type={showPassword ? "text" : "password"} minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} />
                     <button type="button" aria-label={showPassword ? t("Ocultar contraseña") : t("Mostrar contraseña")} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
-                      {showPassword ? t("Ocultar") : t("Mostrar")}
+                      <Icon name={showPassword ? "hidden" : "eye"} />
                     </button>
                   </div>
                 </div>
               )}
               {mode === "login" && (
-                <label className="account-remember">
-                  <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-                  {t("Recordar mi sesión en este dispositivo")}
-                </label>
+                <div className="account-row">
+                  <label className="account-remember"><input type="checkbox" role="switch" checked={remember} onChange={(event) => setRemember(event.target.checked)} />{t("Recordar mi sesión")}</label>
+                  <button type="button" onClick={() => go("forgot")}>{t("Olvidé mi contraseña")}</button>
+                </div>
               )}
-              <button className="primary-button checkout-button" type="submit" disabled={busy}>
-                {busy ? t("Un momento…") : mode === "register" ? t("Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Iniciar sesión")}
+              <button id="account-submit" className="account-submit" type="submit" disabled={busy}>
+                {busy && <span className="account-spinner" aria-hidden="true" />}{busy ? t("Un momento…") : mode === "register" ? t("Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Entrar")}{!busy && <Icon name="arrow" />}
               </button>
             </form>
             <div className="account-links">
-              {mode === "login" && <>
-                <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>{t("Olvidé mi contraseña")}</button>
-                <button type="button" onClick={() => { setMode("verify"); setNotice(""); setErrorMessage(""); }}>{t("Reenviar verificación")}</button>
-                <button type="button" onClick={() => { setMode("register"); setNotice(""); setErrorMessage(""); }}>{t("Crear cuenta de cliente")}</button>
-              </>}
-              {mode !== "login" && mode !== "new-password" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>{t("Volver a iniciar sesión")}</button>}
-              {mode === "new-password" && <button type="button" onClick={() => { setMode("forgot"); setNotice(""); setErrorMessage(""); }}>{t("Solicitar otro enlace")}</button>}
-              {mode === "register" && <button type="button" onClick={() => { setMode("login"); setNotice(""); setErrorMessage(""); }}>{t("¿Ya tienes cuenta? Inicia sesión")}</button>}
+              {mode === "login" && <button type="button" onClick={() => go("verify")}>{t("¿No te llegó el correo de verificación?")}</button>}
+              {(mode === "verify" || mode === "forgot") && <button type="button" onClick={() => go("login")}>{t("Volver a iniciar sesión")}</button>}
+              {mode === "new-password" && <button type="button" onClick={() => go("forgot")}>{t("Solicitar otro enlace")}</button>}
             </div>
             {mode === "register" && <p className="account-footnote">{t("La cuenta solo estará disponible después de verificar tu correo.")}</p>}
           </>
         )}
 
-        {errorMessage && <p className="account-message account-error" role="alert">{t(errorMessage)}</p>}
+        {errorMessage && <p key={errorMessage} className="account-message account-error" role="alert">{t(errorMessage)}</p>}
         {notice && !(user && !choosingPassword && profile && !isStaff) && <p className="account-message account-success" role="status">{t(notice)}</p>}
+        </div>
       </aside>
       {cancelledNotice}
     </div>

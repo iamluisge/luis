@@ -2,16 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Image from "next/image";
-import { categories, departments, products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
+import { categories, products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
 import AccountPanel from "@/components/account-panel";
 import CartBenefits from "@/components/cart-benefits";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
+import DrawerHero, { DrawerPicks } from "@/components/drawer-hero";
 import FavoritesPanel from "@/components/favorites-panel";
-import ProblemReport from "@/components/problem-report";
+import ProductReviews from "@/components/product-reviews";
+import { Stars } from "@/components/stars";
+import ReturnPolicy from "@/components/return-policy";
+import StoreFooter from "@/components/store-footer";
+import StoreMenu from "@/components/store-menu";
+import { isGender, storeSections } from "@/lib/store-sections";
+import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
 import { RejectedPayment } from "@/components/my-orders";
 import StockAlerts, { type StockAlert } from "@/components/stock-alerts";
-import ColorCircle from "@/components/color-circle";
+import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
+import ColorCircle, { isSingleColor } from "@/components/color-circle";
 import { compressPhoto } from "@/lib/photo";
 import { daysSince, reminderDays, reservedUntil } from "@/lib/orders";
 import { longDay } from "@/lib/calendar";
@@ -28,19 +36,6 @@ import { isRegionCode, regionCodes, regions, translate, type Language, type Regi
 
 type CategoryFilter = Category | "Todo";
 
-const homeCategories: readonly Category[] = departments.find((department) => department.name === "Hogar")!.categories;
-const electronicCategories: readonly Category[] = departments.find((department) => department.name === "Electrónica")!.categories;
-
-// El menú de arriba. Cada nombre lleva su traducción en lib/i18n.ts.
-const storeSections = [
-  { name: "Todo", includes: () => true },
-  { name: "Hogar", includes: (product: Product) => homeCategories.includes(product.category) },
-  { name: "Cocina", includes: (product: Product) => product.category === "Cocina y comedor" },
-  { name: "Electrodomésticos", includes: (product: Product) => product.category === "Electrodomésticos" || product.category === "Climatización y abanicos" },
-  { name: "Electrónica", includes: (product: Product) => electronicCategories.includes(product.category) },
-  { name: "Juguetes", includes: (product: Product) => product.category === "Juguetes y juegos" },
-  { name: "Ofertas", includes: (product: Product) => product.offerPrice !== undefined },
-];
 type ProductSelection = { color: string; design: string; size: string; photoIndex: number };
 
 const formatPrice = (amount: number) =>
@@ -72,6 +67,20 @@ function selectionFor(product: Product, requested?: Partial<ProductSelection>): 
   return { color, design, size, photoIndex };
 }
 
+/** Los círculos de la tarjeta: los colores o, si no viene por color, los diseños que tienen foto. */
+function cardOptions(product: Product) {
+  const variants = product.variants ?? [];
+  const colors = uniqueOptions(variants.map((variant) => variant.color));
+  const kind = colors.length > 0 ? "color" as const : "design" as const;
+  const names = kind === "color" ? colors : uniqueOptions(variants.map((variant) => variant.design));
+  const options = names.flatMap((name) => {
+    const [photo] = photosFor(product, { color: "", design: "", [kind]: name });
+    return photo ? [{ kind, name, photo }] : [];
+  });
+  return options.length > 1 ? options : [];
+}
+const cardOptionLimit = 12;
+
 function cartLineKey(productId: string, selection: ProductSelection) {
   if (!selection.color && !selection.design && !selection.size) return productId;
   return `${productId}::${encodeURIComponent(selection.color)}::${encodeURIComponent(selection.design)}::${encodeURIComponent(selection.size)}`;
@@ -100,6 +109,17 @@ function stateOf(variants: Product["variants"]): "" | "Reservado" | "Agotado" {
   if (!variants?.length || variants.some((variant) => variant.stock > 0)) return "";
   return variants.some((variant) => variant.reserved) ? "Reservado" : "Agotado";
 }
+
+const badgeStyles: Record<string, { style: string; icon?: string }> = {
+  "Más vendido": { style: "is-hot", icon: "🔥" },
+  "Se vende rápido": { style: "is-hot", icon: "⚡" },
+  "En tendencia": { style: "is-dark", icon: "📈" },
+  "Nuevo": { style: "is-dark", icon: "✨" },
+  "Pocas unidades": { style: "is-low" },
+  "Oferta": { style: "is-hot" },
+  "Liquidación": { style: "is-hot" },
+  "Combo": { style: "is-dark", icon: "🎁" },
+};
 
 const productPhotos: Record<string, string> = {
   "termo-nomada": "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=85",
@@ -177,6 +197,10 @@ function CountryFlag({ country }: { country: RegionCode }) {
 export default function Storefront() {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("Todo");
   const [activeSection, setActiveSection] = useState(storeSections[0]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const [view, setView] = useState<CatalogView>(initialView);
+  const [columns, setColumns] = useState<3 | 4>(4);
   const [search, setSearch] = useState("");
   const [favoriteProductIds, setFavoriteProductIds] = useState<Set<string>>(() => new Set());
   const [favoritesOpen, setFavoritesOpen] = useState(false);
@@ -213,6 +237,7 @@ export default function Storefront() {
   const regionSelectorRef = useRef<HTMLDivElement>(null);
   const quickViewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const quickViewCloseRef = useRef<HTMLButtonElement>(null);
+  const ratings = useRatings();
   const openAccount = useCallback(() => setAccountOpen(true), []);
   const refreshCatalog = useCallback(() => setCatalogVersion((version) => version + 1), []);
   const closeAccount = useCallback(() => setAccountOpen(false), []);
@@ -326,12 +351,20 @@ export default function Storefront() {
             name: item.name,
             description: item.description,
             category: item.category as Category,
+            gender: isGender(item.gender) ? item.gender : undefined,
             price: item.price,
             offerPrice: typeof item.offerPrice === "number" ? item.offerPrice : undefined,
             emoji: "📦",
             color: "sand",
             offerEndsAt: typeof item.offerEndsAt === "string" ? item.offerEndsAt : undefined,
-            badge: typeof item.offerPrice === "number" ? offerNames[item.offerKind === "clearance" ? "clearance" : "offer"] : item.isHot === true ? "🔥 Más vendido" : item.isNew === true ? "Nuevo" : undefined,
+            badges: [
+              typeof item.offerPrice === "number" && offerNames[item.offerKind === "clearance" ? "clearance" : "offer"],
+              item.isLow === true && "Pocas unidades",
+              item.isHot === true && "Más vendido",
+              item.isFast === true && "Se vende rápido",
+              item.isTrending === true && "En tendencia",
+              item.isNew === true && "Nuevo",
+            ].filter((badge) => badge !== false),
             variants,
             photos,
           }];
@@ -493,6 +526,19 @@ export default function Storefront() {
     if (accountCode) void loadStockAlerts();
     else setStockAlerts([]);
   }, [accountCode, loadStockAlerts]);
+  // Quien ya hizo un pedido conoce las condiciones del por mayor. "null": todavía no se sabe.
+  const [hasOrdered, setHasOrdered] = useState<boolean | null>(null);
+  useEffect(() => {
+    setHasOrdered(null);
+    if (!accountCode) return;
+    let active = true;
+    void getSupabaseBrowserClient()!.rpc("my_orders").then(({ data, error }) => {
+      if (error) console.error("No se pudo saber si el cliente ya compró.", error);
+      else if (active) setHasOrdered((data as { status: string }[]).some((order) => order.status !== "cancelled" && order.status !== "voided"));
+    });
+    return () => { active = false; };
+  }, [accountCode, placedOrder]);
+  const isFirstPurchase = !hasSession || (!pricesLoading && (!accountCode || hasOrdered === false));
   const arrivedAlerts = stockAlerts.filter((alert) => alert.stock > 0);
 
   const longDate = (date: string) => new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "America/Santo_Domingo" }).format(new Date(date));
@@ -534,6 +580,11 @@ export default function Storefront() {
     : 0;
   const quickViewVariants = quickViewProduct?.variants ?? [];
   const quickViewColors = uniqueOptions(quickViewVariants.map((variant) => variant.color));
+  const prints = quickViewColors.filter((color) => !isSingleColor(color));
+  const quickViewColorGroups = (prints.length === 0 || prints.length === quickViewColors.length
+    ? [{ name: "Color", colors: quickViewColors }]
+    : [{ name: "Lisos", colors: quickViewColors.filter((color) => !prints.includes(color)) }, { name: "Estampados", colors: prints }]
+  ).filter((group) => group.colors.length > 0);
   const quickViewColorVariants = quickViewVariants.filter((variant) => variant.color === quickViewSelection?.color);
   const quickViewDesigns = uniqueOptions(quickViewColorVariants.map((variant) => variant.design));
   const quickViewDesignVariants = quickViewColorVariants.filter((variant) => variant.design === quickViewSelection?.design);
@@ -632,7 +683,7 @@ export default function Storefront() {
     setQuantity(key, quantity);
   }
 
-  function updateProductSelection(product: Product, selection: ProductSelection) {
+  function updateProductSelection(product: Product, selection: Partial<ProductSelection>) {
     setSelectionByProduct((current) => ({ ...current, [product.id]: selectionFor(product, selection) }));
   }
 
@@ -658,13 +709,23 @@ export default function Storefront() {
     setQuickViewQuantity(1);
   }
 
-  const favorites = availableProducts.filter((product) => favoriteProductIds.has(product.id)).map((product) => {
+  function pickOf(product: Product) {
     const selection = selectionFor(product, selectionByProduct[product.id]);
-    const waitingFor = new Set(stockAlerts.map((alert) => alert.variant_id));
     return {
       product,
       photo: (photosFor(product, selection)[0] ?? product.photos?.[0])?.url ?? productPhotos[product.id],
       price: formatPrice(unitPrice(product, 1)),
+    };
+  }
+  /** Lo que todavía no está en la bolsa ni en favoritos, empezando por lo que hay disponible. */
+  const picks = availableProducts
+    .filter((product) => !favoriteProductIds.has(product.id) && !cartLines.some((line) => line.product.id === product.id) && stateOf(product.variants) === "")
+    .slice(0, 6).map(pickOf);
+
+  const favorites = availableProducts.filter((product) => favoriteProductIds.has(product.id)).map((product) => {
+    const waitingFor = new Set(stockAlerts.map((alert) => alert.variant_id));
+    return {
+      ...pickOf(product),
       state: stateOf(product.variants),
       waiting: (product.variants ?? []).every((variant) => waitingFor.has(variant.id ?? "")),
     };
@@ -761,6 +822,15 @@ export default function Storefront() {
     setOrderError("");
   }
 
+  // En la búsqueda por foto manda el parecido: no se ordena ni se filtra.
+  const shownProducts = photoSearchState === "idle" ? applyView(productsToDisplay, view, (product) => unitPrice(product, 1), t) : productsToDisplay;
+
+  // Como mucho dos, para que no tapen la foto.
+  const badgesOf = (product: Product) => {
+    const state = stateOf(product.variants);
+    return state ? [state] : [...(product.badges ?? []), ...(promotionsOf(product.id).length > 0 ? ["Combo"] : [])].slice(0, 2);
+  };
+
   const promoTexts = [
     t("Órdenes desde {minimum}: envío GRATIS + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent }),
     t("En productos sin oferta"),
@@ -779,6 +849,9 @@ export default function Storefront() {
         </div>
       </section>
       <header className="site-header">
+        <button className="header-icon menu-button" type="button" aria-label={t("Abrir el menú")} onClick={() => setMenuOpen(true)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h12M3 17h18" /></svg>
+        </button>
         <div className="header-search">
           <div className="search-tools">
             <label className="search-box">
@@ -817,7 +890,7 @@ export default function Storefront() {
         {/* Se carga de nuevo para salir de cualquier búsqueda o categoría. El personal sigue viendo la tienda. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="wordmark" href="/" aria-label={t("Winkel, inicio")} onClick={(event) => { if (isStorePreview()) event.currentTarget.href = "/?ver=tienda"; }}>
-          <Image className="brand-logo" src="/winkel-logo.png" alt="winkel" width={116} height={50} priority />
+          <Image className="brand-logo" src="/winkel-logo.svg" alt="winkel" width={680} height={220} priority />
         </a>
         <div className="header-actions">
           <button className="header-icon account-button" type="button" aria-label={t("Mi cuenta")} title={t("Mi cuenta")} onClick={openAccount}>
@@ -867,42 +940,42 @@ export default function Storefront() {
           </button>
         </div>
       </header>
-      <nav className="store-nav" aria-label={t("Categorías")}>
-        {storeSections.map((section) => (
-          <button
-            key={section.name}
-            className={section.name === "Ofertas" ? "store-nav-offers" : undefined}
-            type="button"
-            aria-pressed={activeSection === section}
-            onClick={() => {
-              setActiveSection(section);
-              setActiveCategory("Todo");
-              setSearch("");
-              clearPhotoSearch();
-            }}
-          >
-            {t(section.name)}
-          </button>
-        ))}
-      </nav>
+      <StoreMenu
+        products={availableProducts}
+        active={activeSection}
+        onChoose={(section, category) => {
+          setActiveSection(section);
+          setView({ ...initialView, sort: view.sort });
+          setActiveCategory(category ?? "Todo");
+          setSearch("");
+          clearPhotoSearch();
+        }}
+        pickOf={pickOf}
+        onSee={showProduct}
+        mobileOpen={menuOpen}
+        onCloseMobile={closeMenu}
+        t={t}
+      />
+
+      {activeSection === storeSections[0] && !search && photoSearchState === "idle" && (
+        <div className="store-banner"><Image src="/banner-winkel.webp" alt="" fill priority quality={90} sizes="(max-width: 760px) 700px, 100vw" /></div>
+      )}
 
       <section className="catalog" id="catalogo">
-        <div className="catalog-tools">
-          {shownCategories.map((category) => (
-            <button
-              key={category}
-              className={`filter-pill category-pill${activeCategory === category ? " selected" : ""}`}
-              type="button"
-              aria-pressed={activeCategory === category}
-              onClick={() => {
-                setActiveCategory(category);
-                clearPhotoSearch();
-              }}
-            >
-              {t(category)}
-            </button>
-          ))}
-        </div>
+        {photoSearchState === "idle" && (
+          <CatalogTools
+            products={visibleProducts}
+            count={shownProducts.length}
+            view={view}
+            onChange={setView}
+            categories={shownCategories}
+            category={activeCategory}
+            onCategory={(category) => setActiveCategory(category as CategoryFilter)}
+            columns={columns}
+            onColumns={setColumns}
+            t={t}
+          />
+        )}
 
         {promotions.length > 0 && photoSearchState === "idle" && !search && (
           <ul className="promo-strip" aria-label={t("Combos de hoy")}>
@@ -945,13 +1018,16 @@ export default function Storefront() {
             <p>{t("Prueba con otra foto o mira todo el catálogo.")}</p>
             <button type="button" onClick={clearPhotoSearch}>{t("Ver todos los artículos")}</button>
           </div>
-        ) : productsToDisplay.length > 0 ? (
-          <div className="product-grid">
-            {productsToDisplay.map((product) => {
-              const selection = selectionFor(product, selectionByProduct[product.id]);
+        ) : shownProducts.length > 0 ? (
+          <div className={`product-grid${columns === 3 ? " is-large" : ""}`}>
+            {shownProducts.map((product) => {
+              // Si se filtró por color, la tarjeta enseña ese color.
+              const selection = selectionFor(product, selectionByProduct[product.id] ?? { color: view.colors.find((color) => product.variants?.some((variant) => variant.color === color)) });
               const colorPhotos = photosFor(product, selection);
               const selectedPhoto = colorPhotos[selection.photoIndex];
               const productImage = selectedPhoto?.url ?? productPhotos[product.id];
+              const options = cardOptions(product);
+              const price = unitPrice(product, 1);
 
               return (
                 <article className="product-card" key={product.id}>
@@ -961,7 +1037,7 @@ export default function Storefront() {
                       : <span className="product-emoji">{product.emoji}</span>}
                     {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
                       ? <span className="product-badge is-exact">{t("El mismo artículo")}</span>
-                      : (stateOf(product.variants) || product.badge || promotionsOf(product.id).length > 0) && <span className="product-badge">{t(stateOf(product.variants) || product.badge || "Combo")}</span>}
+                      : <div className="product-badges">{badgesOf(product).map((badge) => <span className={`product-badge ${badgeStyles[badge]?.style ?? ""}`} key={badge}>{badgeStyles[badge]?.icon && <span aria-hidden="true">{badgeStyles[badge].icon}</span>}{t(badge)}</span>)}</div>}
                     <button
                       className={`product-favorite-button${favoriteProductIds.has(product.id) ? " is-favorite" : ""}`}
                       type="button"
@@ -973,8 +1049,23 @@ export default function Storefront() {
                     </button>
                   </div>
                   <div className="product-info">
+                    {options.length > 0 && (
+                      <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
+                        {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
+                          <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => updateProductSelection(product, { [kind]: name })}>
+                            {kind === "color"
+                              ? <ColorCircle name={name} photo={photo.url} swatch={photo.swatch} />
+                              : <span className="design-sample"><Image src={photo.url} alt="" width={48} height={48} /></span>}
+                          </button>
+                        ))}
+                        {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
+                      </div>
+                    )}
                     <div className="product-title-row"><h3>{t(product.name)}</h3></div>
-                    <strong className="product-price">{product.offerPrice !== undefined && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(unitPrice(product, 1))}</strong>
+                    {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
+                    <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
+                    {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
+                    {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
                     <button
                       className="product-add-button"
                       type="button"
@@ -988,7 +1079,7 @@ export default function Storefront() {
             })}
           </div>
         ) : photoSearchState === "searching" ? null : publishedProducts === null ? <p>{t("Cargando…")}</p> : (
-          <div className="empty-search"><strong>{t(search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); setActiveSection(storeSections[0]); clearPhotoSearch(); }}>{t("Ver todos")}</button></div>
+          <div className="empty-search"><strong>{t(visibleProducts.length > 0 ? "Ningún artículo cumple esos filtros" : search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); setActiveSection(storeSections[0]); setView({ ...initialView, sort: view.sort }); clearPhotoSearch(); }}>{t("Ver todos")}</button></div>
         )}
       </section>
 
@@ -1036,19 +1127,20 @@ export default function Storefront() {
               <span className="eyebrow">{t("DETALLES DEL PRODUCTO")}</span>
               <span className="quick-view-category">{t(quickViewProduct.category)}</span>
               <h2 id="quick-view-title">{t(quickViewProduct.name)}</h2>
-              <strong className="quick-view-price">{quickViewPrice < quickViewProduct.price && <del>{formatPrice(quickViewProduct.price)}</del>} {formatPrice(quickViewPrice)}</strong>
+              <strong className={`quick-view-price${quickViewPrice < quickViewProduct.price ? " is-lower" : ""}`}>{quickViewPrice < quickViewProduct.price && <del>{formatPrice(quickViewProduct.price)}</del>} {formatPrice(quickViewPrice)}</strong>
+              {ratings[quickViewProduct.id] && <span className="card-rating"><Stars value={ratings[quickViewProduct.id].average} label={t("{value} de 5 estrellas", { value: ratings[quickViewProduct.id].average })} /> {ratings[quickViewProduct.id].average.toFixed(1)} <small>({ratings[quickViewProduct.id].count})</small></span>}
               {customer?.wholesale
                 ? <p className="cart-price-note is-active" role="status">✓ {t("Precio al por mayor")}</p>
-                : customer?.price_type !== "retail" && <p className="cart-price-note">{t("Desde {count} artículos, iguales o distintos, todo te sale al por mayor.", { count: wholesaleMinimum })}</p>}
+                : isFirstPurchase && customer?.price_type !== "retail" && <p className="cart-price-note">{t("Desde {count} artículos, iguales o distintos, todo te sale al por mayor.", { count: wholesaleMinimum })}</p>}
               {quickViewProduct.offerEndsAt && <p className="cart-price-note is-active">{t("Oferta válida hasta el {date}.", { date: longDate(quickViewProduct.offerEndsAt) })}</p>}
               {promotionsOf(quickViewProduct.id).map((promotion) => <p className="cart-price-note is-active" key={promotion.id}><span aria-hidden="true">🎁</span> {t(promotion.name)}</p>)}
               <p className="quick-view-description">{t(quickViewProduct.description)}</p>
 
-              {quickViewColors.length > 0 && (
-                <fieldset className="quick-view-option">
-                  <legend>{t("Color")} <strong>{t(quickViewSelection.color)}</strong></legend>
+              {quickViewColorGroups.map(({ name, colors }) => (
+                <fieldset className="quick-view-option" key={name}>
+                  <legend>{t(name)}: <strong>{colors.includes(quickViewSelection.color) && t(quickViewSelection.color)}</strong></legend>
                   <div className="quick-view-choices color-choices">
-                    {quickViewColors.map((color) => {
+                    {colors.map((color) => {
                       const [photo] = photosFor(quickViewProduct, { color, design: "" });
                       const state = stateOf(quickViewVariants.filter((variant) => variant.color === color));
                       return (
@@ -1067,11 +1159,11 @@ export default function Storefront() {
                     })}
                   </div>
                 </fieldset>
-              )}
+              ))}
 
               {quickViewDesigns.length > 0 && (
                 <fieldset className="quick-view-option">
-                  <legend>{!/^diseño/i.test(quickViewSelection.design) && t("Diseño")} <strong>{t(quickViewSelection.design)}</strong></legend>
+                  <legend>{!/^diseño/i.test(quickViewSelection.design) && `${t("Diseño")}: `}<strong>{t(quickViewSelection.design)}</strong></legend>
                   <div className={`quick-view-choices${designPhotos ? " color-choices design-choices" : ""}`}>
                     {quickViewDesigns.map((design, index) => {
                       const state = stateOf(quickViewColorVariants.filter((variant) => variant.design === design));
@@ -1095,8 +1187,8 @@ export default function Storefront() {
 
               {quickViewSizes.length > 0 && (
                 <fieldset className="quick-view-option">
-                  <legend>{t("Talla")} <strong>{quickViewSelection.size}</strong></legend>
-                  <div className="quick-view-choices">
+                  <legend>{t("Talla")}: <strong>{quickViewSelection.size}</strong></legend>
+                  <div className="quick-view-choices size-choices">
                     {quickViewSizes.map((size) => {
                       const variant = quickViewDesignVariants.find((item) => item.size === size);
                       return (
@@ -1113,6 +1205,9 @@ export default function Storefront() {
                       );
                     })}
                   </div>
+                  {quickViewVariant && stateOf([quickViewVariant]) === "Agotado" && (
+                    <p className="size-out">{t("¿Talla agotada?")} <button type="button" onClick={() => { setQuickViewProduct(null); setActiveSection(storeSections[0]); setSearch(""); clearPhotoSearch(); setView({ ...initialView, sizes: [quickViewSelection.size], available: true }); setActiveCategory(quickViewProduct.category); }}>{t("Ver artículos parecidos en esa talla")}</button></p>
+                  )}
                 </fieldset>
               )}
 
@@ -1168,6 +1263,7 @@ export default function Storefront() {
                   )}
                 </div>
               </div>
+              <ProductReviews productId={quickViewProduct.id} rating={ratings[quickViewProduct.id]} signedIn={hasSession} t={t} />
             </div>
           </section>
         </div>
@@ -1176,7 +1272,7 @@ export default function Storefront() {
       <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
-      {favoritesOpen && <FavoritesPanel favorites={favorites} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
+      {favoritesOpen && <FavoritesPanel favorites={favorites} picks={picks} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
       {arrivedAlerts.length > 0 && !favoritesOpen && !cartOpen && !accountOpen && !quickViewProduct && <StockAlerts alerts={arrivedAlerts.filter((alert, index) => arrivedAlerts.findIndex((item) => item.product_id === alert.product_id) === index)} onSee={seeArrived} onClose={() => void closeStockAlerts(arrivedAlerts)} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">
@@ -1191,14 +1287,15 @@ export default function Storefront() {
         </div>
       )}
 
-      <footer className="store-footer"><ProblemReport t={t} /></footer>
+      <StoreFooter t={t} />
       <WhatsAppChat product={quickViewProduct} t={t} />
 
       {cartOpen && (
         <div className="drawer-backdrop">
           <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar carrito")} onClick={closeCart} />
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
-            <div className="drawer-heading"><div><span className="eyebrow">{t("TU SELECCIÓN")}</span><h2 id="cart-title">{t("Mi carrito")} <span>({itemCount})</span></h2></div><button className="close-button" type="button" aria-label={t("Cerrar")} onClick={closeCart}>×</button></div>
+            <DrawerHero id="cart-title" title={t("Mi carrito")} count={itemCount} text={cartLines.length > 0 ? t("Lo que elegiste, listo para ti.") : undefined} onClose={closeCart} t={t} />
+            <div className="drawer-body">
             {cartLines.length > 0 ? (
               <>
                 <div className="cart-items">{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {
@@ -1214,7 +1311,7 @@ export default function Storefront() {
                     <div className="cart-item" key={key}>
                       <div className={`cart-item-art ${product.color}`}>
                         {photo
-                          ? <Image src={photo.url} alt="" width={61} height={61} />
+                          ? <Image src={photo.url} alt="" width={240} height={280} />
                           : product.emoji}
                       </div>
                       <div className="cart-item-details">
@@ -1245,6 +1342,7 @@ export default function Storefront() {
                       ? <>✓ {t("Tienes {percent}% de descuento y envío gratis.", { percent: promotionPercent })}</>
                       : t("Añade {missing} más en productos sin oferta y recibe {percent}% de descuento y envío gratis. Es desde {minimum}.", { missing: formatPrice(charges.missing), percent: promotionPercent, minimum: formatPrice(promotionMinimum) })}
                     {cartLines.some((line) => line.product.offerPrice !== undefined) && <> {t("Los productos en oferta no suman ni llevan descuento.")}</>}
+                    {!charges.promotion && <i className="promo-meter" aria-hidden="true"><i style={{ width: `${Math.max(4, Math.min(100, 100 - charges.missing / promotionMinimum * 100))}%` }} /></i>}
                   </p>
                   {guestPromotions.map((promotion) => <p className="cart-price-note is-active" key={promotion.id}><span aria-hidden="true">🎁</span> {t(promotion.name)}. {t("Se aplica al entrar a tu cuenta.")}</p>)}
                   {reserved?.promotions.filter((promotion) => promotion.missing > 0 && promotion.variants.length > 0).map((promotion) => (
@@ -1298,6 +1396,9 @@ export default function Storefront() {
             ) : (
               <div className="empty-cart"><strong>{t("Tu carrito está vacío")}</strong><button className="primary-button" type="button" onClick={closeCart}>{t("Ir a la tienda")}</button></div>
             )}
+            <DrawerPicks picks={picks} onSee={(product) => { closeCart(); showProduct(product); }} t={t} />
+            <ReturnPolicy t={t} onRequest={openAccount} />
+            </div>
           </aside>
         </div>
       )}

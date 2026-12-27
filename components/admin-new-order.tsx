@@ -9,6 +9,7 @@ import CartBenefits from "@/components/cart-benefits";
 import CodeCancelled from "@/components/code-cancelled";
 import ItemPhoto from "@/components/item-photo";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
+import MasterCodeField from "@/components/master-code-field";
 import OrderDeposits from "@/components/order-deposits";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import ProductHolders, { heldStatuses, holderColumns, stateOfHolder, type Holder } from "@/components/product-holders";
@@ -304,11 +305,11 @@ export default function AdminNewOrder() {
   }
 
   /** La vendedora cambia el envío con el código máster: se pide cada vez y vale solo para este apartado. */
-  async function saveShipping() {
-    if (!supabase || !cart || !editingShipping) return;
+  async function saveShipping(code: string) {
+    if (!supabase || !cart || !editingShipping || busy || Number(editingShipping.amount) < 0) return;
     setBusy(true);
     setEditingShipping({ ...editingShipping, error: "" });
-    const { data, error } = await supabase.rpc("set_shipping_with_master_code", { p_order: cart.id, p_shipping: toCharge(editingShipping.amount), p_code: editingShipping.code });
+    const { data, error } = await supabase.rpc("set_shipping_with_master_code", { p_order: cart.id, p_shipping: toCharge(editingShipping.amount), p_code: code });
     setBusy(false);
     const fail = (text: string) => setEditingShipping({ ...editingShipping, code: "", error: text });
     if (error) {
@@ -591,10 +592,10 @@ export default function AdminNewOrder() {
             {staff.role === "seller" && cart && (editingShipping ? (
               <div className="order-charges" role="group" aria-label="Cambiar costo de envío">
                 <label>Envío (RD$)<input autoFocus type="number" inputMode="decimal" min={0} step="0.01" placeholder="Tarifa de su zona" value={editingShipping.amount} onChange={(event) => setEditingShipping({ ...editingShipping, amount: event.target.value })} /></label>
-                <label>Código máster<input type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={editingShipping.code} onChange={(event) => setEditingShipping({ ...editingShipping, code: event.target.value.replace(/\D/g, "") })} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (editingShipping.code && !busy) void saveShipping(); } }} /></label>
+                <MasterCodeField busy={busy} value={editingShipping.code} onChange={(code) => setEditingShipping({ ...editingShipping, code })} onRead={(code) => void saveShipping(code)} />
                 <small>Lo tiene el administrador principal. Vale para este cambio y este pedido; para otro, hay que ponerlo de nuevo.</small>
                 {editingShipping.error && <small className="staff-error" role="alert">{editingShipping.error}</small>}
-                <button className="staff-button" type="button" disabled={busy || !editingShipping.code || Number(editingShipping.amount) < 0} onClick={() => void saveShipping()}>Autorizar</button>
+                <button className="staff-button" type="button" disabled={busy || !editingShipping.code || Number(editingShipping.amount) < 0} onClick={() => void saveShipping(editingShipping.code)}>Autorizar</button>
                 <button className="staff-button is-light" type="button" onClick={() => setEditingShipping(null)}>Volver</button>
               </div>
             ) : <button className="staff-button is-light" type="button" onClick={() => setEditingShipping({ amount: String(charges.shipping), code: "", error: "" })}>Cambiar costo de envío</button>)}

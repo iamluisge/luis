@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { categories, type Category } from "@/app/data/products";
 import type { OfferKind } from "@/lib/offers";
+import { isGender } from "@/lib/store-sections";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -74,6 +75,10 @@ export async function GET(request: NextRequest) {
   if (marksError) console.error("No se pudo saber qué productos son nuevos, están reservados o en oferta.", marksError);
   const offers: Record<string, { price: number; kind: OfferKind; ends_at: string | null }> = marks?.offers ?? {};
 
+  // Sin el género la tienda usa el de la categoría (Ropa de mujer, Ropa de hombre…).
+  const { data: genders, error: gendersError } = await client.rpc("product_genders");
+  if (gendersError) console.error("No se pudo cargar el género de los productos.", gendersError);
+
   if (admin) {
     const { data: costs, error: costsError } = await readAll((from, to) => client
       .from("inventory_product_costs")
@@ -90,6 +95,7 @@ export async function GET(request: NextRequest) {
       products: productsWithImages.map((product) => ({
         ...product,
         cost_price: costByProduct.get(product.id)?.cost_price ?? null,
+        gender: genders?.[product.id] ?? null,
         offer_price: offers[product.id]?.price ?? null,
         supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
       })),
@@ -98,6 +104,9 @@ export async function GET(request: NextRequest) {
 
   const newProducts = new Set<string>(marks?.new);
   const hotProducts = new Set<string>(marks?.hot);
+  const lowProducts = new Set<string>(marks?.low);
+  const fastProducts = new Set<string>(marks?.fast);
+  const trendingProducts = new Set<string>(marks?.trending);
   const reservedVariants = new Set<string>(marks?.reserved);
   const publicProducts = productsWithImages
     .filter((product) => product.is_listed)
@@ -106,12 +115,16 @@ export async function GET(request: NextRequest) {
       name: product.name,
       description: product.description,
       category: product.category,
+      gender: genders?.[product.id],
       price: Number(product.retail_price),
       offerPrice: offers[product.id]?.price,
       offerKind: offers[product.id]?.kind,
       offerEndsAt: offers[product.id]?.ends_at ?? undefined,
       isNew: newProducts.has(product.id),
       isHot: hotProducts.has(product.id),
+      isLow: lowProducts.has(product.id),
+      isFast: fastProducts.has(product.id),
+      isTrending: trendingProducts.has(product.id),
       variants: product.inventory_variants.map((variant) => ({ ...variant, reserved: reservedVariants.has(variant.id) })),
       photos: product.photos,
     }));
@@ -140,7 +153,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Completa los datos del producto y sus opciones.", 400);
   }
 
-  const { id, name, description, category, supplierId, costPrice, showOnWeb } = body.product;
+  const { id, name, description, category, supplierId, costPrice, showOnWeb, gender } = body.product;
   if (
     typeof id !== "string" || !uuidPattern.test(id) ||
     typeof name !== "string" || name.trim().length < 2 || name.trim().length > 160 ||
@@ -153,6 +166,7 @@ export async function POST(request: NextRequest) {
   ) {
     return jsonError("Revisa el nombre, la categoría, el costo, las fotos y las opciones del producto.", 400);
   }
+  if (!isGender(gender)) return jsonError("Elige el género del artículo.", 400);
   if (typeof supplierId !== "string" || !uuidPattern.test(supplierId)) {
     return jsonError("Elige el suplidor del producto.", 400);
   }
@@ -247,6 +261,9 @@ export async function POST(request: NextRequest) {
         : "No se pudo guardar el producto. Revisa la configuración de Supabase.";
     return jsonError(message, error.code === "42501" ? 403 : 500);
   }
+
+  const { error: genderError } = await client.rpc("admin_set_product_gender", { p_product: id, p_gender: gender });
+  if (genderError) console.error("El producto se guardó, pero no su género.", genderError);
 
   // El producto nace oculto; solo se muestra si se pidió.
   if (showOnWeb) {

@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import type { Product } from "@/app/data/products";
+import DrawerHero, { DrawerPicks, type Pick } from "@/components/drawer-hero";
 import RemoveButton from "@/components/remove-button";
 import type { Translate } from "@/lib/i18n";
 
 export type Favorite = { product: Product; photo?: string; price: string; state: "" | "Reservado" | "Agotado"; waiting: boolean };
 
-export default function FavoritesPanel({ favorites, failed, onClose, onSee, onRemove, onNotify, t }: {
+export default function FavoritesPanel({ favorites, picks, failed, onClose, onSee, onRemove, onNotify, t }: {
   favorites: Favorite[];
+  picks: Pick[];
   failed: boolean;
   onClose: () => void;
   onSee: (product: Product) => void;
@@ -20,7 +22,8 @@ export default function FavoritesPanel({ favorites, failed, onClose, onSee, onRe
     <div className="drawer-backdrop">
       <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar")} onClick={onClose} />
       <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="favorites-title">
-        <div className="drawer-heading"><div><span className="eyebrow">WINKEL</span><h2 id="favorites-title">{t("Favoritos")} <span>({favorites.length})</span></h2></div><button className="close-button" type="button" autoFocus aria-label={t("Cerrar")} onClick={onClose}>×</button></div>
+        <DrawerHero id="favorites-title" title={t("Favoritos")} count={favorites.length} text={favorites.length > 0 ? t("Lo que te enamoró, guardado para ti.") : undefined} onClose={onClose} autoFocus t={t} />
+        <div className="drawer-body">
         {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos guardar tu aviso. Inténtalo otra vez.")}</p>}
         {favorites.length === 0 ? (
           <div className="empty-cart"><strong>{t("Todavía no tienes favoritos")}</strong><p>{t("Pulsa el corazón de un producto para guardarlo aquí.")}</p><button className="primary-button" type="button" onClick={onClose}>{t("Ir a la tienda")}</button></div>
@@ -28,10 +31,10 @@ export default function FavoritesPanel({ favorites, failed, onClose, onSee, onRe
           <div className="cart-items">
             {favorites.map(({ product, photo, price, state, waiting }) => (
               <div className="cart-item" key={product.id}>
-                <div className={`cart-item-art ${product.color}`}>{photo ? <Image src={photo} alt="" width={61} height={61} /> : product.emoji}</div>
+                <div className={`cart-item-art ${product.color}`}>{photo ? <Image src={photo} alt="" width={240} height={280} /> : product.emoji}</div>
                 <div className="cart-item-details">
                   <strong>{t(product.name)}</strong>
-                  <span>{price}</span>
+                  <span className="favorite-price">{price}</span>
                   {state && <span className={`favorite-state${state === "Agotado" ? " is-out" : ""}`}>{t(state)}</span>}
                   <div className="favorite-actions">
                     <button type="button" onClick={() => onSee(product)}>{t("Ver producto")}</button>
@@ -43,6 +46,8 @@ export default function FavoritesPanel({ favorites, failed, onClose, onSee, onRe
             ))}
           </div>
         )}
+        <DrawerPicks picks={picks} onSee={onSee} t={t} />
+        </div>
       </aside>
     </div>
   );

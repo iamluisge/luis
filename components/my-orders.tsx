@@ -10,7 +10,7 @@ import type { Translate } from "@/lib/i18n";
 import { dueOf, invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
 import { uploadVoucher } from "@/lib/payments";
 import { changeText, mergeChanges, type OrderChange } from "@/lib/receipt";
-import { returnDays, returnKinds, type ReturnableInvoice, type ReturnRequest } from "@/lib/returns";
+import { returnDays, returnKinds, type ReturnRequest } from "@/lib/returns";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type MyOrder = {
@@ -32,7 +32,7 @@ type MyOrder = {
   delivery_date: string | null;
 };
 /** Lo que devuelve "my_order_extras". */
-type Extras = { changes: (OrderChange & { order_id: string })[]; invoices: ReturnableInvoice[]; returns: ReturnRequest[] };
+type Extras = { changes: (OrderChange & { order_id: string })[]; returns: ReturnRequest[] };
 const returnNames: Record<ReturnRequest["status"], string> = { requested: "El delivery lo recogerá en tu próxima entrega", collected: "Lo recogió el delivery", received: "Recibido en la tienda", cancelled: "Cancelado" };
 const onTheWay = ["confirmed", "collecting", "preparing", "packed"];
 
@@ -167,13 +167,13 @@ export default function MyOrders({ t }: { t: Translate }) {
           </li>
         ))}
       </ul>
-      {extras && (extras.invoices.length > 0 || extras.returns.length > 0) && (
+      {extras && (extras.returns.length > 0 || orders?.some((order) => order.invoice_number)) && (
         <div className="my-returns">
           <h3>{t("Cambios y devoluciones")}</h3>
           {extras.returns.length > 0 && <ul>{extras.returns.map((request) => <li key={request.id}><div><strong>{t(returnKinds[request.kind])} N.º {request.number}</strong></div><small>{request.items.map((item) => `${item.collected ?? item.quantity} × ${itemName(item)}`).join(", ")}</small><small>{t(returnNames[request.status])}</small></li>)}</ul>}
           {requested !== null && <p className="cart-price-note is-active" role="status">✓ {t("Solicitud número {number} registrada. Entrega los artículos al delivery cuando te lleve tu próximo pedido.", { number: requested })}</p>}
-          {extras.invoices.length > 0 && (returning
-            ? <ReturnForm invoices={extras.invoices} t={t} onSaved={(number) => { setReturning(false); setRequested(number); void loadExtras(); }} />
+          {(returning
+            ? <ReturnForm isCustomer t={t} onSaved={(number) => { setReturning(false); setRequested(number); void loadExtras(); }} />
             : <button className="staff-button is-light" type="button" onClick={() => { setRequested(null); setReturning(true); }}>{t("Pedir un cambio o devolución")}</button>)}
           <small>{t("Tienes {count} días desde que recibes tu factura para pedirlo.", { count: returnDays })}</small>
         </div>
