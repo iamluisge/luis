@@ -24,7 +24,7 @@ export default function BestSellers() {
     <section className="staff-card">
       <header><h2>🔥 Lo más vendido</h2><span>Últimos 30 días</span></header>
       {failed && <p className="staff-error" role="alert">No se pudo cargar. Recarga la página.</p>}
-      {products?.length === 0 && <p>Todavía ningún producto llega a 10 unidades vendidas.</p>}
+      {products?.length === 0 && <p>Todavía ningún producto llega a 25 unidades vendidas en 30 días.</p>}
       {products && products.length > 0 && (
         <ol className="best-sellers">
           {products.map((product) => <li key={product.id}><span><strong>{product.name}</strong><small>{product.units.toLocaleString("es-DO")} vendidos · {product.price === null ? "sin precio" : money(Number(product.price))}</small></span><span className={`staff-pill${product.stock === 0 ? " is-out" : ""}`}>{product.stock === 0 ? "Agotado" : `Quedan ${product.stock.toLocaleString("es-DO")}`}</span></li>)}

@@ -394,7 +394,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
 
             <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} /></div>
-            <div {...part("descripcion")}><ProductAiFields key={formNumber} photoGroups={photoGroupsOf(options).map((group) => options.photos[group] ?? [])} value={aiFields} onChange={setAiFields} /></div>
+            <div {...part("descripcion")}><ProductAiFields key={formNumber} photoGroups={[...photoGroupsOf(options).map((group) => options.photos[group] ?? []), options.unplaced]} value={aiFields} onChange={setAiFields} /></div>
 
             <div {...part("genero")}><fieldset className="inventory-fieldset product-options">
               <legend>¿Para quién es? (obligatorio)</legend>

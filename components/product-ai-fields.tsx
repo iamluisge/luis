@@ -60,7 +60,7 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
   const generate = useCallback(async (replaceDescription: boolean, rejected = latest.current.value.rejected, replaceCategory = false) => {
     const supabase = getSupabaseBrowserClient();
     const { photos: chosen, value: before, onChange: change, explanation: explained } = latest.current;
-    if (!supabase || chosen.length === 0 || before.working) return;
+    if (!supabase || (chosen.length === 0 && !explained.trim()) || before.working) return;
     const controller = new AbortController();
     request.current = controller;
     setErrorMessage("");
@@ -123,39 +123,39 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
 
   return (
     <>
-      {value.working && <p className="ai-working" role="status">Mirando las fotos para poner la categoría y la descripción…</p>}
+      {value.working && <p className="ai-working" role="status">{photos.length > 0 ? "Mirando las fotos para poner" : "Escribiendo"} la categoría y la descripción…</p>}
       {errorMessage && <p className="ai-failed" role="alert">{errorMessage}</p>}
 
-      {photos.length > 0 && (
-        <section className="ai-field">
-          <label>¿La IA no acertó? Explícale qué es
-            <textarea
-              maxLength={maxExplanation}
-              rows={3}
-              readOnly={value.working || dictation.listening}
-              value={explanation}
-              onChange={(event) => setExplanation(event.target.value)}
-              placeholder="Ejemplo: es una toalla de cocina para secar platos, no de baño. Es de microfibra y trae un lazo para colgarla."
-            />
-          </label>
-          {dictation.listening && <p className="ai-listening" role="status">Te estoy escuchando… Pulsa «Terminar» cuando acabes.</p>}
-          {dictation.problem && <p className="ai-failed" role="alert">{dictation.problem}</p>}
-          <div>
-            {dictation.supported && (
-              <button
-                className={dictation.listening ? "staff-button ai-mic is-listening" : "staff-button is-light ai-mic"}
-                type="button"
-                disabled={value.working}
-                onClick={() => dictation.listening ? dictation.stop() : dictation.start(explanation)}
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-                {dictation.listening ? "Terminar" : "Hablar"}
-              </button>
-            )}
-            <button className="staff-button" type="button" disabled={value.working || dictation.listening || !explanation.trim()} onClick={() => void generate(true, value.rejected, true)}>{value.working ? "Generando…" : "Generar con mi explicación"}</button>
-          </div>
-        </section>
-      )}
+      <section className="ai-field is-explain">
+        <label>Explícale a la IA qué producto es (opcional)
+          <textarea
+            maxLength={maxExplanation}
+            rows={3}
+            readOnly={value.working || dictation.listening || dictation.writing}
+            value={explanation}
+            onChange={(event) => setExplanation(event.target.value)}
+            placeholder="Ejemplo: es una toalla de cocina para secar platos, no de baño. Es de microfibra y trae un lazo para colgarla."
+          />
+        </label>
+        <p>{dictation.supported ? "Escríbelo o pulsa «Hablar» y díselo." : "Escríbelo aquí."} Con eso escribe la descripción y elige la categoría.</p>
+        {dictation.listening && <p className="ai-listening" role="status">Te estoy escuchando… Pulsa «Terminar» cuando acabes.</p>}
+        {dictation.writing && <p role="status">Escribiendo lo que dijiste…</p>}
+        {dictation.problem && <p className="ai-failed" role="alert">{dictation.problem}</p>}
+        <div>
+          {dictation.supported && (
+            <button
+              className={dictation.listening ? "staff-button ai-mic is-listening" : "staff-button is-light ai-mic"}
+              type="button"
+              disabled={value.working || dictation.writing}
+              onClick={() => dictation.listening ? dictation.stop() : void dictation.start(explanation)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+              {dictation.listening ? "Terminar" : "Hablar"}
+            </button>
+          )}
+          <button className="staff-button" type="button" disabled={value.working || dictation.listening || dictation.writing || !explanation.trim()} onClick={() => void generate(true, value.rejected, true)}>{value.working ? "Generando…" : "Generar con mi explicación"}</button>
+        </div>
+      </section>
 
       <section className={card(value.categoryReview)}>
         <label>Categoría (obligatorio)

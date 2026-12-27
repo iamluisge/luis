@@ -1,78 +1,96 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchRetry } from "@/lib/fetch-retry";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type SpeechResults = ArrayLike<ArrayLike<{ transcript: string }>>;
-type Recognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: { results: SpeechResults }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+/** Hasta dos minutos: sobra para explicar un producto. */
+const longest = 120_000;
 
-const problems: Record<string, string> = {
-  "not-allowed": "El navegador no tiene permiso para usar el micrófono. Permítelo o escribe la explicación.",
-  "service-not-allowed": "Este navegador no deja dictar. Escribe la explicación.",
-  "audio-capture": "No se encontró ningún micrófono. Conéctalo o escribe la explicación.",
-  "no-speech": "No se escuchó nada. Pulsa «Hablar» e inténtalo otra vez.",
-  network: "No hay conexión para dictar. Inténtalo otra vez o escribe la explicación.",
-};
+function microphoneProblem(error: unknown) {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError") return "El navegador no tiene permiso para usar el micrófono. Permítelo en el candado, junto a la dirección, o escribe la explicación.";
+  if (name === "NotFoundError") return "No se encontró ningún micrófono. Conéctalo o escribe la explicación.";
+  if (name === "NotReadableError") return "Otro programa está usando el micrófono. Ciérralo e inténtalo otra vez.";
+  return "No se pudo abrir el micrófono. Escribe la explicación.";
+}
 
-/** Convierte lo que se habla en texto, con el dictado del propio navegador. */
+/** Graba lo que se habla y la inteligencia artificial lo pasa a texto. No depende del dictado del navegador, que muchos no traen. */
 export function useDictation(onText: (text: string) => void) {
   const [supported, setSupported] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [state, setState] = useState<"idle" | "listening" | "writing">("idle");
   const [problem, setProblem] = useState("");
-  const recognition = useRef<Recognition | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const busy = useRef(false);
+  const left = useRef<AbortController | null>(null);
   const report = useRef(onText);
   useEffect(() => { report.current = onText; });
 
   useEffect(() => {
-    const view = window as SpeechWindow;
-    setSupported(window.isSecureContext && Boolean(view.SpeechRecognition ?? view.webkitSpeechRecognition));
+    const controller = new AbortController();
+    left.current = controller;
+    setSupported(window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder === "function");
     return () => {
-      const active = recognition.current;
-      recognition.current = null;
-      active?.abort();
+      controller.abort();
+      if (recorder.current?.state === "recording") recorder.current.stop();
     };
   }, []);
 
-  const stop = useCallback(() => recognition.current?.stop(), []);
+  const stop = useCallback(() => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
+
   /** before: lo que ya estaba escrito; lo hablado se añade detrás. */
-  const start = useCallback((before: string) => {
-    const view = window as SpeechWindow;
-    const Speech = view.SpeechRecognition ?? view.webkitSpeechRecognition;
-    if (!Speech || recognition.current) return;
-    const active = new Speech();
-    active.lang = "es-DO";
-    active.continuous = true;
-    active.interimResults = true;
-    active.onresult = ({ results }) => {
-      if (recognition.current !== active) return;
-      const spoken = Array.from(results, (result) => result[0].transcript.trim()).filter(Boolean).join(" ");
-      report.current([before.trim(), spoken].filter(Boolean).join(" "));
-    };
-    active.onerror = ({ error }) => {
-      if (error !== "aborted") setProblem(problems[error] ?? "No se pudo dictar. Escribe la explicación.");
-    };
-    active.onend = () => {
-      if (recognition.current !== active) return;
-      recognition.current = null;
-      setListening(false);
-    };
+  const start = useCallback(async (before: string) => {
+    const signal = left.current?.signal;
+    if (busy.current || !signal) return;
+    busy.current = true;
     setProblem("");
+    let stream: MediaStream;
     try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      console.warn("No se pudo abrir el micrófono.", error);
+      busy.current = false;
+      if (!signal.aborted) setProblem(microphoneProblem(error));
+      return;
+    }
+    const release = () => stream.getTracks().forEach((track) => track.stop());
+    if (signal.aborted) return release();
+
+    try {
+      const chunks: Blob[] = [];
+      const active = new MediaRecorder(stream, { audioBitsPerSecond: 48_000 });
+      const limit = window.setTimeout(() => { if (active.state === "recording") active.stop(); }, longest);
+      active.ondataavailable = ({ data }) => { if (data.size > 0) chunks.push(data); };
+      active.onstop = async () => {
+        window.clearTimeout(limit);
+        release();
+        recorder.current = null;
+        if (signal.aborted) return;
+        setState("writing");
+        try {
+          const body = new FormData();
+          body.append("audio", new Blob(chunks, { type: active.mimeType }), "voz");
+          const { data } = await getSupabaseBrowserClient()!.auth.getSession();
+          const response = await fetchRetry("/api/dictation", { method: "POST", headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body, signal });
+          const result = await response?.json().catch(() => null) as { text?: string; error?: string } | null;
+          if (!response?.ok || !result?.text) throw new Error(result?.error ?? "No se pudo pasar tu voz a texto. Inténtalo otra vez.");
+          report.current([before.trim(), result.text].filter(Boolean).join(" "));
+        } catch (error) {
+          if (signal.aborted) return;
+          console.warn("No se pudo dictar.", error);
+          setProblem(error instanceof Error && !(error instanceof TypeError) ? error.message : "No se pudo pasar tu voz a texto. Inténtalo otra vez.");
+        }
+        busy.current = false;
+        setState("idle");
+      };
       active.start();
-      recognition.current = active;
-      setListening(true);
-    } catch {
-      setProblem("No se pudo dictar. Escribe la explicación.");
+      recorder.current = active;
+      setState("listening");
+    } catch (error) {
+      console.warn("No se pudo grabar.", error);
+      release();
+      busy.current = false;
+      setProblem(microphoneProblem(error));
     }
   }, []);
 
-  return { supported, listening, problem, start, stop };
+  return { supported, listening: state === "listening", writing: state === "writing", problem, start, stop };
 }
