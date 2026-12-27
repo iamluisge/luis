@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { BenefitProblem } from "@/lib/benefits";
 import type { AppliedPromotion } from "@/lib/offers";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -21,6 +22,13 @@ export type ServerCart = {
   paid: number;
   /** Saldo a favor del cliente: se descuenta solo al confirmar. */
   credit: number;
+  /** Puntos que tiene el cliente y los que se usan aquí, y su cupón. "problem" dice por qué no vale. */
+  points: number;
+  points_minimum: number;
+  use_points: boolean;
+  points_used: number;
+  coupon: { code: string; problem: BenefitProblem | null } | null;
+  coupon_discount: number;
   /** Lo que puso administración a mano; null es automático. */
   shipping_override: number | null;
   discount_override: number | null;
@@ -198,6 +206,17 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     });
   }
 
+  /** Pone o quita los puntos y el cupón: nulo deja lo que había. Si no se puede, falla con el motivo. */
+  async function setBenefits(points: boolean | null, coupon: string | null) {
+    let failure: unknown = null;
+    await enqueue(async () => {
+      const { data, error } = await getSupabaseBrowserClient()!.rpc("set_cart_benefits", { p_points: points, p_coupon: coupon });
+      if (error) failure = error;
+      else showServer(data as ServerCart);
+    });
+    if (failure) throw failure;
+  }
+
   return {
     cart,
     reserved: isReserved ? reserved : null,
@@ -206,6 +225,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     saving: saving > 0,
     setQuantity,
     setVariant,
+    setBenefits,
     clear: () => showServer(null),
   };
 }

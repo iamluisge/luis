@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import LocationMap from "@/components/location-map";
 import { inCountry, placeOf, type Point } from "@/lib/deliveries";
@@ -70,7 +71,7 @@ export default function ShareLocation({ token }: { token: string }) {
 
   return (
     <main className="share-location">
-      <Image src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority />
+      <Link className="share-logo" href="/" aria-label={t("Winkel, inicio")}><Image src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority /></Link>
       {request === undefined && <p role="status">{t("Cargando…")}</p>}
       {request === "failed" && <><h1>{t("No se pudo abrir")}</h1><p>{t("Comprueba tu conexión e inténtalo otra vez.")}</p><button type="button" onClick={() => window.location.reload()}>{t("Reintentar")}</button></>}
       {request === null && <><h1>{t("Este enlace ya no está activo")}</h1><p>{t("El pedido ya se entregó o cambió. Si todavía lo esperas, escríbenos por WhatsApp.")}</p></>}

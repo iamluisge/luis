@@ -2,7 +2,7 @@ import type { ReturnRequest } from "@/lib/returns";
 import { zonePlaces } from "@/lib/zone-places";
 
 export type Point = { lat: number; lng: number };
-export type Attempt = { reason: AttemptReason; detail: string | null; photo_path: string; created_at: string };
+export type Attempt = { reason: AttemptReason; detail: string | null; photo_path: string | null; created_at: string; returned_at?: string | null; returned_by_name?: string | null };
 export const attemptReasons = {
   no_answer: "No contestó",
   not_home: "No había nadie",
@@ -37,6 +37,8 @@ export type Delivery = {
   requested_at: string | null;
   /** Lugar en la ruta organizada. */
   position: number | null;
+  /** Ya validó sus paquetes y firmó que lo recibió. */
+  dispatched?: boolean;
   latitude: number | null;
   longitude: number | null;
   province: string | null;

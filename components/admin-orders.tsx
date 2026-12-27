@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import RevokeInvoice from "@/components/revoke-invoice";
 import EditOrder from "@/components/edit-order";
 import ProofPhoto from "@/components/proof-photo";
 import OrderDeposits from "@/components/order-deposits";
@@ -72,6 +73,7 @@ export default function AdminOrders() {
   const [filters, setFilters] = useState(emptyFilters);
   const [sort, setSort] = useState<Sort>("route");
   const [editing, setEditing] = useState<Order | null>(null);
+  const [revoking, setRevoking] = useState<Order | null>(null);
   const [sending, setSending] = useState<Order | null>(null);
   const [view, setView] = useState<"orders" | "items">("orders");
   const [limit, setLimit] = useState(pageSize);
@@ -222,7 +224,7 @@ export default function AdminOrders() {
     if (error) {
       console.error("No se pudo volver a enviar el pedido.", error);
       setErrorMessage("No se pudo cambiar el pedido. Recarga la página.");
-    } else setNotice(`El pedido ${order.number} sale otra vez${order.assigned_name ? ` con ${order.assigned_name}` : ""}. Puedes cambiarle el delivery.`);
+    } else setNotice(`El pedido ${order.number} sale otra vez${order.assigned_name ? ` con ${order.assigned_name}. Puedes cambiarle el delivery` : ". Dáselo a un delivery en «Asignar pedidos al delivery»"}.`);
     await refresh();
   }
 
@@ -333,7 +335,7 @@ export default function AdminOrders() {
               {order.status === "reserved" && order.source === "store" && !order.saved_at && <small className="order-due">En proceso: sin guardar</small>}
               {order.status === "reserved" && <small className={days >= reminderDays && Number(order.paid) === 0 ? "order-due" : undefined}>{Number(order.paid) > 0 ? `Día ${days} · con abono, no vence` : days >= reminderDays ? `Lleva ${days} días: llama al cliente` : `Día ${days} de ${reservedDays}`}</small>}
               {order.status === "payment_rejected" && order.payment_due_at && <small className="order-due">Hasta el {shortDate(order.payment_due_at)}</small>}
-              {order.status === "packed" && failedAttempt(order) && <small className="order-due">No se entregó: {attemptText(failedAttempt(order)!)}</small>}
+              {order.status === "packed" && failedAttempt(order) && <small className="order-due">{failedAttempt(order)!.returned_at ? "Devuelto a la tienda" : "No se entregó"}: {attemptText(failedAttempt(order)!)}</small>}
               {order.delivery_date && editable.includes(order.status) && <small>Entrega aprox.: {longDay(order.delivery_date)}</small>}
               {order.packages && <small>{order.packages} {order.packages === 1 ? "paquete" : "paquetes"}{order.fragile_sheets > 0 && " · Frágil"}</small>}
             </span>
@@ -359,7 +361,7 @@ export default function AdminOrders() {
               )}
               {isAdmin && (order.status === "reserved" || (order.delivery_method === "delivery" && assignable.includes(order.status))) && <OrderDeposits order={order} canEdit onChanged={() => void refresh()} />}
               {order.customer_order_payments.length > 0 && <button className={`staff-button${inReview(order) ? "" : " is-light"}`} type="button" onClick={() => seeVoucher(order)}>{inReview(order) ? "Revisar comprobante" : "Ver comprobante"}</button>}
-              {isAdmin && hasProof(order) && <button className={`staff-button${order.status === "packed" && failedAttempt(order) ? "" : " is-light"}`} type="button" onClick={() => setProof(order)}>{order.status === "packed" && failedAttempt(order) ? "Ver por qué no se entregó" : "Ver pruebas"}</button>}
+              {isAdmin && hasProof(order) && <button className={`staff-button${order.status === "packed" && failedAttempt(order) ? "" : " is-light"}`} type="button" onClick={() => setProof(order)}>{order.status === "packed" && failedAttempt(order) ? failedAttempt(order)!.returned_at ? "Decidir qué hacer" : "Ver por qué no se entregó" : "Ver pruebas"}</button>}
               {order.status === "payment_review" && !isAdmin && <small>Lo revisa administración.</small>}
               {order.status === "confirmed" && canPack && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir conduce</button>}
               {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "slip", orders: [order] })}>Imprimir factura</button>}
@@ -372,7 +374,8 @@ export default function AdminOrders() {
               {isAdmin && ((order.status === "packed" && order.delivery_method === "delivery") || order.status === "shipped" || order.status === "received") && <button className="staff-button" type="button" onClick={() => ask(order, "delivered")}>Facturar</button>}
               {canPack && order.status === "packed" && <>{isAdmin && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}<button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "package", orders: [order] })}>Hojas</button></>}
               {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
-              {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
+              {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) && order.status !== "received" : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
+              {staff.isOwner && ["received", "delivered"].includes(order.status) && <button className="order-cancel" type="button" onClick={() => { setNotice(""); setRevoking(order); }}>Revocar factura</button>}
             </>
           )}
         </div>
@@ -473,7 +476,7 @@ export default function AdminOrders() {
             {proof.delivery_photo && <><h3>Entregado{proof.collected_at && ` el ${shortDate(proof.collected_at)}`}{proof.assigned_name && ` por ${proof.assigned_name}`}</h3><ProofPhoto path={proof.delivery_photo} alt="Cliente con el pedido" /></>}
             {proof.delivery_signature && <><h3>Firma del cliente</h3><ProofPhoto path={proof.delivery_signature} alt="Firma del cliente" /></>}
             {[...proof.delivery_attempts].sort((first, second) => second.created_at.localeCompare(first.created_at)).map((attempt) => (
-              <div key={attempt.id}><h3>No se entregó el {shortDate(attempt.created_at)}</h3><p>{attemptText(attempt)}{attempt.driver_name && <><br />Lo reportó {attempt.driver_name}</>}</p><ProofPhoto path={attempt.photo_path} alt="Prueba de que no se entregó" /></div>
+              <div key={attempt.id}><h3>No se entregó el {shortDate(attempt.created_at)}</h3><p>{attemptText(attempt)}{attempt.driver_name && <><br />Lo reportó {attempt.driver_name}</>}{attempt.returned_at && <><br />Volvió a la tienda el {shortDate(attempt.returned_at)}{attempt.returned_by_name && `; lo recibió ${attempt.returned_by_name}`}</>}</p>{attempt.photo_path ? <ProofPhoto path={attempt.photo_path} alt="Prueba de que no se entregó" /> : <p>No subió captura.</p>}</div>
             ))}
             <div className="staff-form-buttons">
               {proof.status === "packed" && failedAttempt(proof) && <button className="staff-button" type="button" disabled={busy} onClick={() => void retry(proof)}>Entregar otra vez</button>}
@@ -496,6 +499,7 @@ export default function AdminOrders() {
         </div>
       )}
       {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
+      {revoking && <RevokeInvoice order={revoking} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); setNotice(text); void refresh(); }} />}
       {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}
       {printing && (
         <PrintJob kind={printing.kind} onDone={() => { setPrinting(null); void refresh(); }}>

@@ -12,22 +12,24 @@ import { isStaffRole, markStaffDevice, staffRoleNames, type StaffRole } from "@/
 
 type Staff = { id: string; name: string; role: StaffRole; isOwner: boolean };
 type Status = "loading" | "ready" | "forbidden" | "unavailable";
-type MenuLink = { label: string; href?: string; roles?: StaffRole[] };
+type MenuLink = { label: string; href?: string; roles?: StaffRole[]; owner?: boolean };
 type MenuItem = { label: string; icon: string; href?: string; links?: MenuLink[]; roles?: StaffRole[]; notAdmin?: boolean };
 
 // "roles" indica quién lo ve además de la administración; una sección sale si se ve alguno de sus enlaces.
 // Un enlace sin "href" todavía no está construido y se muestra como "Pronto".
 const menu: MenuItem[] = [
   { label: "Dashboard", icon: "M4 18a9 9 0 1 1 16 0ZM12 14l4-5", href: "/admin", roles: ["packer", "seller", "delivery"] },
+  { label: "Recibir pedidos", icon: "M4 6v12M7 6v12M10 6v12M13 6v12M16 6v12M20 6v12", href: "/admin/despacho", roles: ["delivery"], notAdmin: true },
   { label: "Mis entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", href: "/admin/entregas", roles: ["delivery"], notAdmin: true },
   { label: "Ruta del día", icon: "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7", href: "/admin/ruta", roles: ["delivery"], notAdmin: true },
   { label: "Mi cuadre", icon: "M3 7h18v12H3ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 10h.01M18 16h.01", href: "/admin/cuadres", roles: ["delivery"], notAdmin: true },
   { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
   { label: "Buscar por foto", icon: "M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", href: "/admin/buscar", roles: ["seller"] },
+  { label: "Puntos y cupones", icon: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4ZM10 9l4 6M10 9.5h.01M14 14.5h.01", href: "/admin/puntos" },
   { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
   { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
   { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
-  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Entregar al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
+  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Asignar pedidos al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
   { label: "Compras", icon: "M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01", links: [{ label: "Registrar compra", href: "/admin/compras" }, { label: "Historial de compras", href: "/admin/compras/historial" }] },
   { label: "Cuentas x Cobrar", icon: "M4 4h16v16H4ZM12 8v8M8 12h8", links: [{ label: "Balances de clientes" }, { label: "Registrar cobro" }] },
   { label: "Inventario", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [{ label: "Productos", href: "/admin/productos" }, { label: "Existencias", href: "/admin/existencias", roles: ["seller"] }, { label: "Lista de precios", href: "/admin/precios" }, { label: "Ofertas", href: "/admin/ofertas" }, { label: "Códigos de barra", href: "/admin/codigos" }, { label: "Ajustes de inventario" }] },
@@ -36,7 +38,7 @@ const menu: MenuItem[] = [
   { label: "Contabilidad", icon: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 18h15M9 7h6", links: [{ label: "Catálogo de cuentas" }] },
   { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Asistencia", href: "/admin/asistencia", roles: ["seller", "packer"] }, { label: "Pagos de nómina", href: "/admin/nomina" }] },
   { label: "Caja", icon: "M3 8h18v12H3ZM9 8V5h6v3M3 13h18", links: [{ label: "Cuadres de delivery", href: "/admin/cuadres" }, { label: "Apertura y cierre" }, { label: "Movimientos" }] },
-  { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [{ label: "Winky (WhatsApp)", href: "/admin/asistente", roles: ["seller"] }, { label: "Datos de la empresa" }] },
+  { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [{ label: "Winky (WhatsApp)", href: "/admin/asistente", roles: ["seller"] }, { label: "Código máster", href: "/admin/codigo-master", owner: true }, { label: "Datos de la empresa" }] },
   { label: "Ayuda", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01", links: [{ label: "Problemas reportados", href: "/admin/problemas" }, { label: "Config. impresora", href: "/admin/impresora", roles: ["packer"] }] },
 ];
 
@@ -297,7 +299,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const allowed = (entry: MenuLink | MenuItem) => staff.role === "admin" ? !("notAdmin" in entry) : entry.roles?.includes(staff.role) ?? false;
+  const allowed = (entry: MenuLink | MenuItem) => "owner" in entry && !staff.isOwner ? false : staff.role === "admin" ? !("notAdmin" in entry) : entry.roles?.includes(staff.role) ?? false;
   const pages = menu.flatMap((item) => item.links ?? [item]).filter((entry) => entry.href === pathname);
   const denied = pages.length > 0 && !pages.some(allowed);
   const query = normalize(menuSearch.trim());

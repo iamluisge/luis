@@ -17,6 +17,7 @@ const loadFailed = "No se pudieron cargar tus entregas. Recarga la página.";
 
 const plans: Record<Delivery["payment_method"], string> = { cash: "dijo que paga en efectivo", transfer: "dijo que paga por transferencia", mixed: "dijo que paga una parte por transferencia" };
 
+type Delivered = { id: string; number: number; invoice_number: number; total: number; cash_collected: number | null; cash_given: number | null; collected_at: string; customer: string; phone: string | null };
 type Action = "cash" | "transfer" | "failed";
 
 export default function AdminDeliveries() {
@@ -25,6 +26,12 @@ export default function AdminDeliveries() {
   const [deliveries, setDeliveries] = useState<Delivery[] | null>(null);
   const [open, setOpen] = useState<{ id: string; action: Action } | null>(null);
   const [amount, setAmount] = useState("");
+  /** Lo que el cliente le dio en efectivo. */
+  const [given, setGiven] = useState("");
+  const [delivered, setDelivered] = useState<Delivered[]>([]);
+  /** El que se acaba de entregar: se pregunta si le manda otra vez la factura. */
+  const [finished, setFinished] = useState<{ id: string; number: number; invoice: number; customer: string; change: number; phone: string | null } | null>(null);
+  const [sending, setSending] = useState("");
   const [voucher, setVoucher] = useState<File | null>(null);
   const [signature, setSignature] = useState<File | null>(null);
   const [reason, setReason] = useState<AttemptReason | "">("");
@@ -46,6 +53,9 @@ export default function AdminDeliveries() {
       setDeliveries(data as Delivery[]);
       setErrorMessage((current) => current === loadFailed ? "" : current);
     }
+    const { data: done, error: doneError } = await supabase.rpc("my_delivered_today");
+    if (doneError) reportBackground("No se pudieron cargar los pedidos entregados hoy.", doneError);
+    else setDelivered(done as Delivered[]);
   }, [supabase]);
 
   // Mientras un comprobante está en revisión, mira cada poco si ya lo confirmaron.
@@ -62,7 +72,31 @@ export default function AdminDeliveries() {
 
   const current = deliveries?.find((delivery) => delivery.id === open?.id);
 
+  /** Manda por WhatsApp la factura al teléfono registrado del cliente. */
+  async function sendInvoice(order: { id: string; number: number; customer: string }) {
+    if (!supabase || sending) return;
+    setSending(order.id);
+    setNotice("");
+    setErrorMessage("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch("/api/delivery-invoice", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ order: order.id }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error);
+      setNotice(`Factura del pedido ${order.number} enviada a ${order.customer} por WhatsApp.`);
+      setFinished(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error && error.message ? error.message : "No se pudo enviar la factura. Inténtalo otra vez.");
+    }
+    setSending("");
+  }
+
   function start(delivery: Delivery, action: Action) {
+    setGiven("");
     setAmount(String(delivery.payment_method === "mixed" && Number(delivery.transfer_amount) > 0 ? delivery.transfer_amount : dueOf(delivery)));
     setVoucher(null);
     setSignature(null);
@@ -78,7 +112,7 @@ export default function AdminDeliveries() {
     console.error("No se pudo guardar la entrega.", error);
     setErrorMessage(error.message.includes("WRONG_STATUS") ? "Ese pedido cambió. Cierra y pulsa Actualizar."
       : error.message.includes("TRANSFER_IN_REVIEW") ? "Espera a que administración confirme la transferencia."
-        : error.message.includes("INVALID_TRANSFER") ? "La transferencia no puede ser mayor que lo que debe." : error.message.includes("PHOTO_REQUIRED") ? "Falta la foto o la firma. Tómalas otra vez." : error.message.includes("RETURN_PENDING") ? "Este cliente tiene un cambio por recoger. Cierra, pulsa Actualizar y escribe lo que te entregó." : "No se pudo guardar. Inténtalo otra vez.");
+        : error.message.includes("CASH_SHORT") ? "El cliente debe pagar el total: no puedes poner menos." : error.message.includes("INVALID_TRANSFER") ? "La transferencia no puede ser mayor que lo que debe." : error.message.includes("PHOTO_REQUIRED") ? "Falta la foto o la firma. Tómalas otra vez." : error.message.includes("RETURN_PENDING") ? "Este cliente tiene un cambio por recoger. Cierra, pulsa Actualizar y escribe lo que te entregó." : "No se pudo guardar. Inténtalo otra vez.");
   }
 
   async function submit(event: FormEvent) {
@@ -93,22 +127,25 @@ export default function AdminDeliveries() {
         if (error) return fail(error);
         setNotice(`Comprobante del pedido ${current.number} enviado. Espera a que administración lo confirme antes de entregar.`);
       } else if (open.action === "failed") {
-        if (!voucher) return;
-        const { error } = await supabase.rpc("report_undelivered", { p_order: current.id, p_reason: reason, p_detail: detail, p_photo: await uploadProof(voucher) });
+        if (!voucher && !detail.trim()) return setErrorMessage("Sube la captura o escribe qué pasó.");
+        const { error } = await supabase.rpc("report_undelivered", { p_order: current.id, p_reason: reason, p_detail: detail, p_photo: voucher ? await uploadProof(voucher) : null });
         if (error) return fail(error);
-        setNotice(`Prueba del pedido ${current.number} enviada. Devuelve el paquete a la tienda; administración decide si sale otra vez.`);
+        setNotice(`Pedido ${current.number} marcado como no entregado. Devuélvelo a la tienda: cuando confirmen que lo recibieron, saldrá de tu lista.`);
       } else {
         // Si ya había algo pagado, la base de datos exige la foto y la firma.
         const prepaid = Number(current.paid) > 0;
         if (prepaid && (!voucher || !signature)) return setErrorMessage("Falta la foto del cliente con el pedido o su firma.");
+        const due = dueOf(current);
+        if (due > 0 && !(Number(given) >= due)) return setErrorMessage(`El cliente debe pagar ${money(due)}: no puedes poner menos.`);
         const { data, error } = await supabase.rpc("deliver_order", {
           p_order: current.id,
+          p_given: due > 0 ? Number(given) : null,
           p_photo: prepaid ? await uploadProof(voucher!) : null,
           p_signature: prepaid ? await uploadProof(signature!) : null,
           p_returns: current.returns.length > 0 ? current.returns.flatMap((request) => request.items.map((item) => ({ return_id: request.id, variant_id: item.variant_id, quantity: Number(collected[`${request.id}|${item.variant_id}`]) }))) : null,
         });
         if (error) return fail(error);
-        setNotice(`Pedido ${current.number} entregado. Factura ${invoiceName(Number(data))}.`);
+        setFinished({ id: current.id, number: current.number, invoice: Number(data), customer: current.customer, change: due > 0 ? Math.round((Number(given) - due) * 100) / 100 : 0, phone: current.phone });
       }
       setOpen(null);
       await load();
@@ -123,8 +160,9 @@ export default function AdminDeliveries() {
     <>
       <div className="staff-heading"><h1>Mis entregas</h1><span className="staff-form-buttons"><Link className="staff-button" href="/admin/ruta">Organizar ruta</Link><Link className="staff-button is-light" href="/admin/cuadres">Mi cuadre</Link><button className="staff-button is-light" type="button" onClick={() => void load()}>Actualizar</button></span></div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
-      {errorMessage && !open && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {errorMessage && !open && !finished && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!deliveries && !errorMessage && <p>Cargando…</p>}
+      {deliveries?.some((delivery) => delivery.status === "packed" && delivery.dispatched === false) && <p className="staff-card voucher-warning" role="status"><strong>Tienes pedidos por validar.</strong> Pasa sus paquetes y firma antes de salir. <Link className="staff-button" href="/admin/despacho">Recibir pedidos</Link></p>}
       {deliveries?.length === 0 && <p className="staff-card">No tienes pedidos por entregar.</p>}
       {deliveries?.map((delivery) => {
         const due = dueOf(delivery);
@@ -147,19 +185,51 @@ export default function AdminDeliveries() {
             {delivery.returns.length > 0 && <div className="voucher-warning"><strong>Recoge esto al entregar:</strong><ul>{delivery.returns.flatMap((request) => request.items.map((item) => <li key={`${request.id}${item.variant_id}`}>{item.quantity} × <ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto> · {returnKinds[request.kind].toLowerCase()} de la {invoiceName(request.invoice_number)}</li>))}</ul></div>}
             {delivery.pending_transfer !== null && <p className="voucher-warning" role="status">Transferencia de {money(Number(delivery.pending_transfer))} en revisión. No entregues hasta que administración la confirme.</p>}
             {delivery.rejected_reason !== null && delivery.pending_transfer === null && due > 0 && <p className="voucher-alert" role="alert"><strong>Administración rechazó la transferencia.</strong>{delivery.rejected_reason && ` Motivo: ${delivery.rejected_reason}.`} Sube otro comprobante o cobra en efectivo.</p>}
-            {delivery.attempt && <p className="voucher-warning" role="status"><strong>Reportado como no entregado</strong> el {shortDate(delivery.attempt.created_at)}. {attemptText(delivery.attempt)}. Si el cliente aparece, todavía puedes entregarlo.</p>}
+            {delivery.attempt && <p className="voucher-warning" role="status"><strong>No entregado: devuélvelo a la tienda</strong>. Lo reportaste el {shortDate(delivery.attempt.created_at)}. {attemptText(delivery.attempt)}. Saldrá de tu lista cuando la tienda confirme que lo recibió. Si el cliente aparece antes, todavía puedes entregarlo.</p>}
             <div className="staff-form-buttons">
-              {delivery.status !== "packed" ? <span className="staff-pill">Todavía se está preparando</span> : delivery.pending_transfer === null && <>
-                <button className="staff-button" type="button" onClick={() => start(delivery, "cash")}>{due === 0 ? "Entregar" : "Cobrar en efectivo y entregar"}</button>
+              {delivery.status !== "packed" ? <span className="staff-pill">Todavía se está preparando</span> : delivery.dispatched === false ? <Link className="staff-button" href="/admin/despacho">Valida y firma para recibirlo</Link> : delivery.pending_transfer === null && <>
+                <button className="staff-button" type="button" onClick={() => start(delivery, "cash")}>{due === 0 ? "Entregar pedido" : "Cobrar y entregar"}</button>
                 {due > 0 && <button className="staff-button is-light" type="button" onClick={() => start(delivery, "transfer")}>Pagó por transferencia</button>}
               </>}
+              {delivery.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(delivery)}>{sending === delivery.id ? "Enviando…" : "Enviar factura"}</button>}
               <a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Cómo llegar</a>
               {delivery.phone && <a className="staff-button is-light" href={`tel:+1${delivery.phone}`}>Llamar {formatPhone(delivery.phone)}</a>}
-              {delivery.status === "packed" && !delivery.attempt && <button className="order-cancel" type="button" onClick={() => start(delivery, "failed")}>No se pudo entregar</button>}
+              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="order-cancel" type="button" onClick={() => start(delivery, "failed")}>No entregado</button>}
             </div>
           </section>
         );
       })}
+
+      {delivered.length > 0 && (
+        <section className="staff-card">
+          <h2>Entregados hoy ({delivered.length})</h2>
+          <ul className="contact-list delivered-list">
+            {delivered.map((order) => (
+              <li key={order.id}>
+                <span><strong>N.º {order.number} · {order.customer}</strong><small>{invoiceName(order.invoice_number)} · {shortDate(order.collected_at)}</small></span>
+                <span><strong>{Number(order.cash_collected) > 0 ? `Cobraste ${money(Number(order.cash_collected))}` : "Ya estaba pagado"}</strong>{Number(order.cash_given) > Number(order.cash_collected) && <small>Te dio {money(Number(order.cash_given))} y devolviste {money(Number(order.cash_given) - Number(order.cash_collected))}</small>}</span>
+                <span className="order-actions"><span className="staff-pill is-done">✓ Entregado</span>{order.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(order)}>{sending === order.id ? "Enviando…" : "Enviar factura otra vez"}</button>}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {finished && !open && (
+        <div className="staff-dialog">
+          <div role="dialog" aria-modal="true" aria-labelledby="finished-title">
+            <h2 id="finished-title">✓ Pedido N.º {finished.number} entregado</h2>
+            <p>{finished.customer} · Factura {invoiceName(finished.invoice)}</p>
+            {finished.change > 0 && <p className="cash-change is-enough">Devuélvele al cliente <strong>{money(finished.change)}</strong></p>}
+            {finished.phone ? <p>¿Quieres enviarle la factura otra vez por WhatsApp? No es obligatorio: el cliente ya la tiene.</p> : <p>Este cliente no tiene teléfono registrado: no se le puede enviar la factura.</p>}
+            {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+            <div className="staff-form-buttons">
+              {finished.phone && <button className="staff-button" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(finished)}>{sending ? "Enviando…" : "Sí, enviar factura"}</button>}
+              <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); }}>{finished.phone ? "No, terminar" : "Terminar"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {current && open && (
         <div className="staff-dialog">
@@ -169,9 +239,9 @@ export default function AdminDeliveries() {
             {open.action === "failed" ? (
               <>
                 <label className="staff-field">¿Qué pasó?<select required value={reason} onChange={(event) => setReason(event.target.value as AttemptReason)}><option value="" disabled>Elige el motivo</option>{Object.entries(attemptReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-                <label className="staff-field">Foto de prueba<input required type="file" accept="image/*" onChange={(event) => setVoucher(event.target.files?.[0] ?? null)} /></label>
-                <p>Por ejemplo: la puerta de la casa, las llamadas sin contestar o el mensaje del cliente.</p>
-                <label className="staff-field">Detalle{reason === "other" ? "" : " (opcional)"}<input required={reason === "other"} maxLength={500} value={detail} onChange={(event) => setDetail(event.target.value)} /></label>
+                <label className="staff-field">Captura o foto (opcional)<input type="file" accept="image/*" onChange={(event) => setVoucher(event.target.files?.[0] ?? null)} /></label>
+                <p>Por ejemplo: la conversación con el cliente, las llamadas sin contestar o la puerta de la casa.</p>
+                <label className="staff-field">Explica qué pasó{reason === "other" || !voucher ? "" : " (opcional)"}<textarea rows={3} required={reason === "other" || !voucher} maxLength={500} value={detail} onChange={(event) => setDetail(event.target.value)} /></label>
               </>
             ) : open.action === "transfer" ? (
               <>
@@ -182,7 +252,18 @@ export default function AdminDeliveries() {
               </>
             ) : (
               <>
-                {dueOf(current) > 0 && <p>Recibe en efectivo: <strong>{money(dueOf(current))}</strong>. Se suma a tu cuadre.</p>}
+                {dueOf(current) > 0 && (
+                  <>
+                    <label className="staff-field">¿Cuánto te dio el cliente? (RD$)<input autoFocus required type="number" inputMode="decimal" min={0} step="0.01" value={given} aria-describedby="cash-change" onChange={(event) => { setGiven(event.target.value); setErrorMessage(""); }} /></label>
+                    <p id="cash-change" className={`cash-change${given === "" ? "" : Number(given) < dueOf(current) ? " is-short" : " is-enough"}`} role="status">
+                      {given === "" ? <>Tiene que ser {money(dueOf(current))} o más.</>
+                        : Number(given) < dueOf(current) ? <>Faltan <strong>{money(dueOf(current) - Number(given))}</strong>. No puedes poner menos del total.</>
+                          : Number(given) > dueOf(current) ? <>Devuélvele al cliente <strong>{money(Number(given) - dueOf(current))}</strong></>
+                            : <>Pago exacto: no tienes que devolver nada.</>}
+                    </p>
+                    <p>A tu cuadre se suman {money(dueOf(current))}.</p>
+                  </>
+                )}
                 {current.returns.length > 0 && (
                   <fieldset className="return-form"><legend>¿Cuántos te entregó el cliente para cambio o devolución? Pon 0 si no te lo dio.</legend>
                     {current.returns.flatMap((request) => request.items.map((item) => {
@@ -202,7 +283,7 @@ export default function AdminDeliveries() {
             )}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons">
-              <button className="staff-button" type="submit" disabled={busy || (open.action === "cash" && Number(current.paid) > 0 && (!voucher || !signature))}>{busy ? "Guardando…" : open.action === "failed" ? "Enviar prueba" : open.action === "transfer" ? "Enviar comprobante" : dueOf(current) === 0 ? "Entregado" : "Entregado y cobrado"}</button>
+              <button className="staff-button" type="submit" disabled={busy || (open.action === "cash" && ((dueOf(current) > 0 && !(Number(given) >= dueOf(current))) || (Number(current.paid) > 0 && (!voucher || !signature))))}>{busy ? "Guardando…" : open.action === "failed" ? "Marcar como no entregado" : open.action === "transfer" ? "Enviar comprobante" : dueOf(current) === 0 ? "Marcar como entregado" : "Facturar y entregar"}</button>
               <button className="staff-button is-light" type="button" onClick={() => { setOpen(null); setErrorMessage(""); }}>Volver</button>
             </div>
           </form>

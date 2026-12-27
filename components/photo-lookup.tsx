@@ -14,6 +14,7 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
   const [searching, setSearching] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const lastSearch = useRef(0);
   const notify = useRef(onFound);
   notify.current = onFound;
@@ -64,14 +65,21 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
 
   return (
     <div className="photo-lookup">
-      <button className="staff-button is-light" type="button" disabled={disabled || searching} onClick={() => inputRef.current?.click()}>
+      <strong>Buscar por foto</strong>
+      <button className="staff-button is-light photo-lookup-camera" type="button" disabled={disabled || searching} onClick={() => cameraRef.current?.click()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></svg>
-        {preview ? "Escanear otra foto" : "Escanear una foto"}
+        Tomar foto
       </button>
-      <input ref={inputRef} type="file" accept="image/*" hidden aria-label="Tomar o subir la foto del artículo" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void search(file); }} />
+      <button className="staff-button is-light" type="button" disabled={disabled || searching} onClick={() => inputRef.current?.click()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4ZM4 16l5-5 4 4 3-3 4 4M15.5 8.5h.01" /></svg>
+        Subir de la galería
+      </button>
+      {[{ ref: cameraRef, label: "Tomar la foto del artículo", camera: true }, { ref: inputRef, label: "Subir la foto del artículo", camera: false }].map(({ ref, label, camera }) => (
+        <input key={label} ref={ref} type="file" accept="image/*" capture={camera ? "environment" : undefined} hidden aria-label={label} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void search(file); }} />
+      ))}
       {preview
-        ? <span className="photo-lookup-preview"><Image src={preview} alt="Foto que mandó el cliente" width={56} height={56} unoptimized /><span role="status">{searching ? "Buscando qué artículo es…" : ""}</span><button type="button" className="staff-button is-light" onClick={clear}>Quitar foto</button></span>
-        : <small>Súbela, tómala o cópiala en WhatsApp y pégala aquí con Ctrl + V.</small>}
+        ? <span className="photo-lookup-preview"><Image src={preview} alt="Foto que mandó el cliente" width={56} height={56} unoptimized /><span role="status">{searching ? "Buscando qué artículo es…" : ""}</span><button type="button" className="staff-button is-light" onClick={clear}>Quitar</button></span>
+        : <small>También puedes copiarla en WhatsApp y pegarla aquí con Ctrl + V.</small>}
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
     </div>
   );

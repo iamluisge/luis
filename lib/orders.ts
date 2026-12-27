@@ -54,6 +54,10 @@ export type Order = {
   /** Lo que rebajan los combos, y cuáles son. */
   promo_discount: number;
   promotions: AppliedPromotion[];
+  coupon_code: string | null;
+  coupon_discount: number;
+  /** Puntos del cliente usados en este pedido: cada uno vale RD$1. */
+  points_used: number;
   /** Unidades de regalo dentro de "units". */
   gift_units: number;
   /** Abonos ya pagados. */
@@ -114,7 +118,7 @@ export type Order = {
   customer_order_items: OrderItem[];
 };
 
-export const orderColumns = "id, customer_id, number, status, source, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, inventory_variants(barcode))";
+export const orderColumns = "id, customer_id, number, status, source, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, inventory_variants(barcode))";
 
 export const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
 /** Cómo se llega al total, si hay envío, combos o descuento. */
@@ -122,9 +126,11 @@ export function chargesText(order: Order) {
   const shipping = Number(order.shipping_cost);
   const discount = Number(order.discount);
   const promo = Number(order.promo_discount);
-  if (!shipping && !discount && !promo) return "";
+  const coupon = Number(order.coupon_discount);
+  const points = Number(order.points_used);
+  if (!shipping && !discount && !promo && !coupon && !points) return "";
   const combos = order.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => `${promotion.name} −${money(promotion.amount)} · `).join("");
-  return `Subtotal ${money(Number(order.total) - shipping + discount + promo)} · ${combos}Descuento ${money(discount)} · Envío ${money(shipping)}`;
+  return `Subtotal ${money(Number(order.total) - shipping + discount + promo + coupon + points)} · ${combos}Descuento ${money(discount)}${coupon ? ` · Cupón ${order.coupon_code} −${money(coupon)}` : ""}${points ? ` · Puntos −${money(points)}` : ""} · Envío ${money(shipping)}`;
 }
 export const invoiceName = (number: number) => `F-${String(number).padStart(6, "0")}`;
 export const dueOf = (order: { total: number; paid: number }) => Math.max(0, Math.round((Number(order.total) - Number(order.paid)) * 100) / 100);

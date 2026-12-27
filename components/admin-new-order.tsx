@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CustomerReturns } from "@/components/admin-returns";
 import { useStaff } from "@/components/admin-shell";
+import CartBenefits from "@/components/cart-benefits";
 import CodeCancelled from "@/components/code-cancelled";
 import ItemPhoto from "@/components/item-photo";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
@@ -18,6 +19,7 @@ import { orderCharges, promotionPercent, rateFor, useDeliveryRates } from "@/lib
 import { formatPhone } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
 import { productLimit } from "@/lib/limits";
+import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { offerColumns, offerNames, offerOf, type OfferKind } from "@/lib/offers";
 import { itemName, money, reservedUntil } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -84,6 +86,8 @@ export default function AdminNewOrder() {
   const [cart, setCart] = useState<ServerCart | null>(null);
   const [search, setSearch] = useState("");
   const [scanned, setScanned] = useState<PhotoMatches | null>(null);
+  /** Al cambiar, el buscador por foto queda vacío. */
+  const [lookupKey, setLookupKey] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [loadedFor, setLoadedFor] = useState<PhotoMatches | null>(null);
   const [chosen, setChosen] = useState<{ product: Product; quantities: Record<string, number> } | null>(null);
@@ -93,6 +97,8 @@ export default function AdminNewOrder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [status, setStatus] = useState<"reserved" | "confirmed">("reserved");
   const [editingCharges, setEditingCharges] = useState<{ shipping: string; discount: string } | null>(null);
+  /** La vendedora, con el código máster. */
+  const [editingShipping, setEditingShipping] = useState<{ amount: string; code: string; error: string } | null>(null);
   const [reserved, setReserved] = useState<Set<string>>(new Set());
   const [hot, setHot] = useState<Set<string>>(new Set());
   const [emptying, setEmptying] = useState<string | null>(null);
@@ -124,7 +130,7 @@ export default function AdminNewOrder() {
   const cartVersion = cart?.units ?? 0;
   useEffect(() => {
     const text = search.trim();
-    if (!supabase || !customer || (scanned ? scanned.ids.length === 0 : text.length < 2)) {
+    if (!supabase || (!customer && !scanned) || (scanned ? scanned.ids.length === 0 : text.length < 2)) {
       setLoadedFor(scanned);
       return setProducts([]);
     }
@@ -170,6 +176,20 @@ export default function AdminNewOrder() {
     });
   }, [canUse, supabase]);
 
+  // Desde Buscar por foto llega el producto con ?producto=.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("producto");
+    if (!supabase || !canUse || !wanted) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void supabase.from("inventory_products").select(productColumns).eq("id", wanted).eq("needs_data", false).not("retail_price", "is", null).maybeSingle<Product>().then(({ data, error }) => {
+      if (data) return pickRef.current(data);
+      if (error) console.error("No se pudo abrir el producto.", error);
+      setErrorMessage("Ese producto todavía no se puede vender.");
+    });
+  }, [canUse, supabase]);
+
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
   if (!canUse) return <p>Tu puesto no tiene acceso a los pedidos.</p>;
@@ -212,6 +232,7 @@ export default function AdminNewOrder() {
     setChosen(null);
     setStatus("reserved");
     setEditingCharges(null);
+    setEditingShipping(null);
     setDelivery(emptyDelivery);
     setErrorMessage("");
   }
@@ -241,7 +262,10 @@ export default function AdminNewOrder() {
     setHolders(null);
     // Con una sola opción, lo normal es querer una unidad.
     const [only, ...others] = product.inventory_variants;
-    setChosen({ product, quantities: only && others.length === 0 && only.stock > 0 ? { [only.id]: 1 } : {} });
+    // Si la foto dice cuál es, ese color o diseño queda elegido.
+    const same = scanned?.photo?.id === product.id ? product.inventory_variants.filter((variant) => (variant.color || variant.design) === scanned.photo?.color) : [];
+    const ready = others.length === 0 ? only : same.length === 1 ? same[0] : undefined;
+    setChosen({ product, quantities: ready && ready.stock > 0 ? { [ready.id]: 1 } : {} });
     const { data, error } = await supabase.from("customer_order_items").select(holderColumns)
       .in("variant_id", product.inventory_variants.map((variant) => variant.id)).in("customer_orders.status", heldStatuses).returns<Holder[]>();
     if (error) {
@@ -257,6 +281,8 @@ export default function AdminNewOrder() {
       if (quantity > 0 && !(await add(variantId, quantity))) return;
     }
     setChosen(null);
+    setScanned(null);
+    setLookupKey((current) => current + 1);
     setSearch("");
     searchRef.current?.focus();
   }
@@ -277,6 +303,25 @@ export default function AdminNewOrder() {
     setCart(data as ServerCart | null);
   }
 
+  /** La vendedora cambia el envío con el código máster: se pide cada vez y vale solo para este apartado. */
+  async function saveShipping() {
+    if (!supabase || !cart || !editingShipping) return;
+    setBusy(true);
+    setEditingShipping({ ...editingShipping, error: "" });
+    const { data, error } = await supabase.rpc("set_shipping_with_master_code", { p_order: cart.id, p_shipping: toCharge(editingShipping.amount), p_code: editingShipping.code });
+    setBusy(false);
+    const fail = (text: string) => setEditingShipping({ ...editingShipping, code: "", error: text });
+    if (error) {
+      console.error("No se pudo cambiar el envío.", error);
+      const known = Object.keys(errors).find((name) => error.message.includes(name));
+      return fail(error.code === "PGRST202" ? masterCodeMissing : known ? errors[known] : "No se pudo cambiar el envío. Inténtalo otra vez.");
+    }
+    const answer = data as { result: MasterCodeResult; cart?: ServerCart };
+    if (answer.result !== "ok") return fail(masterCodeErrors[answer.result]);
+    setCart(answer.cart ?? null);
+    setEditingShipping(null);
+  }
+
   async function saveCharges(shipping: number | null, discount: number | null) {
     if (!supabase || !cart) return;
     setBusy(true);
@@ -286,6 +331,15 @@ export default function AdminNewOrder() {
     if (error) return showError(error);
     setCart(data as ServerCart);
     setEditingCharges(null);
+  }
+
+  async function saveBenefits(points: boolean | null, coupon: string | null) {
+    if (!supabase || !customer) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("set_cart_benefits", { p_points: points, p_coupon: coupon, p_customer: customer.id });
+    setBusy(false);
+    if (error) throw error;
+    setCart(data as ServerCart);
   }
 
   // Reservado en otros carritos o agotado: cuando vuelva, la vendedora recibe una novedad con este cliente.
@@ -358,6 +412,7 @@ export default function AdminNewOrder() {
     rate,
     { shipping: cart?.shipping_override ?? null, discount: cart?.discount_override ?? null },
     (cart?.promotions ?? []).map((promotion) => ({ amount: promotion.amount, onOffer: cart?.items.some((item) => item.product_id === promotion.product_id && item.on_offer) ?? false })),
+    cart,
   );
   const paid = Number(cart?.paid ?? 0);
   const credit = Math.max(0, Math.min(Number(cart?.credit ?? 0), Math.round((charges.total - paid) * 100) / 100));
@@ -369,6 +424,28 @@ export default function AdminNewOrder() {
   const seeingVariant = chosen?.product.inventory_variants.find((variant) => variant.id === seeing);
   const toCharge = (text: string) => text.trim() === "" ? null : Number(text);
 
+  /** Por foto: también antes de elegir el cliente. */
+  const finder = (
+    <>
+      <PhotoLookup key={lookupKey} disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); setChosen(null); }} />
+      {!chosen && scanned && loadedFor === scanned && <p className={products.length === 0 ? "voucher-warning" : "voucher-good"} role="status">{products.length === 0 ? "No encontramos ese artículo entre los que se pueden vender." : scanned.exactIds.some((id) => products.some((product) => product.id === id)) ? `Es este artículo${scanned.photo ? `: ${scanned.photo.color}` : ""}. Tócalo para agregarlo.` : "No encontramos el mismo, pero estos se parecen."}</p>}
+      {!chosen && products.length > 0 && (
+        <ul className="order-results">
+          {products.map((product) => {
+            const stock = product.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0);
+            return (
+              <li key={product.id}><button type="button" onClick={() => void pick(product)}>
+                <Thumb photos={product.inventory_variant_images} />
+                <span><strong>{product.name}</strong><small>{stock > 0 ? `${stock.toLocaleString("es-DO")} disponibles` : product.inventory_variants.some((variant) => reserved.has(variant.id)) ? "Reservado" : "Agotado"}</small></span>
+                <span className="order-price">{scanned?.exactIds.includes(product.id) && <small className="staff-pill is-route">El de la foto</small>}{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(product) !== null && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
+              </button></li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+
   return (
     <>
       <div className="staff-heading"><h1>Nuevo pedido</h1><Link className="staff-button is-light" href="/admin/pedidos?estado=reserved">Ver apartados</Link></div>
@@ -377,6 +454,11 @@ export default function AdminNewOrder() {
 
       {blocked && <CodeCancelled status={blocked.permanently_cancelled ? "permanent" : "cancelled"} customer={`${nameOf(blocked)} · ${blocked.code}`} t={spanish} onClose={() => setBlocked(null)} />}
       {!customer ? (
+        <>
+        <section className="staff-card">
+          {finder}
+          {chosen && <p className="voucher-good" role="status"><strong>{chosen.product.name}</strong> elegido. Ahora busca el cliente aquí abajo para hacerle el apartado. <button className="staff-button is-light" type="button" onClick={() => setChosen(null)}>Quitar</button></p>}
+        </section>
         <section className="staff-card">
           <label className="staff-field">Cliente: nombre, código o teléfono<input type="search" autoFocus autoComplete="off" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></label>
           <ul className="staff-list">
@@ -390,6 +472,7 @@ export default function AdminNewOrder() {
           </ul>
           {plain(customerSearch).length >= 2 && customers.length === 0 && <p>Sin resultados. Si es nuevo, regístralo en <Link href="/admin/clientes">Clientes</Link>.</p>}
         </section>
+        </>
       ) : (
         <div className="order-desk">
           <div>
@@ -403,22 +486,7 @@ export default function AdminNewOrder() {
 
             <section className="staff-card">
               <label className="staff-field order-search">Buscar producto: escribe el nombre o pásalo por el lector<input ref={searchRef} type="search" autoFocus autoComplete="off" value={search} onChange={(event) => { setSearch(event.target.value); setScanned(null); setChosen(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void scan(); } }} /></label>
-              <PhotoLookup disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); setChosen(null); }} />
-              {!chosen && scanned && loadedFor === scanned && <p className={products.length === 0 ? "voucher-warning" : "voucher-good"} role="status">{products.length === 0 ? "No encontramos ese artículo entre los que se pueden vender." : scanned.exactIds.some((id) => products.some((product) => product.id === id)) ? `Es este artículo${scanned.photo ? `: ${scanned.photo.color}` : ""}. Tócalo para agregarlo.` : "No encontramos el mismo, pero estos se parecen."}</p>}
-              {!chosen && products.length > 0 && (
-                <ul className="order-results">
-                  {products.map((product) => {
-                    const stock = product.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0);
-                    return (
-                      <li key={product.id}><button type="button" onClick={() => void pick(product)}>
-                        <Thumb photos={product.inventory_variant_images} />
-                        <span><strong>{product.name}</strong><small>{stock > 0 ? `${stock.toLocaleString("es-DO")} disponibles` : product.inventory_variants.some((variant) => reserved.has(variant.id)) ? "Reservado" : "Agotado"}</small></span>
-                        <span className="order-price">{scanned?.exactIds.includes(product.id) && <small className="staff-pill is-route">El de la foto</small>}{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(product) !== null && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
-                      </button></li>
-                    );
-                  })}
-                </ul>
-              )}
+              {finder}
               {chosen && (
                 <div className="order-pick">
                   <header><span><strong>{chosen.product.name}</strong>{hot.has(chosen.product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(chosen.product) !== null && <small className="staff-pill is-out">{offerNames[chosen.product.offer_kind]}</small>}</span><button className="staff-button is-light" type="button" onClick={() => setChosen(null)}>Elegir otro</button></header>
@@ -500,6 +568,8 @@ export default function AdminNewOrder() {
               <div><dt>Subtotal</dt><dd>{money(charges.subtotal)}</dd></div>
               {cart?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div key={promotion.id}><dt>🎁 {promotion.name}</dt><dd>−{money(promotion.amount)}</dd></div>)}
               <div><dt>Descuento{manualDiscount ? <small>Puesto por administración</small> : charges.promotion && <small>{promotionPercent}% por su compra</small>}</dt><dd>{charges.discount > 0 && "−"}{money(charges.discount)}</dd></div>
+              {charges.coupon > 0 && <div><dt>Cupón {cart?.coupon?.code}</dt><dd>−{money(charges.coupon)}</dd></div>}
+              {charges.points > 0 && <div><dt>Puntos usados</dt><dd>−{money(charges.points)}</dd></div>}
               <div><dt>Costo de envío{manualShipping ? <small>Puesto por administración</small> : charges.promotion ? <small>Gratis por su compra</small> : rate === null && cart && <small className="order-due">Su zona no tiene tarifa</small>}</dt><dd>{money(charges.shipping)}</dd></div>
               <div className="is-total"><dt>Total</dt><dd>{money(charges.total)}</dd></div>
               {paid > 0 && <div><dt>Abonado</dt><dd className="is-paid">−{money(paid)}</dd></div>}
@@ -507,6 +577,7 @@ export default function AdminNewOrder() {
               {paid + credit > 0 && <div className="is-total"><dt>Debe</dt><dd>{money(due)}</dd></div>}
             </dl>
             {cart && !manualDiscount && !charges.promotion && <p className="cart-address">Le faltan {money(charges.missing)} en productos sin oferta para el {promotionPercent}% de descuento y envío gratis.</p>}
+            {cart?.points !== undefined && <CartBenefits cart={cart} staff disabled={busy} earning={charges.total - charges.shipping} onChange={saveBenefits} t={spanish} />}
             {cart && (staff.role === "admin" || paid > 0) && <OrderDeposits order={{ id: cart.id, number: cart.number, total: cart.total, paid }} canEdit={staff.role === "admin"} onChanged={() => void reloadCart()} />}
             {staff.role === "admin" && cart && (editingCharges ? (
               <div className="order-charges">
@@ -517,8 +588,18 @@ export default function AdminNewOrder() {
                 <button className="staff-button is-light" type="button" onClick={() => setEditingCharges(null)}>Volver</button>
               </div>
             ) : <button className="staff-button is-light" type="button" onClick={() => setEditingCharges({ shipping: cart.shipping_override?.toString() ?? "", discount: cart.discount_override?.toString() ?? "" })}>Cambiar envío o descuento</button>)}
+            {staff.role === "seller" && cart && (editingShipping ? (
+              <div className="order-charges" role="group" aria-label="Cambiar costo de envío">
+                <label>Envío (RD$)<input autoFocus type="number" inputMode="decimal" min={0} step="0.01" placeholder="Tarifa de su zona" value={editingShipping.amount} onChange={(event) => setEditingShipping({ ...editingShipping, amount: event.target.value })} /></label>
+                <label>Código máster<input type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={editingShipping.code} onChange={(event) => setEditingShipping({ ...editingShipping, code: event.target.value.replace(/\D/g, "") })} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (editingShipping.code && !busy) void saveShipping(); } }} /></label>
+                <small>Lo tiene el administrador principal. Vale para este cambio y este pedido; para otro, hay que ponerlo de nuevo.</small>
+                {editingShipping.error && <small className="staff-error" role="alert">{editingShipping.error}</small>}
+                <button className="staff-button" type="button" disabled={busy || !editingShipping.code || Number(editingShipping.amount) < 0} onClick={() => void saveShipping()}>Autorizar</button>
+                <button className="staff-button is-light" type="button" onClick={() => setEditingShipping(null)}>Volver</button>
+              </div>
+            ) : <button className="staff-button is-light" type="button" onClick={() => setEditingShipping({ amount: String(charges.shipping), code: "", error: "" })}>Cambiar costo de envío</button>)}
             {cart && status === "confirmed" && <small>Al guardar, el cliente recibe su prefactura.</small>}
-            <button className="staff-button order-save" type="submit" disabled={busy || !cart || editingCharges !== null}>Guardar pedido</button>
+            <button className="staff-button order-save" type="submit" disabled={busy || !cart || editingCharges !== null || editingShipping !== null}>Guardar pedido</button>
           </form>
         </div>
       )}

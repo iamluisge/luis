@@ -11,7 +11,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Row = { id: string; number: number; invoice_number: number; collected_at: string; customer: string; payment_method: "cash" | "transfer" | "mixed"; cash: number; transfer: number; deposit: number; total: number };
 type Settlement = { id: string; number: number; created_at: string; cash: number; received: number; note: string | null; created_by_name: string | null; rows: Row[] };
-type Undelivered = { id: string; number: number; customer: string; total: number; attempt: Attempt | null };
+type Undelivered = { id: string; number: number; customer: string; total: number; packages?: number; dispatched?: boolean; attempt: Attempt | null };
 type Report = { pending: Row[]; settlements: Settlement[]; undelivered: Undelivered[]; returns: ReturnRequest[] };
 
 const methods = { cash: "Efectivo", transfer: "Transferencia", mixed: "Mixto" };
@@ -57,6 +57,8 @@ export default function AdminSettlements() {
   const [received, setReceived] = useState("");
   const [note, setNote] = useState("");
   const [seen, setSeen] = useState<Undelivered | null>(null);
+  /** Pedidos que el delivery está devolviendo, por confirmar. */
+  const [receiving, setReceiving] = useState<Undelivered[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -94,6 +96,24 @@ export default function AdminSettlements() {
   const pending = (report?.pending ?? []).filter((row) => !until || dayOf(row.collected_at) <= until);
   const cash = sum(pending, "cash");
   const difference = received.trim() === "" ? 0 : Math.round((Number(received) - cash) * 100) / 100;
+
+  /** Los que reportó como no entregados y todavía no ha devuelto. */
+  const toReturn = report?.undelivered.filter((order) => order.attempt) ?? [];
+
+  async function receive() {
+    if (!supabase || !receiving) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { error } = await supabase.rpc("admin_receive_undelivered", { p_driver: driver, p_orders: receiving.map((order) => order.id) });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo recibir el pedido.", error);
+      setErrorMessage(error.message.includes("WRONG_STATUS") ? "Algún pedido cambió. Pulsa Actualizar y revísalo otra vez." : "No se pudo guardar. Inténtalo otra vez.");
+    } else setNotice(`${receiving.length === 1 ? `Pedido ${receiving[0].number} recibido` : `${receiving.length} pedidos recibidos`} en la tienda. Ya no ${receiving.length === 1 ? "está" : "están"} en la lista del delivery: decide en Pedidos si ${receiving.length === 1 ? "sale" : "salen"} otra vez o ${receiving.length === 1 ? "se cancela" : "se cancelan"}.`);
+    setReceiving(null);
+    window.dispatchEvent(new Event("winkel-orders"));
+    await load();
+  }
 
   async function close(event: FormEvent) {
     event.preventDefault();
@@ -145,10 +165,11 @@ export default function AdminSettlements() {
           {report.undelivered.length > 0 && (
             <section className="staff-card">
               <h2>Pedidos sin entregar</h2>
-              {report.undelivered.some((order) => !order.attempt) && <p className="voucher-warning">{isAdmin ? "Hay pedidos sin la prueba de por qué no se entregaron." : "Si no pudiste entregar alguno, sube la prueba en Mis entregas."}</p>}
+              {report.undelivered.some((order) => !order.attempt) && <p className="voucher-warning">{isAdmin ? "Hay pedidos sin reportar por qué no se entregaron." : "Si no pudiste entregar alguno, márcalo como No entregado en Mis entregas."}</p>}
               <ul className="staff-list">
-                {report.undelivered.map((order) => <li key={order.id}><span><strong>N.º {order.number} · {order.customer}</strong><small>{order.attempt ? `${attemptText(order.attempt)} · ${shortDate(order.attempt.created_at)}` : "Sin prueba todavía"}</small></span><span>{order.attempt ? <button className="staff-button is-light" type="button" onClick={() => setSeen(order)}>Ver prueba</button> : money(Number(order.total))}</span></li>)}
+                {report.undelivered.map((order) => <li key={order.id}><span><strong>N.º {order.number} · {order.customer}</strong><small>{order.attempt ? `${attemptText(order.attempt)} · ${shortDate(order.attempt.created_at)}` : order.dispatched === false ? "Todavía en la tienda" : "Sin reportar"}</small></span><span className="staff-row-buttons">{order.attempt?.photo_path && <button className="staff-button is-light" type="button" onClick={() => setSeen(order)}>Ver captura</button>}{isAdmin && (order.attempt || order.dispatched) && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setReceiving([order]); }}>Recibido en la tienda</button>}</span></li>)}
               </ul>
+              {isAdmin && toReturn.length > 1 && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setReceiving(toReturn); }}>Recibir los {toReturn.length} no entregados</button>}
             </section>
           )}
           {isAdmin && pending.length > 0 && (
@@ -157,7 +178,8 @@ export default function AdminSettlements() {
               <label>Dinero recibido (RD$)<input required type="number" inputMode="decimal" min={0} step="0.01" placeholder={String(cash)} value={received} onChange={(event) => setReceived(event.target.value)} /></label>
               <label>Nota (opcional)<input maxLength={500} placeholder="Por ejemplo: lo depositó en el banco" value={note} onChange={(event) => setNote(event.target.value)} /></label>
               {difference !== 0 && <p className="order-due" role="status">{difference < 0 ? `Faltan ${money(-difference)}.` : `Sobran ${money(difference)}.`} Quedará anotado en el cuadre.</p>}
-              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
+              {toReturn.length > 0 && <p className="voucher-warning">Antes de cerrar, confirma arriba que devolvió {toReturn.length === 1 ? "el pedido no entregado" : `los ${toReturn.length} pedidos no entregados`}.</p>}
+              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || toReturn.length > 0}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
             </form>
           )}
           {report.settlements.length > 0 && (
@@ -177,7 +199,17 @@ export default function AdminSettlements() {
           )}
         </>
       )}
-      {seen?.attempt && (
+      {receiving && (
+        <div className="staff-dialog">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="receive-title">
+            <h2 id="receive-title">¿El delivery devolvió {receiving.length === 1 ? "este pedido" : "estos pedidos"}?</h2>
+            <ul className="staff-list">{receiving.map((order) => <li key={order.id}><span>N.º {order.number} · {order.customer}</span>{order.packages && <strong>{order.packages} {order.packages === 1 ? "paquete" : "paquetes"}</strong>}</li>)}</ul>
+            <p>Cuenta los paquetes antes de aceptar. Se le quitan al delivery y quedan en la tienda.</p>
+            <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy} onClick={() => void receive()}>{busy ? "Guardando…" : "Sí, están en la tienda"}</button><button className="staff-button is-light" type="button" autoFocus disabled={busy} onClick={() => setReceiving(null)}>Volver</button></div>
+          </div>
+        </div>
+      )}
+      {seen?.attempt?.photo_path && (
         <div className="staff-dialog">
           <div role="dialog" aria-modal="true" aria-labelledby="attempt-title">
             <h2 id="attempt-title">Pedido N.º {seen.number} · {seen.customer}</h2>

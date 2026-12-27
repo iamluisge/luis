@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { isRegionCode, regions, translate, type Language } from "@/lib/i18n";
 import { itemName } from "@/lib/orders";
@@ -55,7 +56,7 @@ export default function RouteInvite({ token }: { token: string }) {
   const open = invite && invite !== "failed" ? invite : null;
   return (
     <main className="share-location">
-      <Image src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority />
+      <Link className="share-logo" href="/" aria-label={t("Winkel, inicio")}><Image src="/winkel-logo.png" alt="Winkel" width={875} height={575} priority /></Link>
       {invite === undefined && <p role="status">{t("Cargando…")}</p>}
       {invite === "failed" && <><h1>{t("No se pudo abrir")}</h1><p>{t("Comprueba tu conexión e inténtalo otra vez.")}</p><button type="button" onClick={() => window.location.reload()}>{t("Reintentar")}</button></>}
       {invite === null && <><h1>{t("Este enlace ya no está activo")}</h1><p>{t("Tu pedido ya se finalizó o cambió. Si tienes dudas, escríbenos por WhatsApp.")}</p></>}

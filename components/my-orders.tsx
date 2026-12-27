@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import BankAccounts from "@/components/bank-accounts";
 import { VoucherField } from "@/components/delivery-fields";
+import MyPoints from "@/components/my-points";
 import ReturnForm from "@/components/return-form";
 import { longDay } from "@/lib/calendar";
 import type { Translate } from "@/lib/i18n";
@@ -146,6 +147,7 @@ export default function MyOrders({ t }: { t: Translate }) {
   const changesOf = (order: MyOrder) => mergeChanges(extras?.changes.filter((change) => change.order_id === order.id) ?? []);
   return (
     <section className="my-orders">
+      <MyPoints t={t} />
       <h3>{t("Mis pedidos")}</h3>
       {credit > 0 && <p className="cart-price-note is-active" role="status">{t("Tienes {amount} a tu favor. Se descuentan solos en tu próximo pedido.", { amount: money(credit) })}</p>}
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}

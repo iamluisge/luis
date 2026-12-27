@@ -27,6 +27,10 @@ export type Receipt = {
   delivery_date: string | null;
   discount: number;
   promotions: AppliedPromotion[];
+  /** Faltan hasta instalar 20261226350000_points_and_coupons.sql. */
+  coupon_code?: string | null;
+  coupon_discount?: number;
+  points_used?: number;
   shipping_cost: number;
   total: number;
   paid: number;
@@ -80,6 +84,16 @@ export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "tota
 export const accountText = (name: string, receipt: Parameters<typeof accountSummary>[0], token: string) =>
   `Hola, ${name}. ${accountSummary(receipt)}\n\nPor favor, revisa que todo esté en orden. Si todo está bien, confirma tu pedido en este enlace para darle salida: ${receiptLink(token)}\n\nAl confirmar, ahí mismo podrás enviarnos la ubicación donde lo vas a recibir.\n\nGracias por comprar en Winkel.`;
 
+/** La factura o prefactura que manda el delivery desde su lista. */
+export function invoiceSummary(receipt: Pick<Receipt, "number" | "invoice_number" | "total" | "paid" | "credit">) {
+  const due = receiptDue(receipt);
+  return receipt.invoice_number !== null
+    ? `Su pedido N.º ${receipt.number} ya fue entregado. Esta es su factura ${invoiceName(receipt.invoice_number)}, por ${money(Number(receipt.total))}.`
+    : `Esta es la factura de su pedido N.º ${receipt.number}, por ${money(Number(receipt.total))}. ${due > 0 ? `Al recibirlo debe pagar ${money(due)}.` : "Ya está pagado."}`;
+}
+export const invoiceText = (name: string, receipt: Parameters<typeof invoiceSummary>[0], token: string) =>
+  `Hola, ${name}. ${invoiceSummary(receipt)} Puede verla aquí: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
+
 const plainAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDay = (date: string) => date.split("-").reverse().join("/");
 
@@ -102,6 +116,8 @@ export function receiptTicket(receipt: Receipt) {
   const totals: { label: string; amount: string; strong?: boolean }[] = [{ label: "SUB-TOTAL", amount: plainAmount(subtotal) }];
   for (const promotion of receipt.promotions) if (promotion.amount > 0) totals.push({ label: promotion.name.toLocaleUpperCase("es"), amount: `-${plainAmount(promotion.amount)}` });
   if (Number(receipt.discount) > 0) totals.push({ label: "DESCUENTO", amount: `-${plainAmount(Number(receipt.discount))}` });
+  if (Number(receipt.coupon_discount ?? 0) > 0) totals.push({ label: `CUPÓN ${receipt.coupon_code}`, amount: `-${plainAmount(Number(receipt.coupon_discount))}` });
+  if (Number(receipt.points_used ?? 0) > 0) totals.push({ label: "PUNTOS USADOS", amount: `-${plainAmount(Number(receipt.points_used))}` });
   totals.push({ label: "ITBIS", amount: plainAmount(0) });
   // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
   if (!reserved || shipping > 0) totals.push({ label: "FLETE", amount: shipping > 0 ? plainAmount(shipping) : "GRATIS" });

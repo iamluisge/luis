@@ -9,7 +9,7 @@ import { sendOrderNotices } from "@/lib/order-notices";
 import { sendProblemNotices } from "@/lib/problem-notices";
 import { reminderDays, reservedDays, reservedUntil } from "@/lib/orders";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
-import { canPromote, hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
+import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -49,7 +49,7 @@ async function askRoutes(client: SupabaseClient) {
   return sent;
 }
 
-/** A los mayoristas con 15 días sin movimientos. Los que fallan quedan libres para mañana. */
+/** A quienes compraron y llevan 15 días sin volver. Los que fallan quedan libres para mañana. */
 async function askInactive(client: SupabaseClient) {
   const claim = async (channel: "email" | "whatsapp") => {
     const { data, error } = await client.rpc("claim_inactive_customers", { p_channel: channel });
@@ -60,12 +60,12 @@ async function askInactive(client: SupabaseClient) {
     const { error } = await client.from("customers").update({ [column]: null }).in("id", ids);
     if (error) throw error;
   };
-  const text = inactiveText();
   let sent = 0;
-  if (canPromote()) {
+  // Sale solo si administración lo encendió en "Clientes por avisar", y pocos al día: lo decide la base de datos.
+  if (hasWhaticket()) {
     const customers = await claim("whatsapp");
-    const failure = customers.length > 0 && await sendWhatsApp(customers.map(({ phone, first_name: name }) => ({ phone, name, body: greet(name, text), variables: [name, publicSite()] })),
-      { campaign: "Mayoristas sin comprar", template: "inactive" });
+    const failure = customers.length > 0 && await sendWhatsApp(customers.map(({ phone, first_name: name }, index) => ({ phone, name, body: inactiveText(name, index), variables: [name, publicSite()] })),
+      { campaign: "Clientes sin comprar", template: "inactive" });
     if (!failure) sent += customers.length;
     else if (failure !== "no_answer") await free("inactivity_whatsapp_at", customers.map((customer) => customer.id));
   }
@@ -73,7 +73,7 @@ async function askInactive(client: SupabaseClient) {
     const day = new Date().toISOString().slice(0, 10);
     for (const customer of await claim("email")) {
       try {
-        await emailAccount(client, customer.profile_id, `inactivo-${customer.id}-${day}`, "¿Cómo va todo? Te esperamos en Winkel", `${greet(customer.first_name, text)}\n\nWinkel`);
+        await emailAccount(client, customer.profile_id, `inactivo-${customer.id}-${day}`, "¿Cómo va todo? Te esperamos en Winkel", inactiveText(customer.first_name, 0));
         sent += 1;
       } catch (cause) {
         console.error(`No se pudo escribir al cliente inactivo ${customer.id}.`, cause);
@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
   await sendProblemNotices(client).catch((cause) => console.error("No se pudo avisar de los problemas reportados.", cause));
   // Antes que los correos: a quien le escribe Winky no se le manda también el correo.
   const returned = await offerReturned(client).catch((cause) => { console.error("Winky no pudo avisar de lo que volvió.", cause); return 0; });
-  const inactive = await askInactive(client).catch((cause) => { console.error("No se pudo escribir a los mayoristas inactivos.", cause); return 0; });
+  const inactive = await askInactive(client).catch((cause) => { console.error("No se pudo escribir a los clientes inactivos.", cause); return 0; });
   const asked = returned + inactive + (hasWhaticket() ? await askRoutes(client).catch((cause) => { console.error("No se pudo avisar de las rutas por WhatsApp.", cause); return 0; }) : 0);
   if (!hasEmail()) return asked > 0 ? NextResponse.json({ sent: asked, failed: 0 }) : NextResponse.json({ error: "Falta configurar el envío de correos." }, { status: 503 });
 

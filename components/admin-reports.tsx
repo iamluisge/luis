@@ -10,6 +10,9 @@ type ProductRow = Figures & { id: string; name: string; category: string | null;
 type Report = Figures & {
   invoices: number;
   shipping: number;
+  /** Lo que rebajaron, ya restado de lo vendido. Faltan hasta instalar 20261226350000_points_and_coupons.sql. */
+  coupons?: number;
+  points?: number;
   units: number;
   returned: number;
   without_cost: number;
@@ -34,6 +37,8 @@ function rangeOf(period: Exclude<Period, "custom">) {
 }
 
 const percent = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toLocaleString("es-DO", { maximumFractionDigits: 1 })}%` : "—";
+/** Lo vendido que tiene costo conocido: sin costo no se sabe cuánto se ganó. */
+const margin = ({ cost, profit }: Figures) => percent(profit, cost + profit);
 const dayName = (day: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Intl.DateTimeFormat("es-DO", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -128,10 +133,12 @@ export default function AdminReports() {
       {report && (
         <>
           <div className="staff-stats">
-            <div className="staff-card"><span>Vendido</span><strong>{money(report.amount)}</strong><small>{report.units.toLocaleString("es-DO")} unidades en {report.invoices.toLocaleString("es-DO")} {report.invoices === 1 ? "factura" : "facturas"}</small></div>
+            <div className="staff-card"><span>Ventas de productos</span><strong>{money(report.amount)}</strong><small>Sin el envío · {report.units.toLocaleString("es-DO")} unidades en {report.invoices.toLocaleString("es-DO")} {report.invoices === 1 ? "factura" : "facturas"}</small></div>
+            <div className="staff-card"><span>Envíos cobrados</span><strong>{money(report.shipping)}</strong><small>Con los productos: {money(report.amount + report.shipping)} en total</small></div>
             <div className="staff-card"><span>Costo de lo vendido</span><strong>{money(report.cost)}</strong><small>Lo que te costó a ti</small></div>
-            <div className="staff-card"><span>Ganancia</span><strong className={report.profit < 0 ? "order-due" : undefined}>{money(report.profit)}</strong><small>Vendido menos costo</small></div>
-            <div className="staff-card"><span>% de ganancia</span><strong>{percent(report.profit, report.cost)}</strong><small>Sobre el costo. Sobre la venta: {percent(report.profit, report.amount)}</small></div>
+            <div className="staff-card"><span>Ganancia</span><strong className={report.profit < 0 ? "order-due" : undefined}>{money(report.profit)}</strong><small>Ventas de productos menos su costo, sin el envío</small></div>
+            <div className="staff-card"><span>Margen de beneficio</span><strong>{margin(report)}</strong><small>De cada RD$100 vendidos, lo que te queda</small></div>
+            <div className="staff-card"><span>% ganado sobre el costo</span><strong>{percent(report.profit, report.cost)}</strong><small>Cuánto le sacas a lo que invertiste</small></div>
           </div>
           {report.without_cost !== 0 && <p className="staff-card voucher-warning">{report.without_cost} unidades vendidas no tienen costo registrado: cuentan como venta, pero no como ganancia.</p>}
           <SalesChart days={report.days} from={from} to={to} />
@@ -145,7 +152,7 @@ export default function AdminReports() {
                 </div>
                 <div className="settlement-table report-table">
                   <table>
-                    <thead><tr><th>Producto</th><th>Unidades</th><th>Vendido</th><th>Costo</th><th>Ganancia</th><th>% de ganancia</th></tr></thead>
+                    <thead><tr><th>Producto</th><th>Unidades</th><th>Vendido</th><th>Costo</th><th>Ganancia</th><th>% sobre el costo</th><th>Margen</th></tr></thead>
                     <tbody>
                       {rows.map((row) => (
                         <tr key={row.id}>
@@ -154,11 +161,12 @@ export default function AdminReports() {
                           <td data-label="Vendido">{money(row.amount)}</td>
                           <td data-label="Costo">{row.without_cost > 0 && row.cost === 0 ? "Sin costo" : money(row.cost)}</td>
                           <td data-label="Ganancia"><strong className={row.profit < 0 ? "order-due" : undefined}>{money(row.profit)}</strong></td>
-                          <td data-label="% de ganancia">{percent(row.profit, row.cost)}</td>
+                          <td data-label="% sobre el costo">{percent(row.profit, row.cost)}</td>
+                          <td data-label="Margen">{margin(row)}</td>
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot><tr><td data-label="">Total · {rows.length} {rows.length === 1 ? "producto" : "productos"}</td><td data-label="Unidades">{totals.units.toLocaleString("es-DO")}</td><td data-label="Vendido">{money(totals.amount)}</td><td data-label="Costo">{money(totals.cost)}</td><td data-label="Ganancia">{money(totals.profit)}</td><td data-label="% de ganancia">{percent(totals.profit, totals.cost)}</td></tr></tfoot>
+                    <tfoot><tr><td data-label="">Total · {rows.length} {rows.length === 1 ? "producto" : "productos"}</td><td data-label="Unidades">{totals.units.toLocaleString("es-DO")}</td><td data-label="Vendido">{money(totals.amount)}</td><td data-label="Costo">{money(totals.cost)}</td><td data-label="Ganancia">{money(totals.profit)}</td><td data-label="% sobre el costo">{percent(totals.profit, totals.cost)}</td><td data-label="Margen">{margin(totals)}</td></tr></tfoot>
                   </table>
                 </div>
               </>
@@ -167,7 +175,9 @@ export default function AdminReports() {
           <section className="staff-card report-notes">
             <h2>Qué incluye</h2>
             <p>Cuenta lo ya entregado, en la fecha de su factura, con descuentos, ofertas y combos restados. Las devoluciones se restan el día en que se recogieron.</p>
-            <p>Envíos cobrados en estas fechas, que no son ganancia: <strong>{money(report.shipping)}</strong>.</p>
+            <p>El envío cobrado no cuenta como ganancia: ahí no está lo que te cuesta repartir.</p>
+            <p>Por ejemplo, algo que te costó RD$100 y vendes en RD$150: ganas 50% sobre el costo, y tu margen es 33.3%.</p>
+            {Number(report.coupons ?? 0) + Number(report.points ?? 0) > 0 && <p>Ya restados de las ventas: <strong>{money(Number(report.coupons))}</strong> en cupones y <strong>{money(Number(report.points))}</strong> en puntos usados.</p>}
             {report.pending.orders > 0 && <p>Todavía por entregar: <strong>{report.pending.orders} {report.pending.orders === 1 ? "pedido confirmado" : "pedidos confirmados"} por {money(report.pending.amount)}</strong>. Entrarán en el reporte al entregarse.</p>}
           </section>
         </>

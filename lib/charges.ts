@@ -17,8 +17,8 @@ export function rateFor(rates: DeliveryRate[], { province, municipality }: Place
   return rate ? Number(rate.amount) : null;
 }
 
-/** Con el mínimo en productos sin oferta: descuento sobre ellos y envío gratis. "combos" es lo que ya rebajaron. */
-export function orderCharges(lines: { amount: number; onOffer: boolean }[], rate: number | null, manual?: { shipping: number | null; discount: number | null }, combos: { amount: number; onOffer: boolean }[] = []) {
+/** Con el mínimo en productos sin oferta: descuento sobre ellos y envío gratis. "combos" es lo que ya rebajaron, y "extra", el cupón y los puntos que calculó la base de datos. */
+export function orderCharges(lines: { amount: number; onOffer: boolean }[], rate: number | null, manual?: { shipping: number | null; discount: number | null }, combos: { amount: number; onOffer: boolean }[] = [], extra: { coupon_discount?: number; points_used?: number } | null = null) {
   const cents = (amount: number) => Math.round(amount * 100);
   const subtotal = lines.reduce((sum, line) => sum + cents(line.amount), 0);
   const promo = combos.reduce((sum, combo) => sum + cents(combo.amount), 0);
@@ -27,12 +27,16 @@ export function orderCharges(lines: { amount: number; onOffer: boolean }[], rate
   const wanted = manual?.discount == null ? null : cents(manual.discount);
   const discount = wanted !== null ? (wanted < subtotal - promo ? wanted : 0) : promotion ? Math.round(regular * promotionPercent / 100) : 0;
   const shipping = manual?.shipping != null ? cents(manual.shipping) : promotion ? 0 : cents(rate ?? 0);
+  const coupon = cents(Number(extra?.coupon_discount ?? 0));
+  const points = cents(Number(extra?.points_used ?? 0));
   return {
+    coupon: coupon / 100,
+    points: points / 100,
     subtotal: subtotal / 100,
     discount: discount / 100,
     shipping: shipping / 100,
     promo: promo / 100,
-    total: (subtotal - promo - discount + shipping) / 100,
+    total: (subtotal - promo - discount - coupon - points + shipping) / 100,
     promotion,
     missing: Math.max(0, promotionMinimum - regular / 100),
   };

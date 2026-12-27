@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import { PackageSheets, PrintJob } from "@/components/print";
 import { beep } from "@/lib/beep";
+import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -24,6 +25,8 @@ export default function AdminPrepare({ id }: { id: string }) {
   const [packages, setPackages] = useState("");
   const [fragile, setFragile] = useState("");
   const [isFragile, setIsFragile] = useState(false);
+  /** El código máster, mientras se escribe; nulo si no se está usando. */
+  const [master, setMaster] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -92,6 +95,28 @@ export default function AdminPrepare({ id }: { id: string }) {
     });
   }
 
+  // Da por pasados todos los artículos y sigue con las hojas de embalaje, como siempre.
+  async function completeWithMaster(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || !master) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { data, error } = await supabase.rpc("complete_with_master_code", { p_order: id, p_code: master });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo usar el código máster.", error);
+      return setErrorMessage(error.code === "PGRST202" ? masterCodeMissing : error.message.includes("WRONG_STATUS") ? scanErrors.WRONG_STATUS : "No se pudo comprobar el código. Inténtalo otra vez.");
+    }
+    const answer = data as MasterCodeResult;
+    if (answer !== "ok") {
+      setMaster("");
+      return setErrorMessage(masterCodeErrors[answer]);
+    }
+    setMaster(null);
+    setResult(null);
+    await load();
+  }
+
   async function pack(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
@@ -137,6 +162,7 @@ export default function AdminPrepare({ id }: { id: string }) {
           </form>
           <progress className="scan-progress" max={order.units} value={done} aria-label="Unidades comprobadas" />
           {result && <p className={`scan-result ${result.good ? "is-good" : "is-bad"}`} role={result.good ? "status" : "alert"}>{result.good ? "✓ " : "✕ "}{result.text}</p>}
+          {pending > 0 && <button className="staff-button is-light master-open" type="button" onClick={() => { setErrorMessage(""); setMaster(""); }}>Empacar sin pasar los artículos</button>}
         </section>
       )}
 
@@ -152,6 +178,18 @@ export default function AdminPrepare({ id }: { id: string }) {
         </ul>
       </section>
 
+      {order.status === "preparing" && pending > 0 && master !== null && (
+        <div className="staff-dialog">
+          <form role="dialog" aria-modal="true" aria-labelledby="master-title" onSubmit={completeWithMaster}>
+            <h2 id="master-title">Empacar sin pasar los artículos</h2>
+            <p>{pending === 1 ? "Falta 1 unidad" : `Faltan ${pending} unidades`} por pasar. Revisa a mano que todo esté en el paquete.</p>
+            <label className="staff-field">Código máster<input autoFocus required type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={master} onChange={(event) => setMaster(event.target.value.replace(/\D/g, ""))} /></label>
+            <p>Lo tiene el administrador principal. Vale solo para este pedido.</p>
+            {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || !master}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>
+          </form>
+        </div>
+      )}
       {order.status === "preparing" && pending === 0 && (
         <div className="staff-dialog">
           <form role="dialog" aria-modal="true" aria-labelledby="pack-title" onSubmit={pack}>

@@ -74,6 +74,7 @@ export default function AdminPhotoSearch() {
           <ul className="photo-options">
             {product.inventory_variants.map((variant) => <li key={variant.id} className={same && (variant.color || variant.design) === same ? "is-same" : undefined}><span>{[variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Única opción"}</span><strong>{variant.stock > 0 ? `${variant.stock.toLocaleString("es-DO")} disponibles` : "Agotado"}</strong></li>)}
           </ul>
+          {!product.needs_data && product.retail_price !== null && product.inventory_variants.some((variant) => variant.stock > 0) && <Link className="staff-button" href={`/admin/pedidos/nuevo?producto=${product.id}`}>Apartar a un cliente</Link>}
           {!product.is_listed && <small>No sale en la página web.</small>}
         </div>
       </li>

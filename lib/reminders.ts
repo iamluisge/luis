@@ -23,6 +23,15 @@ export const inviteLink = (token: string) => `${publicSite()}/confirmar/${token}
 /** Lo que va en la plantilla de WhatsApp de cada aviso, en orden. */
 export const dueVariables = (order: Pick<DueOrder, "number" | "units" | "created_at" | "first_name">) => [order.first_name, String(order.number), articles(order.units), dueDate(order.created_at)];
 export const routeVariables = (order: Pick<Contact, "number" | "units" | "first_name"> & { public_token: string }) => [order.first_name, String(order.number), articles(order.units), inviteLink(order.public_token)];
-export const inactiveText = () =>
-  `Hace unos días que no pasas por Winkel y queremos saber si todo va bien. Tenemos mercancía disponible con tus precios de mayorista. Mira lo que hay en ${publicSite()} o responde a este mensaje y te ayudamos con tu próximo pedido.`;
+/**
+ * A quien lleva 15 días sin comprar, con el estilo de Winky. Van varios: los mensajes idénticos parecen
+ * publicidad, y WhatsApp puede bloquear el número.
+ */
+const inactiveTexts = [
+  (name: string) => `¡Hola, ${name}! 👋 Le habla Winky, de Winkel. Pasé lista y usted lleva más de 15 días sin venir 😅 ¿Qué pasó? ¿Hicimos algo mal la última vez? Cuénteme con confianza, que aquí se aceptan quejas, sugerencias y hasta chismes.`,
+  (name: string) => `¡Saludos, ${name}! 🕵️ Winky, de Winkel, abrió una investigación: el caso del cliente desaparecido. Usted tiene más de 15 días sin comprar y nos hace falta. ¿Cómo le fue la última vez? Si algo no le gustó, dígamelo sin pena, que queremos arreglarlo.`,
+  (name: string) => `${name}, ¿todo bien por allá? 🤗 Soy Winky, de Winkel. Ya hasta el carrito pregunta por usted 🛒 ¿Fue el precio, la entrega o algo que hicimos mal? Respóndame por aquí con toda confianza: su opinión nos ayuda a mejorar.`,
+  (name: string) => `¡Hola, ${name}! 😄 Winky, de Winkel, reportándose. Usted lleva más de 15 días sin comprar, y no quiero pensar que nos cambió por otra tienda 💔 ¿Qué pasó la última vez? Si le fallamos en algo, cuénteme y lo resolvemos.`,
+];
+export const inactiveText = (name: string, turn: number) => `${inactiveTexts[turn % inactiveTexts.length](name)}\n\nY si solo era falta de tiempo, aquí le esperamos: ${publicSite()}`;
 export const greet = (name: string, text: string) => `Hola, ${name}. ${text}`;

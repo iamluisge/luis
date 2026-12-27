@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { customerName, itemName, money, type Order } from "@/lib/orders";
 import { changeReasons, type ChangeReason } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Line = { variant_id: string; name: string; price: number | null; before: number; quantity: number; max: number; reason: ChangeReason | "" };
-type Found = { id: string; color: string; design: string; size: string; stock: number; inventory_products: { name: string; retail_price: number } };
+type Found = { id: string; color: string; design: string; size: string; stock: number; inventory_products: { id: string; name: string; retail_price: number } };
 const errors: Record<string, string> = {
   OUT_OF_STOCK: "Ya no quedan tantas unidades disponibles.",
   LAST_ITEM: "El pedido no puede quedar vacío. Si ya no va, anúlalo.",
@@ -21,6 +22,8 @@ const errors: Record<string, string> = {
 export default function EditOrder({ order, onClose, onSaved }: { order: Order; onClose: () => void; onSaved: (notice: string) => void }) {
   const [lines, setLines] = useState<Line[]>(() => order.customer_order_items.map((item) => ({ variant_id: item.variant_id, name: itemName(item), price: Number(item.unit_price), before: item.quantity, quantity: item.quantity, max: item.quantity, reason: "" })));
   const [search, setSearch] = useState("");
+  const [scanned, setScanned] = useState<PhotoMatches | null>(null);
+  const [lookupKey, setLookupKey] = useState(0);
   const [found, setFound] = useState<Found[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,21 +40,25 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
 
   useEffect(() => {
     const text = search.trim();
-    if (text.length < 2) return setFound([]);
+    if (scanned ? scanned.ids.length === 0 : text.length < 2) return setFound([]);
     let active = true;
     const timer = window.setTimeout(async () => {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) return;
-      const query = supabase.from("inventory_variants").select("id, color, design, size, stock, inventory_products!inner(name, retail_price)").gt("stock", 0).not("inventory_products.retail_price", "is", null).eq("inventory_products.needs_data", false).limit(12);
-      const { data, error } = await (/^\d{8,}$/.test(text) ? query.eq("barcode", text) : query.ilike("inventory_products.name", `%${text.replace(/[%_\\]/g, "\\$&")}%`)).returns<Found[]>();
+      const query = supabase.from("inventory_variants").select("id, color, design, size, stock, inventory_products!inner(id, name, retail_price)").gt("stock", 0).not("inventory_products.retail_price", "is", null).eq("inventory_products.needs_data", false).limit(scanned ? 60 : 12);
+      const { data, error } = await (scanned ? query.in("product_id", scanned.ids) : /^\d{8,}$/.test(text) ? query.eq("barcode", text) : query.ilike("inventory_products.name", `%${text.replace(/[%_\\]/g, "\\$&")}%`)).returns<Found[]>();
       if (!active) return;
       if (error) {
         console.error("No se pudo buscar el artículo.", error);
         setErrorMessage("No se pudo buscar. Inténtalo otra vez.");
+      } else if (scanned) {
+        // El de la foto va primero y, dentro de él, su color o diseño.
+        const place = (variant: Found) => scanned.ids.indexOf(variant.inventory_products.id) * 2 + Number(!(scanned.photo?.id === variant.inventory_products.id && (variant.color || variant.design) === scanned.photo.color));
+        setFound([...data].sort((one, other) => place(one) - place(other)));
       } else setFound(data);
-    }, 300);
+    }, scanned ? 0 : 300);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [search]);
+  }, [scanned, search]);
 
   function set(id: string, change: Partial<Line>) {
     setLines((current) => current.map((line) => line.variant_id === id ? { ...line, ...change } : line).filter((line) => line.before > 0 || line.quantity > 0));
@@ -59,6 +66,8 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
 
   function add(variant: Found) {
     setSearch("");
+    setScanned(null);
+    setLookupKey((current) => current + 1);
     setLines((current) => current.some((line) => line.variant_id === variant.id)
       ? current.map((line) => line.variant_id === variant.id ? { ...line, quantity: Math.min(line.max, line.quantity + 1) } : line)
       : [...current, { variant_id: variant.id, name: itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") }), price: null, before: 0, quantity: 1, max: variant.stock, reason: "" }]);
@@ -99,8 +108,11 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
             </li>
           ))}
         </ul>
-        <label className="staff-field">Agregar un artículo<input type="search" placeholder="Nombre o código de barra" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        {found.length > 0 && <ul className="route-found">{found.map((variant) => <li key={variant.id}><button type="button" onClick={() => add(variant)}>{itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") })} · quedan {variant.stock}</button></li>)}</ul>}
+        <label className="staff-field">Agregar un artículo<input type="search" placeholder="Nombre o código de barra" value={search} onChange={(event) => { setSearch(event.target.value); setScanned(null); }} /></label>
+        <PhotoLookup key={lookupKey} disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); }} />
+        {scanned && found.length > 0 && <p className="voucher-good" role="status">{scanned.exactIds.length > 0 ? "Es este artículo. Tócalo para agregarlo." : "No encontramos el mismo, pero estos se parecen."}</p>}
+        {scanned?.ids.length === 0 && <p className="voucher-warning">No encontramos ese artículo ni uno parecido.</p>}
+        {found.length > 0 && <ul className="route-found">{found.map((variant) => <li key={variant.id}><button type="button" onClick={() => add(variant)}>{scanned?.photo?.id === variant.inventory_products.id && (variant.color || variant.design) === scanned.photo.color && <span className="staff-pill is-route">El de la foto</span>} {itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") })} · quedan {variant.stock}</button></li>)}</ul>}
         {search.trim().length >= 2 && found.length === 0 && <p>No hay artículos disponibles con ese nombre.</p>}
         <p>Lo «no disponible» o «dañado» no vuelve a las existencias. Si la falta es de la tienda, el cliente conserva su precio, su descuento y su envío.</p>
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}

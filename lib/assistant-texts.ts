@@ -23,7 +23,7 @@ const es = {
   person: "¡Entendido! Le paso con una representante de carne y hueso 🙋‍♀️. Le atenderá por aquí en cuanto esté disponible.\n\nSi me extraña, escriba «Winky» y vuelvo corriendo 🏃",
   back: ["¡Aquí estoy, presente y peinado! 😎 Mándeme la foto del artículo que le interesa y la cantidad, y se lo aparto.", "¡Llegó Winky, que no cunda el pánico! 🦸 Mándeme la foto de lo que le gustó y cuántas unidades, y se lo aparto.", "¿Me llamó? ¡Vine volando! 🚀 Mándeme la foto del artículo y la cantidad, que yo me encargo de apartárselo."],
   greet: "¡Hola, hola! 🤗 Qué alegría verle por aquí.",
-  help: "¿En qué le ayudo? Si algo le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
+  help: "¿En qué le ayudo? Dígame qué anda buscando (termos, colchas, sábanas…) y le enseño lo que hay. Y si algo ya le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
   answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",
   voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbame lo que necesita, o mándeme la foto del artículo y la cantidad. Si lo prefiere, una representante la escuchará por aquí.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
@@ -38,6 +38,21 @@ const es = {
   pickName: (kinds: OptionKind[], examples: string[], quantity: number, again: boolean) => again
     ? `Me falta saber cuál es 🙏. Escriba ${kindsText(kinds, esKinds, " o ")}, tal como sale debajo de la foto${quantity > 0 ? `, y le aparto ${quantity}` : ", y la cantidad"}. Por ejemplo: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1 unidad"}»`).join(" o ")}.`
     : `Así no puedo apartárselo 🙈: cuando me responde encima de una foto, no me sale cuál es.\n\nEscríbame ${kindsText(kinds, esKinds, " o ")} que le interesa${quantity > 0 ? `, y le aparto ${quantity}` : " y la cantidad"}. Por ejemplo: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1 unidad"}»`).join(" o ")}.`,
+  found: [
+    (name: string) => `¡Eso sí lo tenemos! 🎯 Mire lo que hay disponible${name && ` en ${name}`} 👇`,
+    (name: string) => `¡Llegó al lugar correcto! 😎 Esto es lo que tengo disponible${name && ` en ${name}`} 👇`,
+    (name: string) => `¡Déjeme abrirle la vitrina! 🛍️ Mire lo que hay disponible${name && ` en ${name}`} 👇`,
+  ],
+  next: ["¡Marchando otra tanda! 🏃 Mire estos 👇", "¡Y sigue la función! 🎬 Aquí van más 👇", "¡Hay más de donde salieron esos! 😄 Mire 👇"],
+  availableIn: (options: string) => `Disponible en: ${options}`,
+  pickListed: "Si alguno le hace ojitos 😍, escríbame su nombre y la cantidad, y se lo aparto.",
+  // La pregunta termina siempre igual: así se sabe que un «sí» pide ver los siguientes.
+  moreLeft: (left: number) => `Y todavía ${left === 1 ? "me queda 1" : `me quedan ${left}`} por enseñarle 👀. ¿Quiere ver más?`,
+  noMore: "¡Perfecto! 👌 Si alguno de los que vio le gustó, escríbame su nombre y la cantidad. Y si anda buscando otra cosa, dígame cuál.",
+  noneLeft: "Esos son todos los que tengo disponibles por ahora 😊. Si alguno le gustó, escríbame su nombre y la cantidad.",
+  whichListed: "¡Me encanta la decisión! 😄 Dígame cuál de los que le enseñé: escríbame el nombre que sale debajo de la foto y cuántas unidades.",
+  notFound: (name: string) => `Busqué${name ? ` ${name}` : ""} hasta en el último tramo 🔎 y ahora mismo no tenemos. Si tiene una foto, mándemela para buscarle algo parecido.`,
+  insteadOf: (name: string) => `${name ? `De ${name}` : "De eso"} ahora mismo no tenemos 🙈, pero mire estos, que le pueden servir 👇`,
   sendAgain: "¡Claro que se lo busco! 🔎 Mándeme otra vez la foto de ese artículo y le enseño lo más parecido que tengamos.",
   cancelled: "¡Todo tranquilo! No le aparto nada 👌. Si otro artículo le hace ojitos, mándeme su foto.",
   soldOut: (name: string) => `¡Ay! ${name} voló y está agotado ahora mismo 🥲.`,
@@ -85,7 +100,7 @@ const ht: typeof es = {
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
   back: ["Men mwen! 😎 Voye foto atik ou vle a ak kantite a, epi m ap rezève l pou ou."],
   greet: "Bonjou, bonjou! 🤗 Mwen kontan wè ou.",
-  help: "Kijan m ka ede ou? Si gen yon atik ou renmen 😍, voye foto li ak kantite a, m ap rezève l pou ou.",
+  help: "Kijan m ka ede ou? Di m sa w ap chèche (tèmòs, kouvreli, dra…) epi m ap montre ou sa ki disponib. Si gen yon atik ou renmen deja 😍, voye foto li ak kantite a, m ap rezève l pou ou.",
   answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
   voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
   registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
@@ -98,6 +113,16 @@ const ht: typeof es = {
   also: (options) => `Genyen tou: ${options}.`,
   how: (example, kind) => `Pou m rezève l, ekri ${htKinds[kind]} ou vle a ak kantite a. Pa egzanp: «${example}, 1» ✍️\n\nNon an parèt anba chak foto. Si ou reponn sou foto a sèlman, mwen pa ka wè kiyès li ye.`,
   pickName: (kinds, examples, quantity, again) => `${again ? "Mwen bezwen konnen kiyès 🙏." : "Konsa mwen pa ka rezève l 🙈: lè ou reponn sou yon foto, mwen pa wè kiyès li ye.\n\n"} Ekri ${kindsText(kinds, htKinds, " oswa ")} ou vle a${quantity > 0 ? `, epi m ap rezève ${quantity} pou ou` : " ak kantite a"}. Pa egzanp: ${examples.map((name) => `«${name}${quantity > 0 ? "" : ", 1"}»`).join(" oswa ")}.`.replace("\n\n ", "\n\n"),
+  found: [(name) => `Wi, nou genyen! 🎯 Men sa ki disponib${name && ` nan ${name}`} 👇`],
+  next: ["Men lòt ankò 👇"],
+  availableIn: (options) => `Disponib nan: ${options}`,
+  pickListed: "Si gen youn ou renmen 😍, ekri non li ak kantite a, m ap rezève l pou ou.",
+  moreLeft: (left) => `Mwen gen ${left} lòt pou m montre ou 👀. Èske ou vle wè lòt?`,
+  noMore: "Dakò! 👌 Si ou renmen youn nan sa ou wè yo, ekri non li ak kantite a. Si w ap chèche lòt bagay, di m kisa.",
+  noneLeft: "Se tout sa ki disponib pou kounye a 😊. Si ou renmen youn, ekri non li ak kantite a.",
+  whichListed: "Di m kiyès nan sa mwen montre ou yo 😄: ekri non ki parèt anba foto a ak konbyen ou vle.",
+  notFound: (name) => `Mwen chèche${name ? ` ${name}` : ""} tout kote 🔎, nou pa genyen kounye a. Si ou gen yon foto, voye l pou m chèche yon bagay ki sanble ak li.`,
+  insteadOf: (name) => `${name ? `Nou pa gen ${name}` : "Nou pa gen sa"} kounye a 🙈, men gade sa yo, yo ka sèvi ou 👇`,
   sendAgain: "Wi, m ap chèche l pou ou! 🔎 Voye foto atik la ankò, m ap montre ou sa ki pi sanble ak li.",
   cancelled: "Dakò, mwen p ap rezève anyen. Si ou renmen yon lòt atik, voye foto li ban mwen.",
   soldOut: (name) => `Ay! ${name} fini pou kounye a 🥲.`,
@@ -140,6 +165,8 @@ const ht: typeof es = {
 
 /** Lo último que preguntó Winky fue qué cambiar del apartado. */
 export const asksChange = (text: string) => /le cambio\?|pou m chanje\?/.test(text);
+/** Lo último que preguntó Winky fue si quiere ver más opciones. */
+export const asksMore = (text: string) => /¿Quiere ver más\?|Èske ou vle wè lòt\?/.test(text);
 /** Ya se le preguntó si de verdad lo quiere cancelar todo. */
 export const asksCancelAll = (text: string) => /«(cancelar todo|anile tout)»/.test(text);
 export const assistantTexts = (language: Language) => language === "ht" ? ht : es;

@@ -78,6 +78,8 @@ export default function SendAccount({ order, onClose }: { order: Order; onClose:
           <dl className="order-totals">
             {receipt.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div key={promotion.id}><dt>{promotion.name}</dt><dd>−{money(promotion.amount)}</dd></div>)}
             {Number(receipt.discount) > 0 && <div><dt>Descuento</dt><dd>−{money(Number(receipt.discount))}</dd></div>}
+            {Number(receipt.coupon_discount ?? 0) > 0 && <div><dt>Cupón {receipt.coupon_code}</dt><dd>−{money(Number(receipt.coupon_discount))}</dd></div>}
+            {Number(receipt.points_used ?? 0) > 0 && <div><dt>Puntos usados</dt><dd>−{money(Number(receipt.points_used))}</dd></div>}
             <div><dt>Envío</dt><dd>{money(Number(receipt.shipping_cost))}</dd></div>
             <div className="is-total"><dt>Total</dt><dd>{money(Number(receipt.total))}</dd></div>
             {Number(receipt.paid) > 0 && <div><dt>Abonado</dt><dd className="is-paid">−{money(Number(receipt.paid))}</dd></div>}

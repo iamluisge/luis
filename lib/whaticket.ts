@@ -22,8 +22,6 @@ export const sendFailures: Record<SendFailure, { message: string; status: number
   rejected: { message: "WhaTicket rechazó el envío. Revisa la conexión, los créditos y la plantilla.", status: 502 },
 };
 
-/** Escribir a muchos clientes sin que lo esperen puede costar el bloqueo del número: solo con la conexión oficial. */
-export const canPromote = () => hasWhaticket() && Boolean(process.env[templates.inactive]);
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
 
 /** Sube una foto y devuelve su clave, para mandarla con un mensaje. */
