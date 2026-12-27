@@ -7,6 +7,7 @@ import WinkyFigure from "@/components/winky-figure";
 import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { lockVoice } from "@/lib/winky-audio";
 
 export type StaffPending = { messages: { id: string; sender: string | null }[]; topics: { kind: string; keys: string[] }[] };
 
@@ -42,7 +43,7 @@ function nextTurn() {
 /** Winky le avisa a cada empleado de lo nuevo, con ladrido, voz y un cartelito que se va solo. */
 export default function StaffWinky({ staffId, pending }: { staffId: string; pending: StaffPending | null }) {
   const [note, setNote] = useState<StaffNote | null>(null);
-  const { talking, say, hush } = useWinkyVoice();
+  const { talking, say, hush, audible } = useWinkyVoice();
   const [heard, setHeard] = useState(false);
   const closeRef = useRef<number | undefined>(undefined);
   const onNews = usePathname() === newsPage;
@@ -98,20 +99,20 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
       // El del centro se queda hasta que lo atienda.
       if (!note.late) closeRef.current = window.setTimeout(() => setNote(null), after);
     };
-    close(30_000);
     const speak = async () => {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const arrived = new Promise((next) => window.setTimeout(next, note.late ? runMs : 0));
       const voice = fetchVoice(note, data.session?.access_token);
       voice.catch(() => {});
-      // La bienvenida va primero.
+      await audible();
+      if (!active) return;
+      // La bienvenida va primero, y necesita un momento para salir.
+      await new Promise((next) => window.setTimeout(next, 600));
       for (let turn = 0; turn < 40 && document.querySelector(".greeting"); turn += 1) await new Promise((next) => window.setTimeout(next, 500));
       // Primero llega, y entonces ladra.
       await arrived;
       if (active) await say([bark, { source: voice }]);
     };
-    const unlock = () => { forget(); void attempt(); };
-    const forget = () => { for (const event of ["pointerup", "keydown"]) window.removeEventListener(event, unlock); };
     async function attempt() {
       try {
         await speak();
@@ -120,20 +121,19 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
         close(1500);
       } catch (error) {
         if (!active) return;
-        close(writtenMs);
-        // El navegador no deja sonar nada hasta que toquen la página: ladra en el primer toque.
+        // El navegador le quitó la voz: vuelve a intentarlo con el próximo toque.
         if (error instanceof DOMException && error.name === "NotAllowedError") {
-          close(30_000);
-          for (const event of ["pointerup", "keydown"]) window.addEventListener(event, unlock);
-        } else {
-          setHeard(true);
-          console.warn("No se pudo oír a Winky.", error);
+          lockVoice();
+          return attempt();
         }
+        setHeard(true);
+        close(writtenMs);
+        console.warn("No se pudo oír a Winky.", error);
       }
     }
     void attempt();
-    return () => { active = false; forget(); window.clearTimeout(closeRef.current); hush(); };
-  }, [hush, note, say]);
+    return () => { active = false; window.clearTimeout(closeRef.current); hush(); };
+  }, [audible, hush, note, say]);
 
   /** Los 15 minutos cuentan desde que dice que más tarde. */
   function later() {

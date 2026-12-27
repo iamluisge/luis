@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listenForTouch, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
 const mutedChanged = "winkel-winky-muda-cambio";
@@ -19,15 +20,19 @@ export function useWinkyVoice(canMute = false) {
   const [muted, setMuted] = useState(false);
   const [talking, setTalking] = useState(false);
   const mutedRef = useRef(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  /** Cada vez que habla de nuevo, o se calla, lo anterior deja de contar. */
-  const turnRef = useRef(0);
+  /** Su turno: el reproductor es uno solo, y quien habla después le quita la palabra a quien hablaba antes. */
+  const turnRef = useRef(-1);
 
   const hush = useCallback(() => {
-    turnRef.current += 1;
-    audioRef.current?.pause();
+    if (turnRef.current === voiceTurn.current) {
+      voiceTurn.current += 1;
+      winkyPlayer().pause();
+      voiceTurn.release?.();
+    }
     setTalking(false);
   }, []);
+
+  useEffect(() => listenForTouch(), []);
 
   useEffect(() => {
     const read = () => {
@@ -40,8 +45,7 @@ export function useWinkyVoice(canMute = false) {
     for (const event of [mutedChanged, "storage"]) window.addEventListener(event, read);
     return () => {
       for (const event of [mutedChanged, "storage"]) window.removeEventListener(event, read);
-      turnRef.current += 1;
-      audioRef.current?.pause();
+      hush();
     };
   }, [canMute, hush]);
 
@@ -54,28 +58,27 @@ export function useWinkyVoice(canMute = false) {
   const say = useCallback(async (parts: { bark?: boolean; source: Source }[], greeting = false) => {
     hush();
     if (mutedRef.current) return false;
-    const turn = turnRef.current;
+    const audio = winkyPlayer();
+    const turn = voiceTurn.current += 1;
+    turnRef.current = turn;
+    audio.pause();
+    voiceTurn.release?.();
     if (!greeting) window.dispatchEvent(new Event(winkyTalks));
-    // Siempre el mismo reproductor: el teléfono solo deja sonar el que se abrió con un toque.
-    const audio = audioRef.current ??= new Audio();
-    audio.preservesPitch = false;
-    // Los iPhone de antes lo llaman de otra forma.
-    Object.assign(audio, { webkitPreservesPitch: false });
     try {
       for (const { bark, source } of parts) {
         const blob = typeof source === "string" ? null : await source;
-        if (turn !== turnRef.current) return false;
+        if (turn !== voiceTurn.current) return false;
         const url = blob ? URL.createObjectURL(new Blob([blob], { type: "audio/mpeg" })) : source as string;
         try {
           audio.src = url;
           audio.defaultPlaybackRate = audio.playbackRate = bark ? barkRate : blob?.type.includes("natural") ? 1 : speechRate;
           await audio.play();
           setTalking(true);
-          await new Promise<void>((done) => { audio.onended = audio.onpause = audio.onerror = () => done(); if (bark) window.setTimeout(done, barkEnds / barkRate * 1000); });
+          await new Promise<void>((done) => { voiceTurn.release = done; audio.onended = audio.onpause = audio.onerror = () => done(); if (bark) window.setTimeout(done, barkEnds / barkRate * 1000); });
         } finally {
           if (blob) URL.revokeObjectURL(url);
         }
-        if (turn !== turnRef.current) return false;
+        if (turn !== voiceTurn.current) return false;
       }
       return true;
     } finally {
@@ -83,7 +86,10 @@ export function useWinkyVoice(canMute = false) {
     }
   }, [hush]);
 
-  return { muted, toggleMuted, talking, say, hush };
+  /** Cuándo se podrá oír. Si el cliente la silenció, no hay nada que esperar. */
+  const audible = useCallback(() => mutedRef.current ? Promise.resolve() : whenAudible(), []);
+
+  return { muted, toggleMuted, talking, say, hush, audible };
 }
 
 export const bark = { bark: true, source: "/winky/ladrido.mp3" };

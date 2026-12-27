@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
@@ -106,6 +107,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const supabase = getSupabaseBrowserClient();
+  const router = useRouter();
 
   useEffect(() => {
     setShowPassword(false);
@@ -224,8 +226,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const choosingPassword = mode === "new-password";
   useEffect(() => {
     if (!isStaff || choosingPassword || (isStorePreview() && !open)) return;
-    window.location.replace("/admin");
-  }, [choosingPassword, isStaff, open]);
+    // Sin volver a cargar la página: el toque de «Entrar» le da permiso a la voz de Winky, y al recargar se perdería.
+    router.replace("/admin");
+  }, [choosingPassword, isStaff, open, router]);
 
   const cancelledNotice = cancelledCode && <CodeCancelled status={cancelledCode} t={t} onClose={() => setCancelledCode(null)} />;
   if (!open) return cancelledNotice;
