@@ -13,6 +13,12 @@ import { lockVoice } from "@/lib/winky-audio";
 const greetedKey = "winkel-saludo";
 /** Lo que dura el saludo cuando no se puede oír. */
 const writtenMs = 7000;
+/** Lo que espera a la vista el primer toque de quien llega sin cuenta. */
+const silentMs = 15_000;
+/** A quien llega sin cuenta se le saluda al abrir la página, y otra vez si vuelve después de este rato. */
+const visitKey = "winkel-visita";
+const visitMs = 10 * 60_000;
+const greetedVisitor = () => Date.now() - Number(window.sessionStorage.getItem(visitKey)) < visitMs;
 /** Por si el audio se queda trabado a la mitad. */
 const longestVoiceMs = 15_000;
 const storeDay = (from = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(from);
@@ -20,7 +26,8 @@ const turnOf = (day: string) => Number(day.slice(-2));
 const tomorrowsTurn = () => turnOf(storeDay(Date.now() + 86_400_000));
 const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
-type Phase = "loading" | "written" | "speaking" | "leaving";
+/** silent: la visita ya ve el saludo, y la voz llega con su primer toque. */
+type Phase = "loading" | "silent" | "written" | "speaking" | "leaving";
 type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; token?: string };
 
 type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
@@ -74,8 +81,8 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
       if (!active || (staffId && !session)) return;
       // En un equipo de la tienda no se saluda a quien solo mira; al cliente que inicia sesión, siempre.
       if (!staffId && !session && (isStaffDevice() || isStorePreview())) return;
-      const visit = `${staffId ?? session?.user.id ?? "visita"}|${storeDay()}|${session?.user.last_sign_in_at ?? ""}`;
-      if (window.localStorage.getItem(greetedKey) === visit) return;
+      const visit = `${session?.user.id}|${storeDay()}|${session?.user.last_sign_in_at ?? ""}`;
+      if (session ? window.localStorage.getItem(greetedKey) === visit : greetedVisitor()) return;
       let name = staffName;
       if (!staffId && session) {
         const { data, error } = await supabase!.from("profiles").select("full_name, role").eq("id", session.user.id).maybeSingle();
@@ -84,8 +91,9 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
         name = data?.full_name ?? "";
       }
       // El aviso de Supabase puede llegar dos veces seguidas.
-      if (window.localStorage.getItem(greetedKey) === visit) return;
-      window.localStorage.setItem(greetedKey, visit);
+      if (session ? window.localStorage.getItem(greetedKey) === visit : greetedVisitor()) return;
+      if (session) window.localStorage.setItem(greetedKey, visit);
+      else window.sessionStorage.setItem(visitKey, String(Date.now()));
       const region = window.localStorage.getItem("winkel-region");
       const language = !staffId && isRegionCode(region) ? regions[region].language : "es";
       const part = currentDayPart();
@@ -112,10 +120,15 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     for (const voice of voices) voice.catch(() => {});
     async function attempt() {
       while (active) {
-        // El saludo sale junto con la voz: si el navegador aún no la deja sonar, espera al primer toque en lo que sea.
+        // Con cuenta, el saludo sale junto con la voz. A la visita se le muestra enseguida, aunque el navegador aún no deje sonar nada.
+        const early = greeting.token ? undefined : window.setTimeout(() => { if (active) setPhase("silent"); }, 300);
         await audible();
-        // Quien está entrando a su cuenta recibe el suyo, con su nombre, al terminar.
-        while (active && !staffId && !greeting.token && document.querySelector(".account-drawer")) await new Promise((next) => window.setTimeout(next, 400));
+        window.clearTimeout(early);
+        // Si el toque fue para entrar a su cuenta, recibirá el suyo, con su nombre, al terminar.
+        if (!greeting.token && document.querySelector(".account-drawer")) {
+          do await new Promise((next) => window.setTimeout(next, 350));
+          while (active && document.querySelector(".account-submit:disabled"));
+        }
         if (!active) return;
         try {
           setPhase("speaking");
@@ -150,7 +163,9 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
 
   useEffect(() => {
     if (!shown || phase === "loading") return;
-    const timer = phase === "leaving"
+    const timer = phase === "silent"
+      ? window.setTimeout(() => setPhase("loading"), silentMs)
+      : phase === "leaving"
       ? window.setTimeout(() => setShown(null), 400)
       : window.setTimeout(() => setPhase("leaving"), phase === "speaking" ? longestVoiceMs : writtenMs);
     return () => window.clearTimeout(timer);
