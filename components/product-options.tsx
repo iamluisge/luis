@@ -3,6 +3,9 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import ColorCircle from "@/components/color-circle";
+import { fetchRetry } from "@/lib/fetch-retry";
+import { compressPhoto } from "@/lib/photo";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { colorName, colorSamples, matchingColors } from "@/lib/colors";
 
 type Kind = "color" | "size" | "design";
@@ -15,11 +18,14 @@ export type ProductOptionsValue = {
   sizeType: string;
   /** Las fotos van por color; si no viene por color, van por diseño. */
   photos: Record<string, File[]>;
+  /** Se subieron todas juntas y no se supo de cuál son. */
+  unplaced: File[];
 };
 
-export const emptyOptions: ProductOptionsValue = { kinds: null, color: [], design: [], size: [], sizeType: "", photos: {} };
+export const emptyOptions: ProductOptionsValue = { kinds: null, color: [], design: [], size: [], sizeType: "", photos: {}, unplaced: [] };
 
 const maxPhotos = 8;
+const maxTotalPhotos = 50;
 const maxPhotoSize = 8 * 1024 * 1024;
 const photoTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
 const kindNames: Record<Kind, string> = { color: "Color", size: "Talla", design: "Diseño" };
@@ -60,14 +66,15 @@ export function optionsProblem(value: ProductOptionsValue) {
   if (value.kinds.includes("design") && value.design.length === 0) return "Agrega los diseños del producto.";
   if (value.kinds.includes("size") && value.size.length === 0) return "Elige las tallas del producto.";
   if (variantsOf(value).length > 250) return "Hay demasiadas combinaciones. Reduce los colores, diseños o tallas.";
+  if (value.unplaced.length > 0) return "Hay fotos sin ubicar: dinos de cuál es cada una, o quítalas.";
   const groups = photoGroupsOf(value);
   const noPhoto = groups.filter((group) => !value.photos[group]?.length);
   if (noPhoto.length > 0) return noPhoto[0] ? `Falta la foto de: ${noPhoto.join(", ")}.` : "Agrega al menos una foto del producto.";
-  if (groups.reduce((total, group) => total + value.photos[group].length, 0) > 50) return "Puedes subir hasta 50 fotos por producto.";
+  if (groups.reduce((total, group) => total + value.photos[group].length, 0) > maxTotalPhotos) return "Puedes subir hasta 50 fotos por producto.";
   return "";
 }
 
-function Photo({ file, label, onRemove }: { file: File; label: string; onRemove: () => void }) {
+function Photo({ file, label, onRemove, places, onMove }: { file: File; label: string; onRemove: () => void; places: string[]; onMove: (group: string) => void }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     const created = URL.createObjectURL(file);
@@ -78,6 +85,7 @@ function Photo({ file, label, onRemove }: { file: File; label: string; onRemove:
     <span className="option-photo">
       {url && <Image src={url} alt={label} width={64} height={64} unoptimized />}
       <button type="button" aria-label={`Quitar ${label}`} onClick={onRemove}>×</button>
+      {places.length > 0 && <select value="" aria-label={`Mover ${label}`} onChange={(event) => onMove(event.target.value)}><option value="" disabled>Mover</option>{places.map((place) => <option key={place}>{place}</option>)}</select>}
     </span>
   );
 }
@@ -235,6 +243,72 @@ export default function ProductOptions({ value, onChange, onError }: {
   const bySize = kinds.includes("size");
   const groups = !byColor && !byDesign && bySize && value.size.length === 0 ? [] : photoGroupsOf(value);
   const presets = sizeTypes[value.sizeType] ?? [];
+  const [sorting, setSorting] = useState(0);
+  const [sorted, setSorted] = useState("");
+  const byWhat = byColor ? "color" : "diseño";
+
+  /** Pone cada foto en su grupo; las que no caben o no tienen grupo quedan por ubicar. */
+  function place(current: ProductOptionsValue, files: File[], places: (string | null)[]) {
+    const photos = { ...current.photos };
+    const unplaced = [...current.unplaced];
+    const open = photoGroupsOf(current);
+    files.forEach((file, index) => {
+      const group = open.find((name) => name && same(name, places[index] ?? ""));
+      if (group && (photos[group]?.length ?? 0) < maxPhotos) photos[group] = [...(photos[group] ?? []), file];
+      else unplaced.push(file);
+    });
+    return { ...current, photos, unplaced };
+  }
+
+  /** Todas las fotos a la vez: la inteligencia artificial las separa por color o por diseño. */
+  async function sortPhotos(files: File[]) {
+    if (files.some((file) => !photoExtension(file) || file.size > maxPhotoSize)) return onError("Usa fotos JPG, PNG, WebP o AVIF de hasta 8 MB cada una.");
+    const already = Object.values(value.photos).reduce((total, list) => total + list.length, value.unplaced.length);
+    if (already + files.length > maxTotalPhotos) return onError(`Puedes subir hasta ${maxTotalPhotos} fotos por producto.`);
+    onError("");
+    setSorted("");
+    setSorting(files.length);
+    const kind = byColor ? "color" : "design";
+    const names = value[kind];
+    try {
+      const body = new FormData();
+      body.append("kind", kind);
+      for (const name of names) body.append("group", name);
+      for (const [index, name] of names.entries()) {
+        const sample = value.photos[name]?.[0];
+        if (!sample) continue;
+        body.append("sample", await compressPhoto(sample, 448), "ejemplo.jpg");
+        body.append("sampleGroup", String(index));
+      }
+      for (const file of files) body.append("photo", await compressPhoto(file, 512), "foto.jpg");
+      const { data } = await getSupabaseBrowserClient()!.auth.getSession();
+      const response = await fetchRetry("/api/product-photo-groups", { method: "POST", headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body });
+      const result = await response?.json().catch(() => null) as { names?: string[]; places?: (string | null)[]; error?: string } | null;
+      if (!response?.ok || !result?.names || !result.places) throw new Error(result?.error ?? "No se pudieron organizar las fotos.");
+      const places = result.places.map((name) => name && byColor && names.length === 0 ? colorName(name) : name);
+      if (names.length === 0) add(kind, byColor ? result.names.map(colorName) : result.names);
+      onChange((current) => place(current, files, places));
+      const placed = places.filter(Boolean);
+      const found = new Set(placed).size;
+      setSorted(`✓ ${placed.length} de ${files.length} ${files.length === 1 ? "foto organizada" : "fotos organizadas"} en ${found} ${byColor ? found === 1 ? "color" : "colores" : found === 1 ? "diseño" : "diseños"}. Míralas abajo: si alguna no va ahí, pulsa «Mover».`);
+    } catch (error) {
+      console.warn("No se pudieron organizar las fotos.", error);
+      onChange((current) => place(current, files, []));
+      onError(`${error instanceof Error && !(error instanceof TypeError) ? error.message : "No se pudieron organizar las fotos."} Tus fotos están en «Por ubicar»: ponlas a mano.`);
+    }
+    setSorting(0);
+  }
+
+  function movePhoto(from: string | null, position: number, to: string) {
+    if ((value.photos[to]?.length ?? 0) >= maxPhotos) return onError(`Puedes poner hasta ${maxPhotos} fotos en cada opción.`);
+    onError("");
+    onChange((current) => {
+      const list = from === null ? current.unplaced : current.photos[from] ?? [];
+      const rest = list.filter((_, index) => index !== position);
+      const moved = from === null ? { ...current, unplaced: rest } : { ...current, photos: { ...current.photos, [from]: rest } };
+      return { ...moved, photos: { ...moved.photos, [to]: [...(moved.photos[to] ?? []), list[position]] } };
+    });
+  }
 
   function toggleKind(kind: Kind) {
     onChange((current) => {
@@ -284,7 +358,7 @@ export default function ProductOptions({ value, onChange, onError }: {
 
   return (
     <fieldset className="inventory-fieldset product-options">
-      <legend>Opciones y fotos</legend>
+      <legend>Opciones y fotos (obligatorio)</legend>
       <p>¿Cómo viene este producto? Marca todo lo que le aplique.</p>
       <div className="option-choices">
         {(Object.keys(kindNames) as Kind[]).map((kind) => (
@@ -326,6 +400,33 @@ export default function ProductOptions({ value, onChange, onError }: {
         </div>
       )}
 
+      {(byColor || byDesign) && (
+        <div className={`option-together${sorting ? " is-working" : ""}`}>
+          <label>{sorting ? `Organizando ${sorting} ${sorting === 1 ? "foto" : "fotos"}…` : <span>Subir todas las fotos juntas<small>La IA las organiza sola por {byWhat}</small></span>}
+            <input
+              type="file"
+              multiple
+              disabled={sorting > 0}
+              accept={Object.keys(photoTypes).join(",")}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length > 0) void sortPhotos(files);
+              }}
+            />
+          </label>
+          <p role="status">{sorting ? "Puede tardar un minuto. No cierres esta página." : sorted || `Elige todas las fotos de una vez. No tienes que subirlas ${byWhat} por ${byWhat}.`}</p>
+        </div>
+      )}
+      {value.unplaced.length > 0 && (
+        <section className="option-row is-unplaced" aria-label="Fotos por ubicar">
+          <header><strong>Por ubicar</strong><span className="option-state">{value.unplaced.length === 1 ? "1 foto" : `${value.unplaced.length} fotos`}</span></header>
+          <div className="option-photos">
+            {value.unplaced.map((file, index) => <Photo key={`${file.name}-${file.lastModified}-${index}`} file={file} label={`foto ${index + 1} por ubicar`} places={groups.filter(Boolean)} onMove={(to) => movePhoto(null, index, to)} onRemove={() => onChange((current) => ({ ...current, unplaced: current.unplaced.filter((_, position) => position !== index) }))} />)}
+          </div>
+        </section>
+      )}
+
       {value.kinds && groups.map((group) => {
         const photos = value.photos[group] ?? [];
         const ready = photos.length > 0;
@@ -340,7 +441,7 @@ export default function ProductOptions({ value, onChange, onError }: {
             </header>
             <div className="option-photos">
               {photos.map((file, index) => (
-                <Photo key={`${file.name}-${file.lastModified}-${index}`} file={file} label={`foto ${index + 1} de ${group || "producto"}`} onRemove={() => onChange((current) => ({ ...current, photos: { ...current.photos, [group]: current.photos[group].filter((_, position) => position !== index) } }))} />
+                <Photo key={`${file.name}-${file.lastModified}-${index}`} file={file} label={`foto ${index + 1} de ${group || "producto"}`} places={groups.filter((name) => name && name !== group)} onMove={(to) => movePhoto(group, index, to)} onRemove={() => onChange((current) => ({ ...current, photos: { ...current.photos, [group]: current.photos[group].filter((_, position) => position !== index) } }))} />
               ))}
               {photos.length < maxPhotos && (
                 <label className="option-upload">+ Foto

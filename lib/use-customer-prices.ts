@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { wholesaleMinimum } from "@/lib/store-rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 // Unidades en el carrito para que un cliente sin primera compra pase al por mayor.
 // La base de datos aplica la misma regla en "customer_prices".
-export const wholesaleMinimum = 6;
+export { wholesaleMinimum };
 
 type CustomerPrices = {
   code: string | null;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Category, Product } from "@/app/data/products";
 import DrawerHero, { type Pick } from "@/components/drawer-hero";
 import type { Translate } from "@/lib/i18n";
-import { storeSections, type StoreSection } from "@/lib/store-sections";
+import { navSections, storeSections, type StoreSection } from "@/lib/store-sections";
 
 type Props = {
   products: Product[];
@@ -14,13 +14,14 @@ type Props = {
   pickOf: (product: Product) => Pick;
   onSee: (product: Product) => void;
   mobileOpen: boolean;
+  onOpenMobile: () => void;
   onCloseMobile: () => void;
   t: Translate;
 };
 
 const Arrow = () => <svg className="account-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
 
-export default function StoreMenu({ products, active, onChoose, pickOf, onSee, mobileOpen, onCloseMobile, t }: Props) {
+export default function StoreMenu({ products, active, onChoose, pickOf, onSee, mobileOpen, onOpenMobile, onCloseMobile, t }: Props) {
   const [opened, setOpened] = useState<StoreSection | null>(null);
   const [expanded, setExpanded] = useState("");
   const timer = useRef<number | undefined>(undefined);
@@ -59,7 +60,12 @@ export default function StoreMenu({ products, active, onChoose, pickOf, onSee, m
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpened(null); }}
     >
       <nav className="store-nav" aria-label={t("Categorías")}>
-        {storeSections.map((section) => (
+        <button className="store-nav-all" type="button" aria-haspopup="dialog" onPointerEnter={() => plan(null)} onClick={() => { setOpened(null); onOpenMobile(); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+          {t("Categorías")}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+        {navSections.map((section) => (
           <button
             key={section.name}
             className={`${section.name === "Ofertas" ? "store-nav-offers" : ""}${opened === section ? " is-open" : ""}`}
@@ -69,7 +75,8 @@ export default function StoreMenu({ products, active, onChoose, pickOf, onSee, m
             onKeyDown={(event) => { if (event.key === "ArrowDown" && section.name !== "Todo") { event.preventDefault(); setOpened(section); } }}
             onClick={() => choose(section)}
           >
-            {t(section.name)}
+            {section.name === "Ofertas" && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3h8v8l-9.500 9.500a2 2 0 0 1-2.800 0l-5.200-5.200a2 2 0 0 1 0-2.800L12 3Z" /><circle cx="16" cy="7.500" r="1.200" /></svg>}
+            {t(section.name === "Todo" ? "Inicio" : section.name)}
           </button>
         ))}
       </nav>

@@ -41,6 +41,7 @@ export default function NewsCenter() {
   }
 
   const open = topics?.filter((topic) => topic.unseen > 0) ?? [];
+  const markable = open.filter((topic) => !newsTopics[topic.kind].stays);
   const seen = topics?.filter((topic) => topic.unseen === 0 && topic.items.length > 0) ?? [];
   const clear = topics?.filter((topic) => topic.items.length === 0) ?? [];
 
@@ -54,11 +55,12 @@ export default function NewsCenter() {
           <Link href={info.href}><strong>{info.title(topic.items.length)}</strong></Link>
           {isNew && topic.unseen < topic.items.length && <> <span className="staff-pill is-out">{topic.unseen === 1 ? "1 nuevo" : `${topic.unseen} nuevos`}</span></>}
           <small>{names}{topic.items.length > 3 && ` y ${topic.items.length - 3} más`}</small>
+          {info.stays && <small>{info.stays}</small>}
           {!isNew && topic.seen_at && <small>Lo viste el {shortDate(topic.seen_at)}. Sigue pendiente.</small>}
         </span>
         <span className="payment-actions">
           <Link className={`staff-button${isNew ? "" : " is-light"}`} href={info.href}>{info.action}</Link>
-          <button className="staff-button is-light" type="button" disabled={busy} aria-label={`${isNew ? "Marcar como visto" : "Marcar sin leer"}: ${info.clear}`} onClick={() => void mark([topic], isNew)}>{isNew ? "Marcar como visto" : "Marcar sin leer"}</button>
+          {!info.stays && <button className="staff-button is-light" type="button" disabled={busy} aria-label={`${isNew ? "Marcar como visto" : "Marcar sin leer"}: ${info.clear}`} onClick={() => void mark([topic], isNew)}>{isNew ? "Marcar como visto" : "Marcar sin leer"}</button>}
         </span>
       </li>
     );
@@ -66,7 +68,7 @@ export default function NewsCenter() {
 
   return (
     <section className="staff-card news-center">
-      <header><h2>Por atender</h2>{open.length > 1 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void mark(open, true)}>Marcar todo como visto</button>}</header>
+      <header><h2>Por atender</h2>{markable.length > 1 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void mark(markable, true)}>Marcar todo como visto</button>}</header>
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
       {!topics && !errorMessage && <p>Cargando…</p>}
       {topics && open.length === 0 && <p>✓ No hay nada nuevo.</p>}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import RevokeInvoice from "@/components/revoke-invoice";
+import OrderHistory, { logPrint } from "@/components/order-history";
 import EditOrder from "@/components/edit-order";
 import ProofPhoto from "@/components/proof-photo";
 import OrderDeposits from "@/components/order-deposits";
@@ -84,6 +85,7 @@ export default function AdminOrders() {
   const [proof, setProof] = useState<Order | null>(null);
   const [rejected, setRejected] = useState<{ number: number; name: string; phone: string | null; reason: string } | null>(null);
   const [printing, setPrinting] = useState<{ kind: "slip" | "package"; orders: Order[] } | null>(null);
+  const [history, setHistory] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -194,6 +196,7 @@ export default function AdminOrders() {
       setSelected(new Set());
     }
     setBusy(false);
+    void logPrint(list, "slip");
     setPrinting({ kind: "slip", orders: list });
   }
 
@@ -364,7 +367,7 @@ export default function AdminOrders() {
               {isAdmin && hasProof(order) && <button className={`staff-button${order.status === "packed" && failedAttempt(order) ? "" : " is-light"}`} type="button" onClick={() => setProof(order)}>{order.status === "packed" && failedAttempt(order) ? failedAttempt(order)!.returned_at ? "Decidir qué hacer" : "Ver por qué no se entregó" : "Ver pruebas"}</button>}
               {order.status === "payment_review" && !isAdmin && <small>Lo revisa administración.</small>}
               {order.status === "confirmed" && canPack && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir conduce</button>}
-              {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "slip", orders: [order] })}>Imprimir factura</button>}
+              {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "invoice"); setPrinting({ kind: "slip", orders: [order] }); }}>Imprimir factura</button>}
               {canSell && order.status === "reserved" && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${order.customer_id}`}>Editar o confirmar</Link>}
               {canSell && order.status === "reserved" && order.customers.phone && <button className="staff-button is-light" type="button" onClick={() => setSending(order)}>Enviar cuenta</button>}
               {isAdmin && editable.includes(order.status) && !order.dispatched_at && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setEditing(order); }}>Editar pedido</button>}
@@ -372,7 +375,8 @@ export default function AdminOrders() {
               {canPack && order.status === "collecting" && <><Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Preparar</Link><button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir</button></>}
               {canPack && order.status === "preparing" && <Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Continuar</Link>}
               {isAdmin && ((order.status === "packed" && order.delivery_method === "delivery") || order.status === "shipped" || order.status === "received") && <button className="staff-button" type="button" onClick={() => ask(order, "delivered")}>Facturar</button>}
-              {canPack && order.status === "packed" && <>{isAdmin && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}<button className="staff-button is-light" type="button" onClick={() => setPrinting({ kind: "package", orders: [order] })}>Hojas</button></>}
+              {canPack && order.status === "packed" && <>{isAdmin && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}<button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "package"); setPrinting({ kind: "package", orders: [order] }); }}>Hojas</button></>}
+              <button className="staff-button is-light" type="button" onClick={() => setHistory(order)}>Historial</button>
               {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
               {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) && order.status !== "received" : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
               {staff.isOwner && ["received", "delivered"].includes(order.status) && <button className="order-cancel" type="button" onClick={() => { setNotice(""); setRevoking(order); }}>Revocar factura</button>}
@@ -498,6 +502,7 @@ export default function AdminOrders() {
           </div>
         </div>
       )}
+      {history && <OrderHistory order={history} onClose={() => setHistory(null)} />}
       {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
       {revoking && <RevokeInvoice order={revoking} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); setNotice(text); void refresh(); }} />}
       {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}

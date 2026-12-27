@@ -21,11 +21,13 @@ export default function AdminSuppliers() {
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  /** El que se está por eliminar, hasta que lo confirme. */
+  const [removing, setRemoving] = useState("");
   const isAdmin = staff.role === "admin";
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const { data, error } = await supabase.from("suppliers").select("id, name, phone, is_active").order("name");
+    const { data, error } = await supabase.from("suppliers").select("id, name, phone, is_active").is("deleted_at", null).order("name");
     if (error) {
       console.error("No se pudieron cargar los suplidores.", error);
       setErrorMessage("No se pudieron cargar los suplidores. Recarga la página.");
@@ -62,6 +64,7 @@ export default function AdminSuppliers() {
       return;
     }
     setNotice(success);
+    setRemoving("");
     setFormOpen(false);
     await load();
   }
@@ -112,7 +115,11 @@ export default function AdminSuppliers() {
               <strong>{supplier.name}</strong>
               <span>{supplier.phone ? formatPhone(supplier.phone) : "Sin teléfono"}</span>
               <span>{!supplier.is_active && <span className="staff-pill is-out">Inactivo</span>}</span>
-              <span className="staff-row-buttons">
+              {removing === supplier.id ? <span className="staff-row-buttons" role="alert">
+                <strong>¿Eliminar a {supplier.name}? Sus compras y productos no se borran.</strong>
+                <button className="is-danger" type="button" disabled={busy} onClick={() => supabase && void save(() => supabase.rpc("admin_delete_supplier", { p_supplier: supplier.id }), `Suplidor ${supplier.name} eliminado.`)}>{busy ? "Eliminando…" : "Sí, eliminar"}</button>
+                <button type="button" autoFocus onClick={() => setRemoving("")}>No</button>
+              </span> : <span className="staff-row-buttons">
                 <button type="button" aria-label={`Editar ${supplier.name}`} onClick={() => openForm(supplier)}>Editar</button>
                 <button
                   type="button"
@@ -125,7 +132,8 @@ export default function AdminSuppliers() {
                 >
                   {supplier.is_active ? "Desactivar" : "Activar"}
                 </button>
-              </span>
+                <button className="is-danger" type="button" disabled={busy} aria-label={`Eliminar ${supplier.name}`} onClick={() => setRemoving(supplier.id)}>Eliminar</button>
+              </span>}
             </li>
           ))}
         </ul>

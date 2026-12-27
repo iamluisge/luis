@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import MasterCodeField from "@/components/master-code-field";
+import OrderHistory, { logPrint } from "@/components/order-history";
 import { PackageSheets, PrintJob } from "@/components/print";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
@@ -29,6 +30,7 @@ export default function AdminPrepare({ id }: { id: string }) {
   /** El código máster, mientras se escribe; nulo si no se está usando. */
   const [master, setMaster] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -133,6 +135,7 @@ export default function AdminPrepare({ id }: { id: string }) {
     }
     // Hacen falta los códigos de los paquetes para imprimir las hojas.
     await load();
+    void logPrint([{ id }], "package");
     setPrinting(true);
     window.dispatchEvent(new Event("winkel-orders"));
   }
@@ -143,6 +146,7 @@ export default function AdminPrepare({ id }: { id: string }) {
     <>
       <div className="staff-heading">
         <div><h1>Pedido N.º {order.number}</h1><p className="staff-lead">{customerName(order)} · Ruta {routeOf(order)} · {orderStatuses[order.status]}</p></div>
+        <button className="staff-button is-light" type="button" onClick={() => setShowHistory(true)}>Historial</button>
         <Link className="staff-button is-light" href={`/admin/pedidos?estado=${isPacked ? "packed" : "preparing"}`}>Volver a pedidos</Link>
       </div>
 
@@ -150,7 +154,7 @@ export default function AdminPrepare({ id }: { id: string }) {
         <section className="staff-card" role="status">
           <h2>✓ Pedido empacado</h2>
           <p>{order.packages} {order.packages === 1 ? "hoja" : "hojas"} de embalaje, de «Paquete 1 de {order.packages}» a «Paquete {order.packages} de {order.packages}»{order.fragile_sheets > 0 && `, y ${order.fragile_sheets} de «Frágil»`}.</p>
-          <button className="staff-button" type="button" disabled={printing} onClick={() => setPrinting(true)}>Reimprimir hojas</button>
+          <button className="staff-button" type="button" disabled={printing} onClick={() => { void logPrint([{ id }], "package"); setPrinting(true); }}>Reimprimir hojas</button>
         </section>
       )}
       {!isPacked && order.status !== "preparing" && <p className="staff-card">Este pedido está en «{orderStatuses[order.status]}». Para prepararlo, imprime antes su conduce en Pedidos.</p>}
@@ -205,6 +209,7 @@ export default function AdminPrepare({ id }: { id: string }) {
           </form>
         </div>
       )}
+      {showHistory && <OrderHistory order={order} onClose={() => setShowHistory(false)} />}
       {printing && <PrintJob kind="package" onDone={() => setPrinting(false)}><PackageSheets order={order} /></PrintJob>}
     </>
   );

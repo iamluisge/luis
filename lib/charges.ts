@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
+import { promotionMinimum, promotionPercent } from "@/lib/store-rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type DeliveryRate = { province: string; sector: string; amount: number };
 type Place = { province: string | null; municipality: string | null };
 
-// La base de datos aplica las mismas reglas en "price_order".
-export const promotionMinimum = 10_000;
-export const promotionPercent = 5;
+export { promotionMinimum, promotionPercent };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 

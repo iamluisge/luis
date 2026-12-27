@@ -33,7 +33,12 @@ type MyOrder = {
 };
 /** Lo que devuelve "my_order_extras". */
 type Extras = { changes: (OrderChange & { order_id: string })[]; returns: ReturnRequest[] };
-const returnNames: Record<ReturnRequest["status"], string> = { requested: "El delivery lo recogerá en tu próxima entrega", collected: "Lo recogió el delivery", received: "Recibido en la tienda", cancelled: "Cancelado" };
+const returnNames: Record<ReturnRequest["status"], string> = { requested: "El delivery lo recogerá en tu próxima entrega", collected: "El delivery lo lleva a la tienda para revisarlo", received: "Recibido en la tienda", rejected: "No calificó para el cambio. Te devolvemos tu artículo en el próximo envío.", cancelled: "Cancelado" };
+function returnText(request: ReturnRequest) {
+  if (request.status === "rejected" && request.sent_at) return "No calificó para el cambio. Ya te enviamos tu artículo.";
+  if (request.status !== "received" || !request.to_send) return returnNames[request.status];
+  return request.sent_at ? "Ya te enviamos tu cambio" : "Cambio aprobado. Te llega en tu próximo envío.";
+}
 const onTheWay = ["confirmed", "collecting", "preparing", "packed"];
 
 const statusNames: Record<MyOrder["status"], string> = {
@@ -170,7 +175,7 @@ export default function MyOrders({ t }: { t: Translate }) {
       {extras && (extras.returns.length > 0 || orders?.some((order) => order.invoice_number)) && (
         <div className="my-returns">
           <h3>{t("Cambios y devoluciones")}</h3>
-          {extras.returns.length > 0 && <ul>{extras.returns.map((request) => <li key={request.id}><div><strong>{t(returnKinds[request.kind])} N.º {request.number}</strong></div><small>{request.items.map((item) => `${item.collected ?? item.quantity} × ${itemName(item)}`).join(", ")}</small><small>{t(returnNames[request.status])}</small></li>)}</ul>}
+          {extras.returns.length > 0 && <ul>{extras.returns.map((request) => <li key={request.id}><div><strong>{t(returnKinds[request.kind])} N.º {request.number}</strong></div><small>{request.items.map((item) => `${item.collected ?? item.quantity} × ${itemName(item)}`).join(", ")}</small><small>{t(returnText(request))}{request.reject_reason && ` ${t("Motivo:")} ${request.reject_reason}`}</small></li>)}</ul>}
           {requested !== null && <p className="cart-price-note is-active" role="status">✓ {t("Solicitud número {number} registrada. Entrega los artículos al delivery cuando te lleve tu próximo pedido.", { number: requested })}</p>}
           {(returning
             ? <ReturnForm isCustomer t={t} onSaved={(number) => { setReturning(false); setRequested(number); void loadExtras(); }} />

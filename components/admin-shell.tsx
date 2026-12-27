@@ -4,12 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import StaffGreeting from "@/components/staff-greeting";
+import Greeting from "@/components/greeting";
+import StaffAccount from "@/components/staff-account";
+import StaffWinky, { type StaffPending } from "@/components/staff-winky";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import { loadNews } from "@/lib/staff-news";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
-import { isStaffRole, markStaffDevice, staffRoleNames, type StaffRole } from "@/lib/staff";
+import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
 
 type Staff = { id: string; name: string; role: StaffRole; isOwner: boolean };
 type Status = "loading" | "ready" | "forbidden" | "unavailable";
@@ -91,12 +93,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<Status>("loading");
   const [staff, setStaff] = useState<Staff | null>(null);
+  const [email, setEmail] = useState("");
   const [missingFile, setMissingFile] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pendingOrders, setPendingOrders] = useState(0);
   const [dueOrders, setDueOrders] = useState(0);
   const [news, setNews] = useState(0);
+  const [pending, setPending] = useState<StaffPending | null>(null);
   const [paymentsToReview, setPaymentsToReview] = useState(0);
   const [transfersToReview, setTransfersToReview] = useState(0);
   const [undelivered, setUndelivered] = useState(0);
@@ -145,6 +149,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const { error: installError } = await client.from("staff_news_seen").select("kind").limit(1);
       if (!active) return;
       setMissingFile(installError?.code === "PGRST205" ? "supabase/migrations/20261226200000_news_center.sql" : "");
+      setEmail(user.email ?? "");
       setStaff({ id: user.id, name: profile.full_name || user.email || "", role: profile.role, isOwner: profile.is_owner === true });
       setStatus("ready");
     }
@@ -221,12 +226,20 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     if (!supabase || !seesNews || !staffId) return;
     let active = true;
     const refresh = async () => {
-      const [{ count, error }, topics] = await Promise.all([
-        supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("recipient_id", staffId).is("done_at", null),
+      const [{ data: messages, error }, topics] = await Promise.all([
+        supabase.from("staff_messages").select("id, sender_name, body").eq("recipient_id", staffId).is("done_at", null).order("created_at", { ascending: false }).limit(500),
         loadNews().catch((cause) => { reportBackground("No se pudieron cargar las noticias.", cause); return []; }),
       ]);
       if (error) reportBackground("No se pudieron contar las novedades.", error);
-      else if (active) setNews((count ?? 0) + topics.filter((topic) => topic.unseen > 0).length);
+      else if (active) {
+        const open = topics.filter((topic) => topic.unseen > 0);
+        setNews(messages.length + open.length);
+        // Sin texto es un artículo que volvió: cuenta como novedad, no como mensaje de alguien.
+        setPending({
+          messages: messages.filter(({ body }) => body).map(({ id, sender_name: sender }) => ({ id, sender })),
+          topics: open.map(({ kind, items }) => ({ kind, keys: items.map(({ key }) => key) })),
+        });
+      }
     };
     void refresh();
     const timer = window.setInterval(refresh, 60_000);
@@ -358,13 +371,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <button className="staff-icon-button staff-collapse" type="button" aria-label={collapsed ? "Ampliar menú" : "Reducir menú"} aria-expanded={!collapsed} aria-controls="staff-menu" onClick={toggleCollapsed}><Icon path="M4 5h16v14H4ZM10 5v14" /></button>
             <strong className="staff-page-name">{pageName}</strong>
             <Link className="staff-icon-button" href="/?ver=tienda" target="_blank" aria-label="Ver la tienda web" title="Ver la tienda web"><Icon path="M4 10v10h16V10M3 10l2-6h14l2 6ZM10 20v-6h4v6" /></Link>
-            <Image className="staff-avatar" src="/winkel-sello.png" alt="" width={38} height={38} />
-            <span className="staff-user"><strong>{staff.name}</strong><small>{staffRoleNames[staff.role]}</small></span>
+            <StaffAccount staff={staff} email={email} onSignOut={() => void signOut()} />
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>
           <main className="staff-content">{news > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
-        <StaffGreeting key={staff.id} staffId={staff.id} fullName={staff.name} />
+        <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={pending} />
+        <Greeting key={staff.id} staff={{ id: staff.id, name: staff.name }} />
         {showWelcome && (
           <div className="staff-dialog">
             <div className="welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title">

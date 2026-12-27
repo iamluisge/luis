@@ -46,8 +46,14 @@ export default function AdminWaiting() {
     void load(true);
     // Al volver de WhaTicket, los ya contestados salen de la lista.
     const refresh = () => void load(true);
+    const timer = window.setInterval(refresh, 120_000);
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
   }, [allowed, load]);
   if (!allowed) return <p>Tu puesto no atiende clientes por WhatsApp.</p>;
 
@@ -94,7 +100,7 @@ export default function AdminWaiting() {
               ))}
             </ul>
           </section>
-          <p><small>Sale de la lista cuando alguien le contesta o cierra la conversación en WhaTicket. Los mensajes automáticos no cuentan como respuesta, y un «ok, gracias» del cliente no cuenta como espera.</small></p>
+          <p><small>Sale de la lista solo cuando alguien le contesta por WhatsApp. Cerrar la conversación sin contestarle no lo quita. Los mensajes automáticos no cuentan como respuesta, y un «ok, gracias» del cliente no cuenta como espera.</small></p>
         </>
       )}
     </>

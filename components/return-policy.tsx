@@ -24,7 +24,9 @@ export default function ReturnPolicy({ onRequest, t }: { /** Lleva a Mi cuenta, 
             <ol>
               <li>{t("Tienes {count} días desde que recibes tu factura para pedir un cambio. Pasada esa fecha, no se puede cambiar.", { count: returnDays })}</li>
               <li>{t("Entra a Mi cuenta, escribe el número de tu factura y elige los artículos que quieres cambiar.")}</li>
-              <li>{t("Entrega los artículos al delivery cuando te lleve tu próximo pedido.")}</li>
+              <li>{t("Primero nos envías el artículo: entrégaselo al delivery cuando te lleve tu próximo pedido.")}</li>
+              <li>{t("Al llegar a la tienda lo revisamos: debe estar intacto y sin usar.")}</li>
+              <li>{t("Si califica, te enviamos el cambio en tu próximo envío. Si no califica, te devolvemos tu artículo.")}</li>
               <li>{t("Si compraste con una vendedora, ella puede pedir el cambio por ti.")}</li>
             </ol>
             <div className="staff-form-buttons">

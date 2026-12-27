@@ -6,9 +6,9 @@ import type { WaitingCustomer } from "@/lib/waiting";
 export type NewsTopic = { kind: string; items: { key: string; label: string }[]; unseen: number; seen_at: string | null };
 
 /** En orden de urgencia: qué dice cada noticia, a dónde lleva y qué dice cuando no queda nada. */
-export const newsTopics: Record<string, { title: (count: number) => string; clear: string; href: string; action: string }> = {
+export const newsTopics: Record<string, { title: (count: number) => string; clear: string; href: string; action: string; /** No se puede marcar como vista: solo se va al resolverla. */ stays?: string }> = {
   payments: { title: (count) => count === 1 ? "1 pago por confirmar" : `${count} pagos por confirmar`, clear: "Pagos por confirmar", href: "/admin/pagos", action: "Ver pagos" },
-  waiting: { title: (count) => count === 1 ? "1 cliente espera respuesta hace más de 8 horas" : `${count} clientes esperan respuesta hace más de 8 horas`, clear: "Clientes esperando respuesta en WhatsApp", href: "/admin/esperando", action: "Ver clientes" },
+  waiting: { title: (count) => count === 1 ? "1 cliente espera respuesta hace más de 8 horas" : `${count} clientes esperan respuesta hace más de 8 horas`, clear: "Clientes esperando respuesta en WhatsApp", href: "/admin/esperando", action: "Ver clientes", stays: "Se quita cuando les contesten en WhatsApp." },
   undelivered: { title: (count) => count === 1 ? "1 pedido no se pudo entregar" : `${count} pedidos no se pudieron entregar`, clear: "Pedidos no entregados", href: "/admin/pedidos?estado=packed", action: "Ver pedidos" },
   deliveries: { title: (count) => count === 1 ? "Tienes 1 pedido por entregar" : `Tienes ${count} pedidos por entregar`, clear: "Pedidos por entregar", href: "/admin/entregas", action: "Ver entregas" },
   replies: { title: (count) => count === 1 ? "1 cliente quiere su pedido de hoy" : `${count} clientes quieren su pedido de hoy`, clear: "Respuestas de clientes", href: "/admin/avisos", action: "Ver clientes" },
@@ -30,7 +30,8 @@ export function loadWaiting(fresh = false) {
   if (!waiting || fresh || Date.now() - waiting.at > 180_000) {
     const list = (async () => {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const response = await fetch(`/api/waiting-customers${fresh ? "?fresh" : ""}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" });
+      const response = await fetch(`/api/waiting-customers${fresh ? "?fresh" : ""}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" })
+        .catch(() => { throw new Error("No hay conexión con la tienda en este momento. Se intentará otra vez solo."); });
       const result = await response.json().catch(() => ({})) as { customers?: WaitingCustomer[]; error?: string };
       if (!result.customers) throw new Error(result.error ?? "No se pudieron leer las conversaciones. Inténtalo otra vez.");
       return result.customers;
@@ -47,7 +48,10 @@ async function topicOf(kind: string, items: NewsTopic["items"]): Promise<NewsTop
   if (error) throw error;
   return { kind, items, unseen: items.filter((item) => !seen?.keys?.includes(item.key)).length, seen_at: seen?.seen_at ?? null };
 }
-const waitingTopic = async () => topicOf("waiting", (await loadWaiting()).map((customer) => ({ key: `${customer.id}:${customer.since}`, label: customer.name })));
+async function waitingTopic(): Promise<NewsTopic> {
+  const items = (await loadWaiting()).map((customer) => ({ key: `${customer.id}:${customer.since}`, label: customer.name }));
+  return { kind: "waiting", items, unseen: items.length, seen_at: null };
+}
 /** Los cambios que el cliente pidió solo, sin una vendedora. */
 async function askedTopic() {
   const { data, error } = await getSupabaseBrowserClient()!.from("order_returns").select("id, number, customers(first_name)").eq("status", "requested").eq("source", "web").order("number")

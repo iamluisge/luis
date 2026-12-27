@@ -7,6 +7,9 @@ import type { Category } from "@/app/data/products";
 import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
+import SupplierPicker from "@/components/supplier-picker";
+import { fetchRetry } from "@/lib/fetch-retry";
+import { newId } from "@/lib/new-id";
 import { colorSamples } from "@/lib/colors";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { productColor } from "@/lib/photo";
@@ -75,6 +78,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [supplierId, setSupplierId] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [showOnWeb, setShowOnWeb] = useState(false);
+  const [missingPart, setMissingPart] = useState("");
   const [gender, setGender] = useState<Gender | "">("");
   const [onlyWithoutGender, setOnlyWithoutGender] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
@@ -155,33 +159,31 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setErrorMessage("");
   }
 
+  /** Cada parte obligatoria del formulario; en rojo si es la que falta. */
+  const part = (place: string) => ({ "data-part": place, "data-missing": missingPart === place ? errorMessage : undefined, className: `form-part${missingPart === place ? " is-missing" : ""}` });
+
   async function registerProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || status !== "ready") return;
-    if (!supplierId) {
-      setErrorMessage("Elige el suplidor del producto.");
-      return;
-    }
+    const form = event.currentTarget;
+    /** Dice qué falta y lleva hasta allí, marcado en rojo. */
+    const missing = (message: string, place: string) => {
+      setErrorMessage(message);
+      setMissingPart(place);
+      const part = form.querySelector(`[data-part="${place}"]`);
+      part?.scrollIntoView({ block: "center", behavior: "smooth" });
+      part?.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
+    };
+    setMissingPart("");
+    if (name.trim().length < 2) return missing("Escribe el nombre del producto.", "nombre");
+    if (!supplierId) return missing("Elige el suplidor del producto.", "suplidor");
     const cost = Number(costPrice);
-    if (!Number.isFinite(cost) || cost <= 0) {
-      setErrorMessage("El costo del artículo es obligatorio y debe ser mayor que cero.");
-      return;
-    }
+    if (!Number.isFinite(cost) || cost <= 0) return missing("Escribe el costo del artículo. Debe ser mayor que cero.", "costo");
     const problem = optionsProblem(options);
-    if (problem) {
-      setErrorMessage(problem);
-      return;
-    }
-
-    if (!gender) {
-      setErrorMessage("Elige el género: mujer, hombre, unisex o sin género.");
-      return;
-    }
+    if (problem) return missing(problem, "opciones");
     const pendingReview = aiFieldsProblem(aiFields);
-    if (pendingReview) {
-      setErrorMessage(pendingReview);
-      return;
-    }
+    if (pendingReview) return missing(pendingReview, "descripcion");
+    if (!gender) return missing("Elige para quién es: mujer, hombre, unisex o sin género.", "genero");
 
     setBusy(true);
     setErrorMessage("");
@@ -195,7 +197,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         return;
       }
 
-      const productId = completing?.id ?? crypto.randomUUID();
+      const productId = completing?.id ?? newId();
       const imageRows: { color: string; storagePath: string; sortOrder: number }[] = [];
       for (const color of photoGroupsOf(options)) {
         const files = options.photos[color];
@@ -210,10 +212,22 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               console.warn("No se pudo leer el color de la foto; se usará el del nombre.", colorError);
             }
           }
-          const storagePath = `${productId}/${colorFolder(color)}/${crypto.randomUUID()}${swatch}.${extension}`;
-          const { error: uploadError } = await supabase.storage
-            .from("product-images")
-            .upload(storagePath, file, { contentType: file.type, upsert: false });
+          const storagePath = `${productId}/${colorFolder(color)}/${newId()}${swatch}.${extension}`;
+          // Un archivo que se movió o se borró después de elegirlo no se puede leer.
+          const content = await file.arrayBuffer().catch(() => null);
+          if (!content) {
+            if (uploadedPaths.length > 0) await supabase.storage.from("product-images").remove(uploadedPaths);
+            setErrorMessage(`La foto «${file.name}» ya no está en tu equipo o cambió de lugar. Quítala y súbela otra vez.`);
+            return;
+          }
+          const upload = () => supabase.storage.from("product-images").upload(storagePath, new Blob([content], { type: file.type }), { contentType: file.type, upsert: false });
+          let { error: uploadError } = await upload();
+          // Sin respuesta: un tropiezo de la conexión. Se prueba una vez más.
+          if (uploadError && !uploadError.statusCode) {
+            await new Promise((next) => window.setTimeout(next, 1500));
+            ({ error: uploadError } = await upload());
+            if (uploadError && String(uploadError.statusCode) === "409") uploadError = null;
+          }
           if (uploadError) {
             console.error("No se pudo subir una foto del producto.", {
               statusCode: uploadError.statusCode,
@@ -223,7 +237,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
               if (cleanupError) console.error("No se pudieron limpiar las fotos incompletas.", cleanupError);
             }
-            setErrorMessage("No se pudieron subir las fotos. Revisa que la migración de fotos esté aplicada e inténtalo otra vez.");
+            setErrorMessage(`No se pudieron subir las fotos (${uploadError.message}). Inténtalo otra vez.`);
             return;
           }
           uploadedPaths.push(storagePath);
@@ -231,7 +245,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         }
       }
 
-      const response = await fetch("/api/inventory/products", {
+      // Si se corta la conexión quizá sí se guardó: se mira antes de repetir, para no duplicar ni borrar sus fotos.
+      const isSaved = async () => {
+        const { data: saved } = await supabase.from("inventory_products").select("needs_data").eq("id", productId).maybeSingle<{ needs_data: boolean }>();
+        return saved?.needs_data === false;
+      };
+      const response = await fetchRetry("/api/inventory/products", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -251,9 +270,10 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
           variants: variantsOf(options),
           images: imageRows,
         }),
-      });
-      const result: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
+      }, isSaved);
+      const alreadySaved = response === null;
+      const result: unknown = await response?.json().catch(() => null);
+      if (response && !response.ok) {
         if (uploadedPaths.length > 0) {
           const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
           if (cleanupError) console.error("No se pudieron limpiar las fotos del producto rechazado.", cleanupError);
@@ -266,9 +286,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         return;
       }
 
+      // Ya está guardado: desde aquí nada borra sus fotos.
+      uploadedPaths.length = 0;
       openForm(null);
       const webNotice = !showOnWeb
         ? "No sale en la página web."
+        : alreadySaved ? "La conexión se cortó un momento: revisa en la lista que esté puesto para la página web."
         : isRecord(result) && result.hidden
         ? "No se pudo mostrar en la web: inténtalo desde la lista de productos."
         : completing?.retail_price != null ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
@@ -276,9 +299,9 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
         cache: "no-store",
-      });
-      const refreshedData: unknown = await refreshed.json().catch(() => null);
-      if (refreshed.ok && isRecord(refreshedData) && Array.isArray(refreshedData.products)) {
+      }).catch(() => null);
+      const refreshedData: unknown = await refreshed?.json().catch(() => null);
+      if (refreshed?.ok && isRecord(refreshedData) && Array.isArray(refreshedData.products)) {
         setInventory(refreshedData.products as InventoryProduct[]);
       } else {
         console.error("El producto se guardó, pero no se pudo actualizar la lista.", refreshedData);
@@ -290,7 +313,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
         if (cleanupError) console.error("No se pudieron limpiar las fotos del producto fallido.", cleanupError);
       }
-      setErrorMessage("No se pudo guardar el producto. Inténtalo otra vez.");
+      setErrorMessage(`No se pudo guardar el producto: ${error instanceof Error ? error.message.replace(/\.$/, "") : "error desconocido"}. No se perdió nada de lo que escribiste.`);
     } finally {
       setBusy(false);
     }
@@ -354,31 +377,32 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
       {status === "ready" && (
         <div className="inventory-layout">
-          <form className="inventory-card inventory-form" onSubmit={registerProduct}>
+          <form className="inventory-card inventory-form" noValidate onSubmit={registerProduct}>
             <div className="inventory-section-heading">
               <div><span className="eyebrow">{completing ? "POR COMPLETAR" : "NUEVO ARTÍCULO"}</span><h2>{completing ? "Completar producto" : "Registrar producto"}</h2></div>
               {completing && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => openForm(null)}>Cancelar</button>}
             </div>
-            <label>Nombre del producto<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label>
-            <label>Suplidor (obligatorio)<select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="" disabled>Elige el suplidor</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
+            <p className="inventory-price-hint">Todo es obligatorio: el producto no se guarda si falta algo.</p>
+            <div {...part("nombre")}><label>Nombre del producto (obligatorio)<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label></div>
+            <div {...part("suplidor")}><SupplierPicker label="Suplidor (obligatorio)" suppliers={suppliers} value={supplierId} onChange={setSupplierId} /></div>
             <p className="inventory-price-hint">¿No está en la lista? Agrégalo en <Link href="/admin/suplidores">Suplidores</Link>.</p>
             <div className="inventory-field-row">
-              <label>Costo del artículo (DOP)<input required type="number" min="0.01" step="0.01" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} placeholder="0.00" /></label>
+              <div {...part("costo")}><label>Costo del artículo en DOP (obligatorio)<input required type="number" min="0.01" step="0.01" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} placeholder="0.00" /></label></div>
             </div>
             <p className="inventory-price-hint">Los precios de venta se ponen en <Link href="/admin/precios">Lista de precios</Link>.</p>
 
             <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
 
-            <ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} />
-            <ProductAiFields key={formNumber} photoGroups={photoGroupsOf(options).map((group) => options.photos[group] ?? [])} value={aiFields} onChange={setAiFields} />
+            <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} /></div>
+            <div {...part("descripcion")}><ProductAiFields key={formNumber} photoGroups={photoGroupsOf(options).map((group) => options.photos[group] ?? [])} value={aiFields} onChange={setAiFields} /></div>
 
-            <fieldset className="inventory-fieldset product-options">
-              <legend>¿Para quién es?</legend>
+            <div {...part("genero")}><fieldset className="inventory-fieldset product-options">
+              <legend>¿Para quién es? (obligatorio)</legend>
               <div className="option-choices">
                 {genders.map((item) => <button key={item.value} type="button" aria-pressed={gender === item.value} onClick={() => setGender(item.value)}>{item.name}</button>)}
               </div>
               <p>{gender === "women" ? "Sale en el menú Mujer." : gender === "men" ? "Sale en el menú Hombre." : gender === "unisex" ? "Sale en Mujer y también en Hombre." : gender === "none" ? "No sale en Mujer ni en Hombre, solo en su categoría." : "Elige una opción."}</p>
-            </fieldset>
+            </fieldset></div>
 
             <fieldset className="inventory-fieldset product-options">
               <legend>¿Mostrar en la página web?</legend>

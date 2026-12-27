@@ -3,18 +3,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { offerReturned } from "@/lib/assistant";
 import { daysText } from "@/lib/calendar";
 import { emailAccount, hasEmail } from "@/lib/email";
-import { greet, inactiveText, routeText, routeVariables } from "@/lib/reminders";
+import { dueText, dueVariables, greet, inactiveText, routeText, routeVariables } from "@/lib/reminders";
 import { publicSite } from "@/lib/deliveries";
 import { sendOrderNotices } from "@/lib/order-notices";
 import { sendProblemNotices } from "@/lib/problem-notices";
-import { reminderDays, reservedDays, reservedUntil } from "@/lib/orders";
+import { reminderDays, reservedDays } from "@/lib/orders";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Reserved = { id: string; units: number; created_at: string; customers: { first_name: string; profile_id: string | null } };
+type Reserved = { id: string; number: number; units: number; created_at: string; customers: { first_name: string; phone: string | null; profile_id: string | null } };
 type RouteNotice = { id: string; number: number; units: number; public_token: string; phone: string; route_notified_on: string; first_name: string; profile_id: string; place: string | null; delivery_days: number[] };
 type Inactive = { id: string; first_name: string; phone: string; profile_id: string };
 type Alert = { id: string; inventory_variants: { stock: number; inventory_products: { id: string; name: string; is_listed: boolean } }; customers: { id: string; first_name: string; profile_id: string | null } };
@@ -47,6 +47,49 @@ async function askRoutes(client: SupabaseClient) {
     }
   }
   return sent;
+}
+
+const day = 86_400_000;
+/** Los apartados sin abono que se eliminan en dos días o menos y no se han avisado por ese medio. */
+const aboutToExpire = (client: SupabaseClient, unsent: "due_contacted_at" | "reminded_at") => client
+  .from("customer_orders")
+  .select("id, number, units, created_at, customers(first_name, phone, profile_id)")
+  .eq("status", "reserved")
+  .eq("paid", 0)
+  .gt("units", 0)
+  .is(unsent, null)
+  .lte("created_at", new Date(Date.now() - reminderDays * day).toISOString())
+  .gt("created_at", new Date(Date.now() - reservedDays * day).toISOString())
+  .order("created_at")
+  .limit(100)
+  .returns<Reserved[]>();
+
+/** Avisa por WhatsApp de que el pedido está próximo a vencer. Un mensaje por pedido, y nunca de noche. */
+async function askDue(client: SupabaseClient) {
+  const hour = Number(new Intl.DateTimeFormat("en", { hour: "numeric", hourCycle: "h23", timeZone: "America/Santo_Domingo" }).format(new Date()));
+  if (hour < 8 || hour >= 20) return 0;
+  const { data, error } = await aboutToExpire(client, "due_contacted_at");
+  if (error) throw error;
+  const reachable = data.filter((order) => order.customers.phone);
+  if (reachable.length === 0) return 0;
+  // Se anotan antes de escribir: si la tarea corre dos veces a la vez, cada mensaje sale una sola vez.
+  const { data: claimed, error: claimError } = await client.from("customer_orders").update({ due_contacted_at: new Date().toISOString() })
+    .in("id", reachable.map((order) => order.id)).eq("status", "reserved").is("due_contacted_at", null).select("id");
+  if (claimError) throw claimError;
+  const mine = new Set(claimed.map(({ id }) => id));
+  const orders = reachable.filter((order) => mine.has(order.id));
+  if (orders.length === 0) return 0;
+  const failure = await sendWhatsApp(orders.map((order) => {
+    const { first_name: name, phone } = order.customers;
+    return { phone: phone!, name, body: greet(name, dueText(order)), variables: dueVariables({ ...order, first_name: name }) };
+  }), { campaign: "Pedidos por vencer", template: "due" });
+  if (!failure) return orders.length;
+  // Sin respuesta no se sabe si salieron: no se repiten solos. Rechazados, quedan para la próxima vuelta y para la vendedora.
+  if (failure !== "no_answer") {
+    const { error: freeError } = await client.from("customer_orders").update({ due_contacted_at: null }).in("id", orders.map((order) => order.id));
+    if (freeError) throw freeError;
+  }
+  return 0;
 }
 
 /** A quienes compraron y llevan 15 días sin volver. Los que fallan quedan libres para mañana. */
@@ -99,23 +142,13 @@ export async function GET(request: NextRequest) {
   // Antes que los correos: a quien le escribe Winky no se le manda también el correo.
   const returned = await offerReturned(client).catch((cause) => { console.error("Winky no pudo avisar de lo que volvió.", cause); return 0; });
   const inactive = await askInactive(client).catch((cause) => { console.error("No se pudo escribir a los clientes inactivos.", cause); return 0; });
-  const asked = returned + inactive + (hasWhaticket() ? await askRoutes(client).catch((cause) => { console.error("No se pudo avisar de las rutas por WhatsApp.", cause); return 0; }) : 0);
+  const due = hasWhaticket() ? await askDue(client).catch((cause) => { console.error("No se pudo avisar por WhatsApp de los pedidos por vencer.", cause); return 0; }) : 0;
+  const asked = returned + inactive + due + (hasWhaticket() ? await askRoutes(client).catch((cause) => { console.error("No se pudo avisar de las rutas por WhatsApp.", cause); return 0; }) : 0);
   if (!hasEmail()) return asked > 0 ? NextResponse.json({ sent: asked, failed: 0 }) : NextResponse.json({ error: "Falta configurar el envío de correos." }, { status: 503 });
 
-  const day = 86_400_000;
   const [{ data: routes, error: routesError }, { data: orders, error }, { data: alerts, error: alertsError }] = await Promise.all([
     client.rpc("claim_route_notices", { p_channel: "email" }),
-    client
-      .from("customer_orders")
-      .select("id, units, created_at, customers(first_name, profile_id)")
-      .eq("status", "reserved")
-      .eq("paid", 0)
-      .is("reminded_at", null)
-      .lte("created_at", new Date(Date.now() - reminderDays * day).toISOString())
-      .gt("created_at", new Date(Date.now() - reservedDays * day).toISOString())
-      .order("created_at")
-      .limit(100)
-      .returns<Reserved[]>(),
+    aboutToExpire(client, "reminded_at"),
     client
       .from("stock_alerts")
       .select("id, inventory_variants!inner(stock, inventory_products!inner(id, name, is_listed)), customers(id, first_name, profile_id)")
@@ -154,9 +187,8 @@ export async function GET(request: NextRequest) {
   for (const order of orders) {
     try {
       if (!order.customers.profile_id) continue;
-      const until = new Intl.DateTimeFormat("es-DO", { dateStyle: "long", timeZone: "America/Santo_Domingo" }).format(reservedUntil(order.created_at));
-      await email(order.customers.profile_id, `apartado-${order.id}`, "Tu apartado en Winkel está por vencer",
-        `Hola, ${order.customers.first_name}:\n\nTienes ${order.units} ${order.units === 1 ? "artículo apartado" : "artículos apartados"} en Winkel hasta el ${until}. Después de esa fecha, el apartado se elimina.\n\nEntra a tu cuenta y finaliza tu pedido: ${store}\n\nWinkel`);
+      await email(order.customers.profile_id, `apartado-${order.id}`, `Su pedido N.º ${order.number} en Winkel está próximo a vencer`,
+        `${greet(order.customers.first_name, dueText(order).replace("o respondiendo a este mensaje, y", "o escribiéndonos por WhatsApp, y"))}\n\nGracias por preferirnos.\nWinkel`);
       const { error: markError } = await client.from("customer_orders").update({ reminded_at: new Date().toISOString() }).eq("id", order.id);
       if (markError) throw markError;
       sent += 1;

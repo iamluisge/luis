@@ -24,6 +24,22 @@ export const sendFailures: Record<SendFailure, { message: string; status: number
 
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
 
+let flow: { at: number; on: Promise<boolean> } | null = null;
+/** Si Winky está contestando por WhatsApp. El flujo de WhaTicket es lo que le avisa de cada mensaje; se mira cada 10 minutos. */
+export function winkyFlowIsOn() {
+  if (!process.env.WHATICKET_TOKEN) return Promise.resolve(false);
+  if (!flow || Date.now() - flow.at > 600_000) {
+    flow = { at: Date.now(), on: fetch("https://api.whaticket.com/api/v1/workflows", { headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(4000), cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const { workflows } = await response.json() as { workflows: { name: string; status: string }[] };
+        return workflows.some(({ name, status }) => name.startsWith("Winky") && status === "active");
+      })
+      .catch((cause) => { console.error("No se pudo saber si Winky está encendido en WhatsApp.", cause); return false; }) };
+  }
+  return flow.on;
+}
+
 /** Sube una foto y devuelve su clave, para mandarla con un mensaje. */
 export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "image/png") {
   const form = new FormData();

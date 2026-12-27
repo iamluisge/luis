@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import SupplierPicker from "@/components/supplier-picker";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number };
@@ -132,12 +133,7 @@ export default function AdminPurchase() {
 
       <form className="staff-card purchase-form" onSubmit={save}>
         <div className="staff-form">
-          <label>Suplidor
-            <select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
-              <option value="" disabled>Elige el suplidor</option>
-              {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-            </select>
-          </label>
+          <SupplierPicker label="Suplidor" suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
           <label>Fecha de la compra<input required type="date" max={today()} value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label>Número de factura (opcional)<input maxLength={40} value={invoice} onChange={(event) => setInvoice(event.target.value)} /></label>
         </div>

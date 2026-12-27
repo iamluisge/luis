@@ -1,15 +1,20 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /** Solo en el servidor. Los clientes de WhatsApp que llevan demasiado tiempo sin que les contesten, leídos de WhaTicket. */
 export const waitingHours = 8;
 /** "text": lo primero que quedó sin contestar. "more": cuántos mensajes más mandó después. */
 export type WaitingCustomer = { id: string; name: string; phone: string; since: string; text: string; more: number; seller: string | null; code: string | null };
 
+type TicketStatus = "open" | "pending" | "closed";
 type Ticket = { id: string; isGroup: boolean; userId: string | null; createdAt: string; updatedAt: string; contact: { name: string | null; number: string | null } | null };
 type Message = { body: string | null; fromMe: boolean; isNote: boolean; isDeleted: boolean; mediaType: string | null; sentFrom: string | null; createdAt: string };
 type Pending = { since: string; text: string; more: number } | null;
 
 const oldest = 30 * 24;
+/** Cerrar una conversación sin contestarle al cliente no lo saca de la lista. */
+const closedDays = 7;
+/** WhaTicket deja 600 consultas por minuto, y el resto del sistema también las usa. */
+const readsPerRound = 400;
 const maxPages = 10;
 const refreshEvery = 4 * 60_000;
 const media: Record<string, string> = { image: "📷 Foto", audio: "🎤 Nota de voz", ptt: "🎤 Nota de voz", video: "🎬 Video", document: "📄 Documento", application: "📄 Documento", sticker: "Sticker" };
@@ -25,7 +30,7 @@ const isAnswer = (message: Message) => message.fromMe && !message.isNote && mess
   && !/estamos descansando|horario\s*⏰|gracias por comunicarte/i.test(message.body ?? "")
   && (message.sentFrom !== "api" || (message.body ?? "").includes("Winky"));
 
-const closing = /^((ok|okay|okey|oki|dale|listo|perfecto|excelente|bien|muy bien|esta bien|vale|gracias|muchas|mil|muchisimas|igual|igualmente|a usted|a ti|bendiciones|amen|si gracias|de nada|buenas noches|feliz noche|feliz dia|feliz tarde|mesi|mesi anpil|dako|thanks|thank you|amor|mi amor|mi vida|corazon|linda|reina|jefe|hermano)\s*)+$/;
+const closing = /^((ok|okay|okey|oki|dale|listo|perfecto|excelente|bien|muy bien|esta bien|vale|gracias|muchas|mil|muchisimas|igual|igualmente|a usted|a ti|bendiciones|amen|si+|carino|de nada|buenas noches|feliz noche|feliz dia|feliz tarde|mesi|mesi anpil|dako|thanks|thank you|amor|mi amor|mi vida|corazon|linda|reina|jefe|hermano)\s*)+$/;
 /** «Ok, gracias 🙏» cierra la conversación: no espera respuesta. */
 function closesChat({ body, mediaType }: Message) {
   if (mediaType && mediaType !== "chat" && mediaType !== "sticker") return false;
@@ -41,14 +46,43 @@ export function pendingOf(messages: Message[]): Pending {
   return { since: first.createdAt, text: (first.body?.trim() || media[first.mediaType ?? ""] || "Archivo").slice(0, 200), more: open.length - 1 };
 }
 
-async function ticketsWith(status: "open" | "pending") {
+type Answered = { ticket: string; asked: string; answered: string };
+/** Cuánto esperó el cliente cada vez que le contestó una persona. Lo que contesta Winky no cuenta, salvo que haya pedido una representante. */
+export function answeredOf(ticket: string, messages: Message[]): Answered[] {
+  const sorted = messages.filter((message) => !message.isNote && !message.isDeleted).sort((first, second) => first.createdAt < second.createdAt ? -1 : 1);
+  const found: Answered[] = [];
+  let asked: Message | null = null;
+  // Si la página viene llena, no se sabe cuándo empezó a esperar el primero.
+  let known = sorted.length < 20;
+  for (const message of sorted) {
+    if (!message.fromMe) { if (!closesChat(message)) asked ??= message; continue; }
+    if (!isAnswer(message)) continue;
+    if (message.sentFrom !== "api") {
+      if (asked && known) found.push({ ticket, asked: asked.createdAt, answered: message.createdAt });
+      asked = null;
+    } else if (!/representante|reprezantan/i.test(asked?.body ?? "")) asked = null;
+    known = true;
+  }
+  return found;
+}
+
+/** Va guardando las esperas para decirle al cliente cuánto tarda la representante. Si falla, la lista sale igual. */
+async function saveAnswers(answers: Answered[]) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (answers.length === 0 || !url || !key) return;
+  const { error } = await createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }).rpc("record_representative_answers", { p_answers: answers });
+  if (error) console.error("No se pudo guardar cuánto tardan las respuestas.", error);
+}
+
+async function ticketsWith(status: TicketStatus, after = "") {
   const found: Ticket[] = [];
   let next = "";
   for (let page = 0; page < maxPages; page += 1) {
     const { tickets, hasMore } = await read<{ tickets: Ticket[]; hasMore: boolean }>(`/tickets?status=${status}${next}`);
     found.push(...tickets);
     const last = tickets.at(-1);
-    if (!hasMore || !last) break;
+    if (!hasMore || !last || last.updatedAt < after) break;
     next = `&${new URLSearchParams({ cursorUpdatedAt: last.updatedAt, cursorId: last.id })}`;
   }
   return found;
@@ -59,18 +93,31 @@ const known = new Map<string, { updatedAt: string; pending: Pending }>();
 let latest: { at: number; list: Promise<Omit<WaitingCustomer, "code">[]> } | null = null;
 
 async function readWaiting() {
-  const [open, pending, { users }] = await Promise.all([ticketsWith("open"), ticketsWith("pending"), read<{ users: { id: string; name: string }[] }>("/users").catch(() => ({ users: [] }))]);
   const limit = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
-  const tickets = [...new Map([...open, ...pending].map((ticket) => [ticket.id, ticket])).values()].filter((ticket) => !ticket.isGroup && ticket.contact?.number && ticket.createdAt < limit(waitingHours) && ticket.updatedAt > limit(oldest));
-  const queue = tickets.filter((ticket) => known.get(ticket.id)?.updatedAt !== ticket.updatedAt);
+  const closedAfter = limit(closedDays * 24);
+  const [open, pending, closed, { users }] = await Promise.all([ticketsWith("open"), ticketsWith("pending"), ticketsWith("closed", closedAfter), read<{ users: { id: string; name: string }[] }>("/users").catch(() => ({ users: [] }))]);
+  // De las cerradas solo cuenta la última de cada cliente: si volvió a escribir, vale la conversación nueva.
+  const newest = new Map<string, Ticket>();
+  for (const ticket of [...open, ...pending, ...closed]) {
+    const number = ticket.contact?.number ?? "";
+    if (ticket.updatedAt > (newest.get(number)?.updatedAt ?? "")) newest.set(number, ticket);
+  }
+  const unattended = closed.filter((ticket) => ticket.updatedAt > closedAfter && newest.get(ticket.contact?.number ?? "") === ticket);
+  const tickets = [...new Map([...unattended, ...open, ...pending].map((ticket) => [ticket.id, ticket])).values()].filter((ticket) => !ticket.isGroup && ticket.contact?.number && ticket.createdAt < limit(waitingHours) && ticket.updatedAt > limit(oldest));
+  // Se lee desde el final: primero las abiertas. Lo que no quepa queda para la próxima vuelta.
+  const queue = tickets.filter((ticket) => known.get(ticket.id)?.updatedAt !== ticket.updatedAt).slice(-readsPerRound);
   let failed = 0;
+  const answers: Answered[] = [];
   await Promise.all(Array.from({ length: 10 }, async () => {
     for (let ticket = queue.pop(); ticket; ticket = queue.pop()) {
       try {
-        known.set(ticket.id, { updatedAt: ticket.updatedAt, pending: pendingOf((await read<{ messages: Message[] }>(`/tickets/${ticket.id}/messages`)).messages) });
+        const { messages } = await read<{ messages: Message[] }>(`/tickets/${ticket.id}/messages`);
+        known.set(ticket.id, { updatedAt: ticket.updatedAt, pending: pendingOf(messages) });
+        answers.push(...answeredOf(ticket.id, messages));
       } catch { failed += 1; }
     }
   }));
+  await saveAnswers(answers);
   if (failed > 0) console.error(`No se pudieron leer ${failed} conversaciones de WhaTicket.`);
   if (failed > tickets.length / 2) throw new Error("WhaTicket no dejó leer las conversaciones.");
   const current = new Set(tickets.map(({ id }) => id));

@@ -8,12 +8,14 @@ import CartBenefits from "@/components/cart-benefits";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
 import DrawerHero, { DrawerPicks } from "@/components/drawer-hero";
 import FavoritesPanel from "@/components/favorites-panel";
+import Greeting from "@/components/greeting";
 import ProductReviews from "@/components/product-reviews";
 import { Stars } from "@/components/stars";
 import ReturnPolicy from "@/components/return-policy";
+import { CategoryTiles, Diagonal, HomeBanner, PromoBar } from "@/components/store-home";
 import StoreFooter from "@/components/store-footer";
 import StoreMenu from "@/components/store-menu";
-import { isGender, storeSections } from "@/lib/store-sections";
+import { bannerOf, isGender, storeSections, type StoreSection } from "@/lib/store-sections";
 import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
 import { RejectedPayment } from "@/components/my-orders";
@@ -831,23 +833,86 @@ export default function Storefront() {
     return state ? [state] : [...(product.badges ?? []), ...(promotionsOf(product.id).length > 0 ? ["Combo"] : [])].slice(0, 2);
   };
 
+  function chooseSection(section: StoreSection, category?: Category) {
+    setActiveSection(section);
+    setView({ ...initialView, sort: view.sort });
+    setActiveCategory(category ?? "Todo");
+    setSearch("");
+    clearPhotoSearch();
+  }
+
+  const atHome = activeSection === storeSections[0] && !search && photoSearchState === "idle";
+  const sectionBanner = search || photoSearchState !== "idle" ? undefined : bannerOf(activeSection, activeCategory);
+  const bestSellers = availableProducts.filter((product) => product.badges?.includes("Más vendido")).slice(0, 5);
+
+  /** "best": la tarjeta de «Lo más vendido», solo con la foto, el nombre y el precio. */
+  function productCard(product: Product, best = false) {
+    // Si se filtró por color, la tarjeta enseña ese color.
+    const selection = selectionFor(product, selectionByProduct[product.id] ?? { color: view.colors.find((color) => product.variants?.some((variant) => variant.color === color)) });
+    const colorPhotos = photosFor(product, selection);
+    const selectedPhoto = colorPhotos[selection.photoIndex];
+    const productImage = selectedPhoto?.url ?? productPhotos[product.id];
+    const options = cardOptions(product);
+    const price = unitPrice(product, 1);
+
+    return (
+      <article className="product-card" key={product.id}>
+        <div className="product-art">
+          {productImage
+            ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
+            : <span className="product-emoji">{product.emoji}</span>}
+          {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
+            ? <span className="product-badge is-exact">{t("El mismo artículo")}</span>
+            : !best && <div className="product-badges">{badgesOf(product).map((badge) => <span className={`product-badge ${badgeStyles[badge]?.style ?? ""}`} key={badge}>{badgeStyles[badge]?.icon && <span aria-hidden="true">{badgeStyles[badge].icon}</span>}{t(badge)}</span>)}</div>}
+          <button
+            className={`product-favorite-button${favoriteProductIds.has(product.id) ? " is-favorite" : ""}`}
+            type="button"
+            aria-label={t(favoriteProductIds.has(product.id) ? "Quitar {name} de favoritos" : "Añadir {name} a favoritos", { name: t(product.name) })}
+            aria-pressed={favoriteProductIds.has(product.id)}
+            onClick={() => toggleFavorite(product.id)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+          </button>
+          {best && <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openQuickView(product, event.currentTarget)}>{t("Ver")} <Diagonal /></button>}
+        </div>
+        <div className="product-info">
+          {!best && options.length > 0 && (
+            <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
+              {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
+                <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => updateProductSelection(product, { [kind]: name })}>
+                  {kind === "color"
+                    ? <ColorCircle name={name} photo={photo.url} swatch={photo.swatch} />
+                    : <span className="design-sample"><Image src={photo.url} alt="" width={48} height={48} /></span>}
+                </button>
+              ))}
+              {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
+            </div>
+          )}
+          <div className="product-title-row"><h3>{t(product.name)}</h3></div>
+          {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
+          <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
+          {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
+          {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
+          {!best && <button
+              className="product-add-button"
+            type="button"
+            onClick={(event) => openQuickView(product, event.currentTarget)}
+          >
+            {t("Ver producto")}
+            </button>}
+        </div>
+      </article>
+    );
+  }
+
   const promoTexts = [
-    t("Órdenes desde {minimum}: envío GRATIS + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent }),
+    t("Envío gratis desde {minimum} + {percent}% de descuento", { minimum: formatPrice(promotionMinimum), percent: promotionPercent }),
     t("En productos sin oferta"),
   ];
 
   return (
     <main>
-      <section className="promo-ticker" aria-label={`${promoTexts.join(". ")}.`}>
-        <div className="promo-ticker-track" aria-hidden="true">
-          {/* Dos mitades iguales: al terminar la primera, el movimiento vuelve a empezar sin saltos. */}
-          {[0, 1].map((half) => (
-            <div className="promo-ticker-half" key={half}>
-              {[0, 1, 2].flatMap((round) => promoTexts.map((text, index) => <span key={`${round}-${index}`}>{text}</span>))}
-            </div>
-          ))}
-        </div>
-      </section>
+      <PromoBar texts={promoTexts} t={t} />
       <header className="site-header">
         <button className="header-icon menu-button" type="button" aria-label={t("Abrir el menú")} onClick={() => setMenuOpen(true)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h12M3 17h18" /></svg>
@@ -858,7 +923,7 @@ export default function Storefront() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 4 4" /></svg>
               <input
                 aria-label={t("Buscar productos")}
-                placeholder={t("Buscar")}
+                placeholder={t("¿Qué estás buscando?")}
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
@@ -899,6 +964,10 @@ export default function Storefront() {
           <button className="header-icon favorites-button" type="button" aria-label={`${t("Favoritos")} (${favorites.length})`} title={t("Favoritos")} onClick={() => { setAlertError(false); setFavoritesOpen(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
+          <button className="header-icon cart-button" type="button" aria-label={t("Abrir carrito, {count} artículos", { count: itemCount })} onClick={() => setCartOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>
+            {itemCount > 0 && <span className="cart-count">{itemCount}</span>}
+          </button>
           <div className="region-selector" ref={regionSelectorRef}>
             <button
               className="header-icon region-button"
@@ -934,32 +1003,43 @@ export default function Storefront() {
               </div>
             )}
           </div>
-          <button className="header-icon cart-button" type="button" aria-label={t("Abrir carrito, {count} artículos", { count: itemCount })} onClick={() => setCartOpen(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>
-            {itemCount > 0 && <span className="cart-count">{itemCount}</span>}
-          </button>
         </div>
       </header>
       <StoreMenu
         products={availableProducts}
         active={activeSection}
-        onChoose={(section, category) => {
-          setActiveSection(section);
-          setView({ ...initialView, sort: view.sort });
-          setActiveCategory(category ?? "Todo");
-          setSearch("");
-          clearPhotoSearch();
-        }}
+        onChoose={chooseSection}
         pickOf={pickOf}
         onSee={showProduct}
         mobileOpen={menuOpen}
+        onOpenMobile={() => setMenuOpen(true)}
         onCloseMobile={closeMenu}
         t={t}
       />
 
-      {activeSection === storeSections[0] && !search && photoSearchState === "idle" && (
-        <div className="store-banner"><Image src="/banner-winkel.webp" alt="" fill priority quality={90} sizes="(max-width: 760px) 700px, 100vw" /></div>
+      {atHome && (
+        <>
+          <HomeBanner
+            photos={availableProducts.flatMap((product) => pickOf(product).photo ?? [])}
+            promotion={promoTexts[0]}
+            onExplore={() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" })}
+            onPhoto={() => photoInputRef.current?.click()}
+            t={t}
+          />
+          <CategoryTiles onChoose={(section) => chooseSection(section)} t={t} />
+          {bestSellers.length > 0 && (
+            <section className="home-section" aria-labelledby="best-title">
+              <header>
+                <h2 id="best-title"><span aria-hidden="true">🔥</span> {t("Lo más vendido")}</h2>
+                <button className="home-see-all" type="button" onClick={() => { setView({ ...initialView, sort: "Más vendidos" }); document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }); }}>{t("Ver todo")} <Diagonal /></button>
+              </header>
+              <div className="product-grid is-best">{bestSellers.map((product) => productCard(product, true))}</div>
+            </section>
+          )}
+        </>
       )}
+
+      {!atHome && sectionBanner && <div className="section-banner" key={sectionBanner}><Image src={sectionBanner} alt={t(activeCategory === "Todo" ? activeSection.name : activeCategory)} width={1600} height={533} priority quality={90} sizes="(max-width: 760px) 700px, 100vw" /></div>}
 
       <section className="catalog" id="catalogo">
         {photoSearchState === "idle" && (
@@ -1020,63 +1100,7 @@ export default function Storefront() {
           </div>
         ) : shownProducts.length > 0 ? (
           <div className={`product-grid${columns === 3 ? " is-large" : ""}`}>
-            {shownProducts.map((product) => {
-              // Si se filtró por color, la tarjeta enseña ese color.
-              const selection = selectionFor(product, selectionByProduct[product.id] ?? { color: view.colors.find((color) => product.variants?.some((variant) => variant.color === color)) });
-              const colorPhotos = photosFor(product, selection);
-              const selectedPhoto = colorPhotos[selection.photoIndex];
-              const productImage = selectedPhoto?.url ?? productPhotos[product.id];
-              const options = cardOptions(product);
-              const price = unitPrice(product, 1);
-
-              return (
-                <article className="product-card" key={product.id}>
-                  <div className="product-art">
-                    {productImage
-                      ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
-                      : <span className="product-emoji">{product.emoji}</span>}
-                    {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
-                      ? <span className="product-badge is-exact">{t("El mismo artículo")}</span>
-                      : <div className="product-badges">{badgesOf(product).map((badge) => <span className={`product-badge ${badgeStyles[badge]?.style ?? ""}`} key={badge}>{badgeStyles[badge]?.icon && <span aria-hidden="true">{badgeStyles[badge].icon}</span>}{t(badge)}</span>)}</div>}
-                    <button
-                      className={`product-favorite-button${favoriteProductIds.has(product.id) ? " is-favorite" : ""}`}
-                      type="button"
-                      aria-label={t(favoriteProductIds.has(product.id) ? "Quitar {name} de favoritos" : "Añadir {name} a favoritos", { name: t(product.name) })}
-                      aria-pressed={favoriteProductIds.has(product.id)}
-                      onClick={() => toggleFavorite(product.id)}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
-                    </button>
-                  </div>
-                  <div className="product-info">
-                    {options.length > 0 && (
-                      <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
-                        {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
-                          <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => updateProductSelection(product, { [kind]: name })}>
-                            {kind === "color"
-                              ? <ColorCircle name={name} photo={photo.url} swatch={photo.swatch} />
-                              : <span className="design-sample"><Image src={photo.url} alt="" width={48} height={48} /></span>}
-                          </button>
-                        ))}
-                        {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
-                      </div>
-                    )}
-                    <div className="product-title-row"><h3>{t(product.name)}</h3></div>
-                    {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
-                    <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
-                    {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
-                    {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
-                    <button
-                      className="product-add-button"
-                      type="button"
-                      onClick={(event) => openQuickView(product, event.currentTarget)}
-                    >
-                      {t("Ver producto")}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+            {shownProducts.map((product) => productCard(product))}
           </div>
         ) : photoSearchState === "searching" ? null : publishedProducts === null ? <p>{t("Cargando…")}</p> : (
           <div className="empty-search"><strong>{t(visibleProducts.length > 0 ? "Ningún artículo cumple esos filtros" : search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); setActiveSection(storeSections[0]); setView({ ...initialView, sort: view.sort }); clearPhotoSearch(); }}>{t("Ver todos")}</button></div>
@@ -1288,7 +1312,16 @@ export default function Storefront() {
       )}
 
       <StoreFooter t={t} />
-      <WhatsAppChat product={quickViewProduct} t={t} />
+      <Greeting />
+      <WhatsAppChat
+        product={quickViewProduct}
+        articles={availableProducts.map((product) => { const { photo, price } = pickOf(product); return { id: product.id, name: product.name, photo, price }; })}
+        onSee={(id) => { const product = availableProducts.find((item) => item.id === id); if (product) showProduct(product); }}
+        onPhoto={() => photoInputRef.current?.click()}
+        onAccount={openAccount}
+        language={language}
+        t={t}
+      />
 
       {cartOpen && (
         <div className="drawer-backdrop">
@@ -1298,7 +1331,7 @@ export default function Storefront() {
             <div className="drawer-body">
             {cartLines.length > 0 ? (
               <>
-                <div className="cart-items">{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {
+                <div className={`cart-items${cartLines.length > 4 ? " is-compact" : ""}`}>{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {
                   const photo = photosFor(product, selection)[0];
                   const normalizedSelection = selectionFor(product, selection);
                   const stockVariant = (product.variants ?? []).find((variant) =>

@@ -21,7 +21,7 @@ const htKinds = { color: "koulè a", design: "desen an", size: "gwosè a" };
 const es = {
   offerPerson: "Si prefiere hablar con una persona, escriba «representante».",
   person: "¡Entendido! Le paso con una representante de carne y hueso 🙋‍♀️. Le atenderá por aquí en cuanto esté disponible.\n\nSi me extraña, escriba «Winky» y vuelvo corriendo 🏃",
-  back: ["¡Aquí estoy, presente y peinado! 😎 Mándeme la foto del artículo que le interesa y la cantidad, y se lo aparto.", "¡Llegó Winky, que no cunda el pánico! 🦸 Mándeme la foto de lo que le gustó y cuántas unidades, y se lo aparto.", "¿Me llamó? ¡Vine volando! 🚀 Mándeme la foto del artículo y la cantidad, que yo me encargo de apartárselo."],
+  back: ["¡Aquí estoy, presente y peinada! 😎 Mándeme la foto del artículo que le interesa y la cantidad, y se lo aparto.", "¡Llegó Winky, que no cunda el pánico! 🦸 Mándeme la foto de lo que le gustó y cuántas unidades, y se lo aparto.", "¿Me llamó? ¡Vine volando! 🚀 Mándeme la foto del artículo y la cantidad, que yo me encargo de apartárselo."],
   greet: "¡Hola, hola! 🤗 Qué alegría verle por aquí.",
   help: "¿En qué le ayudo? Dígame qué anda buscando (termos, colchas, sábanas…) y le enseño lo que hay. Y si algo ya le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
   answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",

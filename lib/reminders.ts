@@ -14,9 +14,20 @@ export type RouteToday = { id: string; name: string; customers: (Contact & { con
 const articles = (units: number) => `${units} ${units === 1 ? "artículo" : "artículos"}`;
 export const dueDate = (createdAt: string) => new Intl.DateTimeFormat("es-DO", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Santo_Domingo" }).format(reservedUntil(createdAt));
 
+/** Con la hora: «domingo, 27 de diciembre, 11:45 a. m.». */
+const dueMoment = (createdAt: string) => new Intl.DateTimeFormat("es-DO", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Santo_Domingo" }).format(reservedUntil(createdAt));
+
 /** Los mensajes sin el saludo. Los automáticos dicen lo mismo con su plantilla: docs/plantillas-whatsapp.md. */
 export const dueText = (order: Pick<DueOrder, "number" | "units" | "created_at">) =>
-  `Tu apartado N.º ${order.number} en Winkel, de ${articles(order.units)}, vence el ${dueDate(order.created_at)}. Después de esa fecha se elimina. Responde a este mensaje para finalizar tu pedido y no perderlo.`;
+  `Esperamos que esté muy bien. 😊 Le escribimos de Winkel porque su pedido N.º ${order.number}, de ${articles(order.units)}, está próximo a vencer.
+
+✅ Si lo va a recibir, por favor finalícelo para darle salida.
+🛍️ Si desea agregar algo más, todavía está a tiempo.
+❌ Si ya no lo desea, por favor anúlelo.
+
+⏰ Si no lo finaliza, el sistema lo elimina el ${dueMoment(order.created_at).replace(/\.$/, "")}.
+
+Puede hacerlo desde su carrito en ${publicSite()} o respondiendo a este mensaje, y con gusto le ayudamos.`;
 export const routeText = (order: Pick<Contact, "number" | "units"> & { public_token: string }) =>
   `Hoy estamos preparando los pedidos de tu zona en Winkel. ¿Deseas recibir tu apartado N.º ${order.number}, de ${articles(order.units)}, en esta entrega? Responde hoy SÍ o NO en este enlace, y ahí mismo dinos si quieres agregar algo más: ${inviteLink(order.public_token)}`;
 export const inviteLink = (token: string) => `${publicSite()}/confirmar/${token}`;

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { logPrint } from "@/components/order-history";
 import { PackageSheets, PrintJob } from "@/components/print";
 import { customerName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -61,7 +62,7 @@ export default function AdminReprint() {
           </fieldset>
           <label className="staff-field">Hojas de «Frágil»<input type="number" inputMode="numeric" min={0} max={200} step={1} value={fragile} onChange={(event) => setFragile(event.target.value)} /></label>
           <p>Las hojas llevan los mismos códigos de barra de antes: siguen sirviendo para entregar al delivery.</p>
-          <button className="staff-button" type="button" disabled={printing || total === 0} onClick={() => setPrinting(true)}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
+          <button className="staff-button" type="button" disabled={printing || total === 0} onClick={() => { void logPrint([order], "package"); setPrinting(true); }}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
         </section>
       )}
       {order && printing && <PrintJob kind="package" onDone={() => { setPrinting(false); inputRef.current?.select(); }}><PackageSheets order={order} positions={chosen} fragile={Number(fragile) || 0} /></PrintJob>}

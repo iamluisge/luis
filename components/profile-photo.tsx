@@ -5,12 +5,11 @@ import type { Translate } from "@/lib/i18n";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-/** La foto del cliente en Mi cuenta. Sin foto, sale la inicial de su nombre. */
-export default function ProfilePhoto({ accountId, initial, t }: { accountId: string; initial: string; t: Translate }) {
+/** La foto de una cuenta: la carga, la cambia y la quita. */
+export function useProfilePhoto(accountId: string) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
   const shown = useRef<string | null>(null);
 
   const show = useCallback((file: Blob | null) => {
@@ -69,6 +68,16 @@ export default function ProfilePhoto({ accountId, initial, t }: { accountId: str
     show(null);
   }
 
+  return { photo, busy, errorMessage, choose, remove };
+}
+
+/** La foto en Mi cuenta. Sin foto, sale la inicial del nombre. */
+export default function ProfilePhoto({ accountId, initial, t }: { accountId: string; initial: string; t: Translate }) {
+  return <ProfilePhotoButton {...useProfilePhoto(accountId)} initial={initial} t={t} />;
+}
+
+export function ProfilePhotoButton({ photo, busy, errorMessage, choose, remove, initial, t }: ReturnType<typeof useProfilePhoto> & { initial: string; t: Translate }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const label = t(photo ? "Cambiar foto de perfil" : "Subir foto de perfil");
   return (
     <div className="profile-photo">

@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { categories, departments, type Category } from "@/app/data/products";
+import { fetchRetry } from "@/lib/fetch-retry";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { useDictation } from "@/lib/use-dictation";
 
 /** own: lo puso la persona. review: lo propuso la IA y falta aprobarlo. */
 type Review = "own" | "review" | "approved";
@@ -32,6 +34,7 @@ export function aiFieldsProblem(value: AiFieldsValue) {
 }
 
 const photosToSend = 4;
+const maxExplanation = 600;
 
 /** Primero una foto de cada color o diseño, y luego las demás. */
 function pickPhotos(groups: File[][]) {
@@ -45,16 +48,18 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
   onChange: (change: (current: AiFieldsValue) => AiFieldsValue) => void;
 }) {
   const [errorMessage, setErrorMessage] = useState("");
+  const [explanation, setExplanation] = useState("");
+  const dictation = useDictation((text) => setExplanation(text.slice(0, maxExplanation)));
   const request = useRef<AbortController | null>(null);
   const photos = pickPhotos(photoGroups);
   const signature = photos.map((photo) => `${photo.name}:${photo.size}:${photo.lastModified}`).join("|");
-  const latest = useRef({ photos, value, onChange });
-  useEffect(() => { latest.current = { photos, value, onChange }; });
+  const latest = useRef({ photos, value, onChange, explanation });
+  useEffect(() => { latest.current = { photos, value, onChange, explanation }; });
 
-  /** Rellena lo que esté vacío; la descripción solo se reemplaza si se pide otra. */
-  const generate = useCallback(async (replaceDescription: boolean) => {
+  /** Rellena lo que esté vacío; la descripción solo se reemplaza si se pide otra, y la categoría si se explicó qué es. */
+  const generate = useCallback(async (replaceDescription: boolean, rejected = latest.current.value.rejected, replaceCategory = false) => {
     const supabase = getSupabaseBrowserClient();
-    const { photos: chosen, value: before, onChange: change } = latest.current;
+    const { photos: chosen, value: before, onChange: change, explanation: explained } = latest.current;
     if (!supabase || chosen.length === 0 || before.working) return;
     const controller = new AbortController();
     request.current = controller;
@@ -64,30 +69,32 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
       const body = new FormData();
       for (const photo of chosen) body.append("photo", await compressPhoto(photo, 900), "producto.jpg");
       if (replaceDescription && before.description.trim()) body.append("previous", before.description);
+      if (explained.trim()) body.append("explanation", explained.trim());
+      for (const category of rejected) body.append("rejected", category);
       const { data } = await supabase.auth.getSession();
-      const response = await fetch("/api/product-description", {
+      const response = await fetchRetry("/api/product-description", {
         method: "POST",
         headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` },
         body,
         signal: controller.signal,
       });
-      const result = await response.json().catch(() => null) as { description?: string; categories?: string[]; error?: string } | null;
+      const result = await response?.json().catch(() => null) as { description?: string; categories?: string[]; error?: string } | null;
       if (controller.signal.aborted) return;
       const description = result?.description;
-      if (!response.ok || !description) throw new Error(result?.error ?? "No se pudieron analizar las fotos. Inténtalo otra vez.");
+      if (!response?.ok || !description) throw new Error(result?.error ?? "No se pudieron analizar las fotos. Inténtalo otra vez.");
       const suggested = categories.filter((item) => result?.categories?.includes(item))
         .sort((first, second) => result.categories!.indexOf(first) - result.categories!.indexOf(second));
       change((current) => {
         const next = { ...current, working: false };
         if (replaceDescription || !current.description.trim()) Object.assign(next, { description, descriptionReview: "review" });
         const [category, ...otherCategories] = suggested.filter((item) => !current.rejected.includes(item));
-        if (!current.category && category) Object.assign(next, { category, categoryReview: "review", otherCategories });
+        if ((replaceCategory || !current.category) && category) Object.assign(next, { category, categoryReview: "review", otherCategories });
         return next;
       });
     } catch (error) {
       if (controller.signal.aborted) return;
       console.warn("No se pudieron analizar las fotos del producto.", error);
-      setErrorMessage(error instanceof TypeError || !(error instanceof Error) ? "No hay conexión. Inténtalo otra vez." : error.message);
+      setErrorMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : "No se pudieron analizar las fotos. Inténtalo otra vez.");
       change((current) => ({ ...current, working: false }));
     }
   }, []);
@@ -105,6 +112,13 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
   useEffect(() => () => request.current?.abort(), []);
 
   const chooseCategory = (category: Category | "") => onChange((current) => ({ ...current, category, categoryReview: "own", otherCategories: [] }));
+  /** Primero salen las otras que ya había pensado; cuando se acaban, vuelve a mirar las fotos. */
+  function anotherCategory() {
+    const rejected = value.category ? [...value.rejected, value.category] : value.rejected;
+    const [category, ...otherCategories] = value.otherCategories;
+    onChange((current) => ({ ...current, rejected, otherCategories, category: category ?? "", categoryReview: category ? "review" : "own" }));
+    if (!category) void generate(false, rejected);
+  }
   const card = (review: Review) => review === "review" ? "ai-field needs-review" : "ai-field";
 
   return (
@@ -112,8 +126,39 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
       {value.working && <p className="ai-working" role="status">Mirando las fotos para poner la categoría y la descripción…</p>}
       {errorMessage && <p className="ai-failed" role="alert">{errorMessage}</p>}
 
+      {photos.length > 0 && (
+        <section className="ai-field">
+          <label>¿La IA no acertó? Explícale qué es
+            <textarea
+              maxLength={maxExplanation}
+              rows={3}
+              readOnly={value.working || dictation.listening}
+              value={explanation}
+              onChange={(event) => setExplanation(event.target.value)}
+              placeholder="Ejemplo: es una toalla de cocina para secar platos, no de baño. Es de microfibra y trae un lazo para colgarla."
+            />
+          </label>
+          {dictation.listening && <p className="ai-listening" role="status">Te estoy escuchando… Pulsa «Terminar» cuando acabes.</p>}
+          {dictation.problem && <p className="ai-failed" role="alert">{dictation.problem}</p>}
+          <div>
+            {dictation.supported && (
+              <button
+                className={dictation.listening ? "staff-button ai-mic is-listening" : "staff-button is-light ai-mic"}
+                type="button"
+                disabled={value.working}
+                onClick={() => dictation.listening ? dictation.stop() : dictation.start(explanation)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+                {dictation.listening ? "Terminar" : "Hablar"}
+              </button>
+            )}
+            <button className="staff-button" type="button" disabled={value.working || dictation.listening || !explanation.trim()} onClick={() => void generate(true, value.rejected, true)}>{value.working ? "Generando…" : "Generar con mi explicación"}</button>
+          </div>
+        </section>
+      )}
+
       <section className={card(value.categoryReview)}>
-        <label>Categoría
+        <label>Categoría (obligatorio)
           <select required value={value.category} onChange={(event) => chooseCategory(event.target.value as Category)}>
             <option value="">{value.working ? "Mirando las fotos…" : "Sube las fotos o elígela tú"}</option>
             {departments.map((department) => (
@@ -129,22 +174,18 @@ export default function ProductAiFields({ photoGroups, value, onChange }: {
               <button
                 className="staff-button is-light"
                 type="button"
-                onClick={() => onChange((current) => ({ ...current, category: "", categoryReview: "own", rejected: current.category ? [...current.rejected, current.category] : current.rejected }))}
-              >No es esa</button>
+                disabled={value.working}
+                onClick={anotherCategory}
+              >No es esa, generar otra</button>
             </div>
           </>
         )}
         {value.categoryReview === "approved" && <p className="is-approved" role="status">✓ Categoría aprobada</p>}
-        {!value.category && value.rejected.length > 0 && (
-          <>
-            <p role="status">Elige la correcta en la lista{value.otherCategories.length > 0 ? " o toca una de estas:" : "."}</p>
-            {value.otherCategories.length > 0 && <div>{value.otherCategories.map((item) => <button className="staff-button is-light" key={item} type="button" onClick={() => chooseCategory(item)}>{item}</button>)}</div>}
-          </>
-        )}
+        {!value.category && photos.length > 0 && !value.working && <div><button className="staff-button is-light" type="button" onClick={anotherCategory}>Generar con las fotos</button></div>}
       </section>
 
       <section className={card(value.descriptionReview)}>
-        <label>Descripción
+        <label>Descripción (obligatorio)
           <textarea
             maxLength={1000}
             rows={5}

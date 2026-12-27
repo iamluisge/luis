@@ -1,3 +1,4 @@
+import { newId } from "@/lib/new-id";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -15,7 +16,7 @@ async function uploadPrivatePhoto(bucket: string, file: File): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error("La sesión expiró. Inicia sesión de nuevo.");
-  const path = `${data.session.user.id}/${crypto.randomUUID()}.jpg`;
+  const path = `${data.session.user.id}/${newId()}.jpg`;
   const { error: uploadError } = await supabase.storage.from(bucket).upload(path, photo, { contentType: "image/jpeg" });
   if (uploadError) {
     console.error("No se pudo subir la foto.", uploadError);

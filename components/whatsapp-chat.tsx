@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Translate } from "@/lib/i18n";
+import Image from "next/image";
+import WinkyChat, { type ChatArticle } from "@/components/winky-chat";
+import type { Language, Translate } from "@/lib/i18n";
 
 const phone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "");
 
@@ -13,23 +15,38 @@ function WhatsAppIcon() {
   );
 }
 
-export function WhatsAppChat({ product, t }: { product: { id: string; name: string } | null; t: Translate }) {
+type Props = {
+  product: { id: string; name: string } | null;
+  articles: ChatArticle[];
+  onSee: (id: string) => void;
+  onPhoto: () => void;
+  onAccount: () => void;
+  language: Language;
+  t: Translate;
+};
+
+/** Las dos ayudas de la tienda: Winky contesta al momento y WhatsApp lleva con una persona. */
+export function WhatsAppChat({ product, articles, onSee, onPhoto, onAccount, language, t }: Props) {
   const [open, setOpen] = useState(false);
+  const [winkyOpen, setWinkyOpen] = useState(false);
+  const winkyRef = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState("");
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !winkyOpen) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       setOpen(false);
-      buttonRef.current?.focus();
+      setWinkyOpen(false);
+      (open ? buttonRef : winkyRef).current?.focus();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, winkyOpen]);
 
-  if (!phone) return null;
+  // Al abrir otra cosa, el chat se quita del medio.
+  const leaving = (go: () => void) => () => { setWinkyOpen(false); go(); };
 
   function send(event: FormEvent) {
     event.preventDefault();
@@ -44,6 +61,7 @@ export function WhatsAppChat({ product, t }: { product: { id: string; name: stri
 
   return (
     <div className="whatsapp-chat">
+      {winkyOpen && <WinkyChat articles={articles} phone={phone} onSee={(id) => leaving(() => onSee(id))()} onPhoto={leaving(onPhoto)} onAccount={leaving(onAccount)} onClose={() => { setWinkyOpen(false); winkyRef.current?.focus(); }} language={language} t={t} />}
       {open && (
         <form id="whatsapp-form" onSubmit={send}>
           <strong>{t("¿Tienes alguna duda?")}</strong>
@@ -53,9 +71,15 @@ export function WhatsAppChat({ product, t }: { product: { id: string; name: stri
           <button type="submit" disabled={!message.trim()}>{t("Enviar por WhatsApp")}</button>
         </form>
       )}
-      <button ref={buttonRef} className="whatsapp-button" type="button" aria-expanded={open} aria-controls="whatsapp-form" aria-label={t(open ? "Cerrar" : "Escríbenos por WhatsApp")} onClick={() => setOpen(!open)}>
+      {!winkyOpen && !open && (
+        <button ref={winkyRef} className="winky-button" type="button" aria-label={t("Pregúntale a Winky")} onClick={() => setWinkyOpen(true)}>
+          <span>{t("Pregúntale a Winky")}</span>
+          <i><Image src="/winky/carita.webp" alt="" width={480} height={483} /></i>
+        </button>
+      )}
+      {phone && !winkyOpen && <button ref={buttonRef} className="whatsapp-button" type="button" aria-expanded={open} aria-controls="whatsapp-form" aria-label={t(open ? "Cerrar" : "Escríbenos por WhatsApp")} onClick={() => setOpen(!open)}>
         {open ? <span aria-hidden="true">×</span> : <WhatsAppIcon />}
-      </button>
+      </button>}
     </div>
   );
 }

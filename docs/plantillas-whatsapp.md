@@ -29,7 +29,7 @@ Ejemplos: 1 = María, 2 = Confirmamos tu pedido N.º 125 por RD$4,150.00., 3 = h
 - Categoría: Utilidad
 - Variable en Vercel: WHATICKET_TEMPLATE_DUE
 
-Hola, {{1}}. Tu apartado número {{2}} en Winkel, de {{3}}, vence el {{4}}. Después de esa fecha se elimina. Responde a este mensaje para finalizar tu pedido y no perderlo.
+Hola, {{1}}. Le escribimos de Winkel porque su pedido número {{2}}, de {{3}}, está próximo a vencer: se elimina el {{4}}. Si lo va a recibir, por favor finalícelo; si desea agregar algo más, está a tiempo; y si ya no lo desea, por favor anúlelo. Puede responder a este mensaje y le ayudamos.
 
 Ejemplos: 1 = María, 2 = 125, 3 = 6 artículos, 4 = domingo, 27 de diciembre
 
