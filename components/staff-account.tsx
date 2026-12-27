@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ProfilePhotoButton, useProfilePhoto } from "@/components/profile-photo";
-import { useWinkyVoice } from "@/components/use-winky-voice";
 import { translate } from "@/lib/i18n";
 import { staffRoleNames, usernameOf, type StaffRole } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -37,7 +36,6 @@ export default function StaffAccount({ staff, email, onSignOut }: { staff: { id:
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const profilePhoto = useProfilePhoto(staff.id);
-  const { muted, toggleMuted } = useWinkyVoice();
 
   function closeForm() {
     setChanging(false);
@@ -114,7 +112,6 @@ export default function StaffAccount({ staff, email, onSignOut }: { staff: { id:
           ) : (
             <ul>
               <li><button type="button" onClick={() => { setNotice(""); setChanging(true); }}><Icon path="M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3M12 15v2" />Cambiar contraseña</button></li>
-              <li><button type="button" role="switch" aria-checked={!muted} onClick={toggleMuted}><Icon path={muted ? "M4 9v6h4l5 4V5L8 9H4ZM17 9l5 6M22 9l-5 6" : "M4 9v6h4l5 4V5L8 9H4ZM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"} />Voz de Winky<b>{muted ? "Apagada" : "Encendida"}</b></button></li>
               <li><Link href="/admin/novedades" onClick={() => setOpen(false)}><Icon path="M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4" />Mis novedades</Link></li>
               {staff.role !== "delivery" && <li><Link href="/admin/asistencia" onClick={() => setOpen(false)}><Icon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2" />{staff.role === "admin" ? "Asistencia del equipo" : "Mi asistencia"}</Link></li>}
               <li className="is-exit"><button type="button" onClick={onSignOut}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" />Cerrar sesión</button></li>

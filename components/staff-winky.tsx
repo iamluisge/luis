@@ -42,7 +42,8 @@ function nextTurn() {
 /** Winky le avisa a cada empleado de lo nuevo, con ladrido, voz y un cartelito que se va solo. */
 export default function StaffWinky({ staffId, pending }: { staffId: string; pending: StaffPending | null }) {
   const [note, setNote] = useState<StaffNote | null>(null);
-  const { muted, toggleMuted, talking, say, hush } = useWinkyVoice();
+  const { talking, say, hush } = useWinkyVoice();
+  const [heard, setHeard] = useState(false);
   const closeRef = useRef<number | undefined>(undefined);
   const onNews = usePathname() === newsPage;
 
@@ -89,6 +90,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   }, [onNews, pending, staffId]);
 
   useEffect(() => {
+    setHeard(false);
     if (!note) return;
     let active = true;
     const close = (after: number) => {
@@ -113,7 +115,9 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     async function attempt() {
       try {
         await speak();
-        if (active) close(1500);
+        if (!active) return;
+        setHeard(true);
+        close(1500);
       } catch (error) {
         if (!active) return;
         close(writtenMs);
@@ -121,7 +125,10 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
         if (error instanceof DOMException && error.name === "NotAllowedError") {
           close(30_000);
           for (const event of ["pointerup", "keydown"]) window.addEventListener(event, unlock);
-        } else console.warn("No se pudo oír a Winky.", error);
+        } else {
+          setHeard(true);
+          console.warn("No se pudo oír a Winky.", error);
+        }
       }
     }
     void attempt();
@@ -155,9 +162,10 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
       <div>
         <strong>Winky</strong>
         <p>{noteText(note)}</p>
-        <span><Link href="/admin/novedades" onClick={() => setNote(null)}>Ver novedades</Link><button type="button" onClick={toggleMuted}>{muted ? "Activar la voz" : "Silenciar"}</button></span>
+        <span><Link href="/admin/novedades" onClick={() => setNote(null)}>Ver novedades</Link></span>
       </div>
-      <button type="button" aria-label="Cerrar el aviso" onClick={() => setNote(null)}>×</button>
+      {/* Cerrarlo la callaría: la X sale cuando termina de hablar. */}
+      {heard && <button type="button" aria-label="Cerrar el aviso" onClick={() => setNote(null)}>×</button>}
     </aside>
   );
 }

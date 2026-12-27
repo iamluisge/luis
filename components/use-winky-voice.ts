@@ -14,8 +14,8 @@ export const winkyTalks = "winkel-winky-habla";
 
 type Source = string | Promise<Blob>;
 
-/** Winky ladra y habla. Se queda callada si la persona la silenció, y lo recuerda. */
-export function useWinkyVoice() {
+/** Winky ladra y habla. Solo el cliente puede silenciarla, y se recuerda: con el personal (`canMute` en falso) habla siempre. */
+export function useWinkyVoice(canMute = false) {
   const [muted, setMuted] = useState(false);
   const [talking, setTalking] = useState(false);
   const mutedRef = useRef(false);
@@ -31,7 +31,7 @@ export function useWinkyVoice() {
 
   useEffect(() => {
     const read = () => {
-      mutedRef.current = window.localStorage.getItem(mutedKey) === "si";
+      mutedRef.current = canMute && window.localStorage.getItem(mutedKey) === "si";
       setMuted(mutedRef.current);
       if (mutedRef.current) hush();
     };
@@ -43,7 +43,7 @@ export function useWinkyVoice() {
       turnRef.current += 1;
       audioRef.current?.pause();
     };
-  }, [hush]);
+  }, [canMute, hush]);
 
   const toggleMuted = useCallback(() => {
     window.localStorage.setItem(mutedKey, mutedRef.current ? "no" : "si");

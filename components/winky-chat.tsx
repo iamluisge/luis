@@ -36,7 +36,7 @@ export default function WinkyChat({ product, articles, phone, onSee, onPhoto, on
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const { muted, toggleMuted, talking, say, hush } = useWinkyVoice();
+  const { muted, toggleMuted, talking, say, hush } = useWinkyVoice(true);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 

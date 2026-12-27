@@ -63,7 +63,7 @@ async function prepare(lines: Line[]) {
 export default function Greeting({ staff }: { staff?: { id: string; name: string } }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
-  const { talking, say, hush } = useWinkyVoice();
+  const { talking, say, hush } = useWinkyVoice(!staff);
   const staffId = staff?.id;
   const staffName = staff?.name ?? "";
 
