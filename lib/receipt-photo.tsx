@@ -9,7 +9,7 @@ const photoLines = 40;
 const width = 760;
 const rowsOf = (text: string, perRow: number) => Math.max(1, Math.ceil(text.length / perRow));
 
-/** La prefactura en PNG (solo en el servidor), con el mismo contenido que la página del enlace. */
+/** La pre-factura en PNG (solo en el servidor), con el mismo contenido que la página del enlace. */
 async function receiptPhoto(receipt: Receipt) {
   const ticket = receiptTicket(receipt);
   const logo = await readFile(join(process.cwd(), "public", "winkel-logo-papel.png"));
@@ -55,7 +55,7 @@ export async function receiptPhotoKey(receipt: Receipt) {
   try {
     return await uploadPhoto(await receiptPhoto(receipt), `winkel-${receipt.number}.png`);
   } catch (error) {
-    console.error("No se pudo preparar la foto de la prefactura.", error);
+    console.error("No se pudo preparar la foto de la pre-factura.", error);
     return undefined;
   }
 }

@@ -55,3 +55,6 @@ export const isCreditAlert = (body: string | null) => ["quota", "ai"].includes(m
 export const messageKinds: Record<string, string> = { problems: "Reporte de la página", quota: "Límite de correos", ai: "Inteligencia artificial", message: "Mensaje interno", back: "Artículo que volvió" };
 /** Qué es cada fila de "Mensajes": un reporte de la página no se ve igual que un mensaje de un compañero. */
 export const messageKind = (body: string | null) => !body ? "back" : /^Problema reportado en la página/.test(body) ? "problems" : body.startsWith(quotaStart) ? "quota" : body.startsWith(aiStart) ? "ai" : "message";
+
+/** Lo ya visto o resuelto, sea lo que sea: el color de cada tipo es solo para lo que falta atender. */
+export const seenColor = "#6b7280";

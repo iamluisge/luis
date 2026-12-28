@@ -6,7 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
-import { PackageSheets, PrintJob } from "@/components/print";
+import { PackageJob } from "@/components/print";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
@@ -18,10 +18,17 @@ const scanErrors: Record<string, string> = {
   WRONG_STATUS: "Este pedido ya no se está preparando. Recarga la página.",
 };
 
-export default function AdminPrepare({ id }: { id: string }) {
+type Props = {
+  id: string;
+  /** El pedido que ya estaba en la lista: se muestra al instante y se pone al día por detrás. */
+  initial?: Order;
+  onBack?: (status: "packed" | "preparing") => void;
+};
+
+export default function AdminPrepare({ id, initial, onBack }: Props) {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, setOrder] = useState<Order | null>(() => initial ? { ...initial, status: initial.status === "collecting" ? "preparing" : initial.status } : null);
   const [code, setCode] = useState("");
   const [result, setResult] = useState<{ good: boolean; text: string; variant?: string } | null>(null);
   const [packages, setPackages] = useState("");
@@ -35,8 +42,16 @@ export default function AdminPrepare({ id }: { id: string }) {
   const [errorMessage, setErrorMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
+  /** Antes de ponerlo al día, las cuentas de la lista podrían ser viejas. */
+  const ready = useRef(false);
   // El lector puede ir más rápido que la conexión: las lecturas se atienden en orden.
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  /** Lo último que se sabe, aunque la pantalla todavía no se haya pintado. */
+  const orderRef = useRef(order);
+  const show = useCallback((next: Order) => {
+    orderRef.current = next;
+    setOrder(next);
+  }, []);
   const canUse = staff.role === "admin" || staff.role === "packer";
 
   const load = useCallback(async () => {
@@ -57,11 +72,13 @@ export default function AdminPrepare({ id }: { id: string }) {
       data.status = "preparing";
       window.dispatchEvent(new Event("winkel-orders"));
     }
-    setOrder(data);
-  }, [id, supabase]);
+    ready.current = true;
+    show(data);
+  }, [id, show, supabase]);
 
   useEffect(() => {
-    if (canUse) void load();
+    // Las lecturas esperan a que el pedido esté abierto en el sistema.
+    if (canUse) queueRef.current = load();
   }, [canUse, load]);
 
   const pending = order?.customer_order_items.reduce((total, item) => total + item.quantity - item.scanned, 0) ?? 0;
@@ -80,23 +97,33 @@ export default function AdminPrepare({ id }: { id: string }) {
     if (!supabase || !barcode) return;
     audioRef.current ??= new AudioContext();
     const audio = audioRef.current;
+    const mark = (variant: string, change: (scanned: number) => number) => {
+      const current = orderRef.current;
+      if (current) show({ ...current, customer_order_items: current.customer_order_items.map((item) => item.variant_id === variant ? { ...item, scanned: change(item.scanned) } : item) });
+    };
+    // Suena y se marca enseguida; el sistema lo confirma por detrás.
+    const known = ready.current && orderRef.current?.customer_order_items.find((item) => item.inventory_variants?.barcode === barcode && item.scanned < item.quantity)?.variant_id;
+    if (known) {
+      beep(audio, true);
+      setResult({ good: true, text: "Correcto", variant: known });
+      mark(known, (scanned) => scanned + 1);
+    }
     queueRef.current = queueRef.current.then(async () => {
       const { data, error } = await supabase.rpc("scan_order_item", { p_order: id, p_barcode: barcode });
-      beep(audio, !error);
+      if (!known || error) beep(audio, !error);
       if (error) {
-        const known = Object.keys(scanErrors).find((name) => error.message.includes(name));
-        if (!known) console.error("No se pudo registrar la lectura.", error);
+        if (known) mark(known, (scanned) => Math.max(0, scanned - 1));
+        const reason = Object.keys(scanErrors).find((name) => error.message.includes(name));
+        if (!reason) console.error("No se pudo registrar la lectura.", error);
         // Si pasó aquí el código máster, no se escribe en la pantalla.
-        if (known === "NOT_IN_ORDER" && /^\d{6,10}$/.test(barcode)) return setResult({ good: false, text: `${scanErrors[known]} Si es el código máster, pulsa primero «Empacar sin pasar los artículos».` });
-        setResult({ good: false, text: `${known ? scanErrors[known] : "No se pudo registrar. Pásalo otra vez."} (${barcode})` });
+        if (reason === "NOT_IN_ORDER" && /^\d{6,10}$/.test(barcode)) return setResult({ good: false, text: `${scanErrors[reason]} Si es el código máster, pulsa primero «Empacar sin pasar los artículos».` });
+        setResult({ good: false, text: `${reason ? scanErrors[reason] : "No se pudo registrar. Pásalo otra vez."} (${barcode})` });
         return;
       }
+      if (known) return;
       const { variant_id: variant, scanned } = data as { variant_id: string; scanned: number };
       setResult({ good: true, text: "Correcto", variant });
-      setOrder((current) => current && {
-        ...current,
-        customer_order_items: current.customer_order_items.map((item) => item.variant_id === variant ? { ...item, scanned } : item),
-      });
+      mark(variant, () => scanned);
     });
   }
 
@@ -126,6 +153,7 @@ export default function AdminPrepare({ id }: { id: string }) {
     if (!supabase) return;
     setBusy(true);
     setErrorMessage("");
+    await queueRef.current;
     const { error } = await supabase.rpc("pack_order", { p_order: id, p_packages: Number(packages), p_fragile: isFragile ? Number(fragile) : 0 });
     setBusy(false);
     if (error) {
@@ -147,17 +175,20 @@ export default function AdminPrepare({ id }: { id: string }) {
       <div className="staff-heading">
         <div><h1>Pedido N.º {order.number}</h1><p className="staff-lead">{customerName(order)} · Ruta {routeOf(order)} · {orderStatuses[order.status]}</p></div>
         <button className="staff-button is-light" type="button" onClick={() => setShowHistory(true)}>Historial</button>
-        <Link className="staff-button is-light" href={`/admin/pedidos?estado=${isPacked ? "packed" : "preparing"}`}>Volver a pedidos</Link>
+        {onBack
+          ? <button className="staff-button is-light" type="button" onClick={() => onBack(isPacked ? "packed" : "preparing")}>Volver a pedidos</button>
+          : <Link className="staff-button is-light" href={`/admin/pedidos?estado=${isPacked ? "packed" : "preparing"}`}>Volver a pedidos</Link>}
       </div>
+      {errorMessage && master === null && !(order.status === "preparing" && pending === 0) && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
       {isPacked && (
         <section className="staff-card" role="status">
           <h2>✓ Pedido empacado</h2>
           <p>{order.packages} {order.packages === 1 ? "hoja" : "hojas"} de embalaje, de «Paquete 1 de {order.packages}» a «Paquete {order.packages} de {order.packages}»{order.fragile_sheets > 0 && `, y ${order.fragile_sheets} de «Frágil»`}.</p>
-          <button className="staff-button" type="button" disabled={printing} onClick={() => { void logPrint([{ id }], "package"); setPrinting(true); }}>Reimprimir hojas</button>
+          <button className="staff-button" type="button" onClick={() => { void logPrint([{ id }], "package"); setPrinting(true); }}>Reimprimir hojas</button>
         </section>
       )}
-      {!isPacked && order.status !== "preparing" && <p className="staff-card">Este pedido está en «{orderStatuses[order.status]}». Para prepararlo, imprime antes su conduce en Pedidos.</p>}
+      {!isPacked && order.status !== "preparing" && <p className="staff-card">Este pedido está en «{orderStatuses[order.status]}». Para prepararlo, imprime antes su pre-factura en Pedidos.</p>}
 
       {order.status === "preparing" && (
         <section className="staff-card">
@@ -210,7 +241,7 @@ export default function AdminPrepare({ id }: { id: string }) {
         </div>
       )}
       {showHistory && <OrderHistory order={order} onClose={() => setShowHistory(false)} />}
-      {printing && <PrintJob kind="package" onDone={() => setPrinting(false)}><PackageSheets order={order} /></PrintJob>}
+      {printing && <PackageJob orders={[order]} onDone={() => setPrinting(false)} />}
     </>
   );
 }

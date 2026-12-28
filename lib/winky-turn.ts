@@ -3,6 +3,26 @@ const greeting = new Set<"deciding" | "shown">();
 export const greetingTurn = (reason: "deciding" | "shown", busy: boolean) => { if (busy) greeting.add(reason); else greeting.delete(reason); };
 export const wait = (ms: number) => new Promise<void>((next) => window.setTimeout(next, ms));
 
+/** Espera a que esta pestaña esté a la vista: si no, Winky se oiría sin verse mientras la persona mira otra. */
+export function whenVisible() {
+  if (document.visibilityState === "visible") return Promise.resolve();
+  return new Promise<void>((next) => {
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", look);
+      next();
+    };
+    document.addEventListener("visibilitychange", look);
+  });
+}
+
+/** El dibujo de Winky pesa: se espera a que esté listo para que no se oiga antes de verse. */
+export function drawingReady(name = "movimientos") {
+  const image = new Image();
+  image.src = `/winky/${name}.webp`;
+  return Promise.race([image.decode().catch((error: unknown) => console.warn("No se pudo preparar el dibujo de Winky.", error)), wait(6000)]);
+}
+
 /** Espera a que la bienvenida termine del todo, y deja un respiro antes de que salga lo siguiente. */
 export async function afterGreeting(active: () => boolean) {
   await wait(400);

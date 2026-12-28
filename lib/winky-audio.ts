@@ -34,6 +34,10 @@ export function winkyPlayer() {
     player.preservesPitch = false;
     // Los iPhone de antes lo llaman de otra forma.
     Object.assign(player, { webkitPreservesPitch: false });
+    // Al pasar a otra pestaña deja de oírse: Winky no suena donde no se ve.
+    const mute = () => { player!.muted = document.visibilityState !== "visible"; };
+    mute();
+    document.addEventListener("visibilitychange", mute);
   }
   return player;
 }

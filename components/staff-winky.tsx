@@ -2,10 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import NewsIcon from "@/components/news-icon";
-import WinkyFigure from "@/components/winky-figure";
-import WinkyName from "@/components/winky-name";
 import WinkyStage from "@/components/winky-stage";
 import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import { lookOf, mixedLook } from "@/lib/news-looks";
@@ -13,7 +11,6 @@ import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
-import { afterGreeting } from "@/lib/winky-turn";
 
 export type StaffPending = { messages: { id: string; sender: string | null }[]; /** Artículos que volvieron y un cliente de este empleado quería. */ back: { id: string; product: string; customer: string }[]; topics: { kind: string; keys: string[] }[] };
 
@@ -47,18 +44,26 @@ function nextTurn() {
   return turn;
 }
 
-/** Winky le avisa a cada empleado de lo nuevo, con ladrido, voz y un cartelito que se va solo. */
+/** Winky le avisa a cada empleado de lo nuevo: siempre llega primero, cada vez de una manera, y después da el mensaje. */
 export default function StaffWinky({ staffId, pending }: { staffId: string; pending: StaffPending | null }) {
-  const [note, setNote] = useState<StaffNote & { /** Solo cuando sale en el centro. */ arrival?: Arrival } | null>(null);
+  const [note, setNote] = useState<StaffNote & { arrival: Arrival } | null>(null);
   const { talking, say, hush, audible } = useWinkyVoice();
   const [heard, setHeard] = useState(false);
   /** Ya pasó la bienvenida: le toca salir. */
   const [ready, setReady] = useState(false);
   const closeRef = useRef<number | undefined>(undefined);
   const onNews = usePathname() === newsPage;
+  /** Solo avisa la pestaña que se está mirando: en otra se oiría sin verse, y aquí ya no saldría. */
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const look = () => setVisible(document.visibilityState === "visible");
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
 
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !visible) return;
     // Lo ya dicho se guarda en el dispositivo: no se repite al cambiar de pantalla ni en otra pestaña.
     const key = `winkel-winky-dijo-${staffId}`;
     const told = readSaved<Told>(key, { keys: [], topicsAt: 0, waitingAt: 0 });
@@ -82,13 +87,14 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
       waitingAt: !byMessage && fresh.some(({ kind }) => kind === "waiting") ? now : told.waitingAt,
     } satisfies Told));
     const turn = nextTurn();
-    // El del centro no se cambia por el cartelito.
-    setNote((current) => current?.late ? current : { senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], back: back.map(({ product, customer }) => ({ product, customer })), topics: fresh.map(({ kind }) => kind), turn });
-  }, [pending, staffId]);
+    const arrival = nextArrival();
+    // El que espera a que lo atiendan no se cambia por el que se va solo.
+    setNote((current) => current?.late ? current : { arrival, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], back: back.map(({ product, customer }) => ({ product, customer })), topics: fresh.map(({ kind }) => kind), turn });
+  }, [pending, staffId, visible]);
 
   // Pasaron 15 minutos y no ha ido a Novedades: Winky se le para en el centro de la pantalla.
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !visible) return;
     const key = unseenKey(staffId);
     const saved = readSaved(key, nothingUnseen);
     const now = Date.now();
@@ -101,7 +107,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     if (!insist) return;
     const messages = pending.messages.filter(({ id }) => isLate(id));
     setNote({ late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
-  }, [onNews, pending, staffId]);
+  }, [onNews, pending, staffId, visible]);
 
   useEffect(() => {
     setHeard(false);
@@ -111,7 +117,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     let came = false;
     const close = (after: number) => {
       window.clearTimeout(closeRef.current);
-      // El del centro se queda hasta que lo atienda.
+      // Lo que lleva rato sin ver se queda hasta que lo atienda.
       if (!note.late) closeRef.current = window.setTimeout(() => setNote(null), after);
     };
     const speak = async () => {
@@ -120,11 +126,9 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
       voice.catch(() => {});
       // Primero pasa la bienvenida; después llega, con su sonido, y entonces ladra y habla.
       if (!came) {
-        if (note.arrival) await arrive({ arrival: note.arrival, active: () => active, audible, say, show: () => setReady(true) });
-        else await afterGreeting(() => active);
+        await arrive({ arrival: note.arrival, active: () => active, audible, say, show: () => setReady(true) });
         if (!active) return;
         came = true;
-        setReady(true);
       }
       await audible();
       if (active) await say([bark, { source: voice }]);
@@ -161,22 +165,12 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   if (!note || !ready) return null;
   const kinds = kindsOf(note);
   const look = kinds.length === 1 ? lookOf(kinds[0]) : mixedLook;
-  if (note.late) return (
-    <WinkyStage key={note.turn} arrival={note.arrival ?? null} talking={talking} title="Tiene novedades sin ver" text={noteText(note)} color={look.color}
-      list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
-      <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link><button type="button" onClick={later}>Más tarde</button>
-    </WinkyStage>
-  );
   return (
-    <aside className="staff-winky" role={kinds.includes("problems") ? "alert" : "status"} style={{ "--look": look.color } as CSSProperties}>
-      <i className={`winky-enter is-${note.turn % 4}`}><WinkyFigure talking={talking} /></i>
-      <div>
-        <strong className="note-title"><WinkyName />{kinds.length > 1 ? kinds.map((kind) => <NewsIcon key={kind} kind={kind} />) : <NewsIcon look={look} />}</strong>
-        <p>{noteText(note)}</p>
-        <span><Link href="/admin/novedades" onClick={() => setNote(null)}>Ver novedades</Link></span>
-      </div>
-      {/* Cerrarlo la callaría: la X sale cuando termina de hablar. */}
-      {heard && <button type="button" aria-label="Cerrar el aviso" onClick={() => setNote(null)}>×</button>}
-    </aside>
+    <WinkyStage key={note.turn} arrival={note.arrival} talking={talking} title={note.late ? "Tiene novedades sin ver" : "Tiene un aviso nuevo"} text={noteText(note)} color={look.color}
+      list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
+      <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link>
+      {/* Cerrarlo la callaría: en un aviso nuevo sale cuando termina de hablar. */}
+      {(note.late || heard) && <button type="button" onClick={later}>Más tarde</button>}
+    </WinkyStage>
   );
 }

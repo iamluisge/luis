@@ -18,6 +18,38 @@ export const orderStatuses = {
   expired: "Vencido",
 } as const;
 export type OrderStatus = keyof typeof orderStatuses;
+/** Un color por estado, con contraste para letras blancas. */
+export const statusColors: Record<OrderStatus, string> = {
+  reserved: "#a16207",
+  payment_review: "#2563eb",
+  payment_rejected: "#dc2626",
+  confirmed: "#15803d",
+  collecting: "#c2410c",
+  preparing: "#7c3aed",
+  packed: "#0e7490",
+  shipped: "#be185d",
+  received: "#4d7c0f",
+  delivered: "#334155",
+  voided: "#6b625c",
+  cancelled: "#7f1d1d",
+  expired: "#86548a",
+};
+/** El mismo color, encendido: para fondos oscuros y degradados. */
+export const statusGlows: Record<OrderStatus, string> = {
+  reserved: "#ffb020",
+  payment_review: "#4da3ff",
+  payment_rejected: "#ff4d5e",
+  confirmed: "#22d67d",
+  collecting: "#ff8a3d",
+  preparing: "#a974ff",
+  packed: "#22d3ee",
+  shipped: "#ff5fa8",
+  received: "#a6e22e",
+  delivered: "#dbe4f0",
+  voided: "#a8a29e",
+  cancelled: "#d1445c",
+  expired: "#d69be0",
+};
 
 // La base de datos aplica los mismos plazos en "order_counts" y "get_cart".
 export const reservedDays = 9;
@@ -45,6 +77,7 @@ export type Order = {
   number: number;
   status: OrderStatus;
   source: "web" | "store";
+  seller_id: string | null;
   seller_name: string | null;
   units: number;
   wholesale: boolean;
@@ -74,7 +107,7 @@ export type Order = {
   dispatched_at: string | null;
   /** Fecha aproximada, según el calendario de su ruta. */
   delivery_date: string | null;
-  /** Para el enlace de la prefactura. */
+  /** Para el enlace de la pre-factura. */
   public_token: string;
   order_notices: { kind: "confirmed" | "changed"; created_at: string; whatsapp_at: string | null; email_at: string | null; done_at: string | null }[];
   shipping_info: string | null;
@@ -118,7 +151,7 @@ export type Order = {
   customer_order_items: OrderItem[];
 };
 
-export const orderColumns = "id, customer_id, number, status, source, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, inventory_variants(barcode))";
+export const orderColumns = "id, customer_id, number, status, source, seller_id, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, inventory_variants(barcode))";
 
 export const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
 /** Cómo se llega al total, si hay envío, combos o descuento. */
@@ -130,11 +163,12 @@ export function chargesText(order: Order) {
   const points = Number(order.points_used);
   if (!shipping && !discount && !promo && !coupon && !points) return "";
   const combos = order.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => `${promotion.name} −${money(promotion.amount)} · `).join("");
-  return `Subtotal ${money(Number(order.total) - shipping + discount + promo + coupon + points)} · ${combos}Descuento ${money(discount)}${coupon ? ` · Cupón ${order.coupon_code} −${money(coupon)}` : ""}${points ? ` · Puntos −${money(points)}` : ""} · Envío ${money(shipping)}`;
+  return `Subtotal ${money(Number(order.total) - shipping + discount + promo + coupon + points)} · ${combos}Descuento ${money(discount)}${coupon ? ` · Cupón ${order.coupon_code} −${money(coupon)}` : ""}${points ? ` · Winky puntos −${money(points)}` : ""} · Envío ${money(shipping)}`;
 }
 export const invoiceName = (number: number) => `F-${String(number).padStart(6, "0")}`;
 export const dueOf = (order: { total: number; paid: number }) => Math.max(0, Math.round((Number(order.total) - Number(order.paid)) * 100) / 100);
 export const depositText = (order: { total: number; paid: number }) => Number(order.paid) > 0 ? `Abonó ${money(Number(order.paid))} · Debe ${money(dueOf(order))}` : "";
+export const plainDate = (date: string) => new Intl.DateTimeFormat("es-DO", { dateStyle: "short", timeZone: "America/Santo_Domingo" }).format(new Date(date));
 /** «26/12/26, 1:57 am»: sin los puntos de «a. m.», que chocan con el punto final de la frase. */
 export const clockTime = (date: string) => new Intl.DateTimeFormat("es-DO", { timeStyle: "short", timeZone: "America/Santo_Domingo" }).format(new Date(date)).replace(/([ap])\.\s?m\.$/, "$1m");
 export const shortDate = (date: string) => new Intl.DateTimeFormat("es-DO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Santo_Domingo" }).format(new Date(date)).replace(/([ap])\.\s?m\.$/, "$1m");

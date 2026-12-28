@@ -11,7 +11,7 @@ const text = (value: unknown) => typeof value === "string" ? value : "";
 const amount = (value: unknown) => money(Number(value) || 0);
 const itemOf = (detail: HistoryEntry["detail"]) => [text(detail.name), text(detail.option) && `(${text(detail.option)})`].filter(Boolean).join(" ");
 const from = <Names extends Record<string, string>>(names: Names, value: unknown) => names[text(value)] ?? text(value);
-const prints: Record<string, string> = { slip: "Imprimió el conduce", invoice: "Imprimió la factura", package: "Imprimió las hojas de embalaje" };
+const prints: Record<string, string> = { slip: "Imprimió la pre-factura", invoice: "Imprimió la factura", package: "Imprimió las hojas de embalaje" };
 const returnSteps: Record<string, string> = { requested: "Se pidió", collected: "El delivery recogió", received: "Recibió en la tienda", rejected: "Rechazó", cancelled: "Canceló", sent: "Envió" };
 
 function statusText({ detail, kind }: HistoryEntry) {
@@ -63,7 +63,7 @@ function entryText(entry: HistoryEntry): string {
     case "shipping": return detail.to === undefined ? "Volvió a poner el envío de su zona" : `Cambió el envío a ${amount(detail.to)}`;
     case "discount": return detail.to === undefined ? "Quitó el descuento puesto a mano" : `Puso un descuento de ${amount(detail.to)}`;
     case "coupon": return detail.to ? `Puso el cupón ${text(detail.to)}` : `Quitó el cupón ${text(detail.from)}`;
-    case "points": return detail.on ? "Usó los puntos del cliente" : "Quitó los puntos del cliente";
+    case "points": return detail.on ? "Usó los Winky puntos del cliente" : "Quitó los Winky puntos del cliente";
     case "address": return text(detail.text) ? `Cambió la dirección de entrega a: ${text(detail.text)}` : "Volvió a la dirección de siempre";
     case "settled": return `Cuadró el dinero con el delivery${detail.number ? ` (cuadre N.º ${detail.number})` : ""}`;
     case "return": return `${from(returnSteps, detail.status)} ${detail.kind === "return" ? "la devolución" : "el cambio"} N.º ${detail.number}${text(detail.reason) && `: ${text(detail.reason)}`}`;

@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import AdminPrepare from "@/components/admin-prepare";
+import ChangeStatus from "@/components/change-status";
+import ConfirmOrder from "@/components/confirm-order";
 import RevokeInvoice from "@/components/revoke-invoice";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import EditOrder from "@/components/edit-order";
@@ -12,16 +15,18 @@ import OrderDeposits from "@/components/order-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
 import ItemPhoto from "@/components/item-photo";
 import SendAccount from "@/components/send-account";
-import { OrderSlip, PackageSheets, PrintJob } from "@/components/print";
+import StatusIcon from "@/components/status-icon";
+import { OrderSlip, PackageJob, PrintJob } from "@/components/print";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { attemptText } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
-import { addressOf, chargesText, customerName, daysSince, depositText, dueOf, invoiceName, isTemporary, itemName, money, orderColumns, orderStatuses, paymentText, reminderDays, reservedDays, routeOf, sellerOf, shortDate, type Order, type OrderPayment, type OrderStatus } from "@/lib/orders";
+import { addressOf, chargesText, customerName, daysSince, depositText, dueOf, invoiceName, isTemporary, itemName, money, orderColumns, orderStatuses, paymentText, reminderDays, reservedDays, routeOf, sellerOf, shortDate, statusColors, statusGlows, type Order, type OrderPayment, type OrderStatus } from "@/lib/orders";
 import { noticeText } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const statusList = Object.keys(orderStatuses) as OrderStatus[];
+/** Los que ya terminaron van aparte, en «Cerrados». */
 const closed: OrderStatus[] = ["delivered", "voided", "cancelled", "expired"];
 // El empacador solo ve lo que le toca preparar.
 const packerStatuses: OrderStatus[] = ["confirmed", "collecting", "preparing", "packed"];
@@ -38,6 +43,9 @@ type Sort = keyof typeof sorts;
 const sortKey = "winkel-orden-pedidos";
 // Administración puede cambiar los artículos hasta que sale con el delivery.
 const editable: OrderStatus[] = ["confirmed", "collecting", "preparing", "packed"];
+/** El administrador principal los puede pasar a cualquier estado. */
+const movable: OrderStatus[] = [...editable, "shipped"];
+const colorOf = (status: OrderStatus) => ({ "--status": statusColors[status], "--glow": statusGlows[status] }) as React.CSSProperties;
 type Action = "reopened" | "shipped" | "delivered" | "voided" | "cancelled";
 const questions: Record<Action, string> = {
   reopened: "Volverá a Apartado para poder editarlo.",
@@ -65,16 +73,26 @@ const empties: Record<OrderStatus, string> = {
   expired: "No hay apartados vencidos.",
 };
 
+/** Lo último visto de cada estado, y de quién: al volver a una pestaña o a esta pantalla sale al instante mientras se pone al día. */
+let remembered: { staffId: string; loaded: Partial<Record<OrderStatus, Order[]>>; counts: Partial<Record<OrderStatus, number>> } | null = null;
+
 export default function AdminOrders() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
   const [status, setStatus] = useState<OrderStatus | null>(null);
-  const [counts, setCounts] = useState<Partial<Record<OrderStatus, number>>>({});
-  const [loaded, setLoaded] = useState<{ status: OrderStatus; orders: Order[] } | null>(null);
+  const [counts, setCounts] = useState<Partial<Record<OrderStatus, number>>>(() => remembered?.staffId === staff.id ? remembered.counts : {});
+  const [loaded, setLoaded] = useState<Partial<Record<OrderStatus, Order[]>>>(() => remembered?.staffId === staff.id ? remembered.loaded : {});
+  useEffect(() => { remembered = { staffId: staff.id, loaded, counts }; }, [counts, loaded, staff.id]);
+  const [preparing, setPreparing] = useState<Order | null>(null);
   const [filters, setFilters] = useState(emptyFilters);
   const [sort, setSort] = useState<Sort>("route");
   const [editing, setEditing] = useState<Order | null>(null);
   const [revoking, setRevoking] = useState<Order | null>(null);
+  const [accepting, setAccepting] = useState<Order | null>(null);
+  const [moving, setMoving] = useState<Order[] | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [sending, setSending] = useState<Order | null>(null);
   const [view, setView] = useState<"orders" | "items">("orders");
   const [limit, setLimit] = useState(pageSize);
@@ -91,6 +109,9 @@ export default function AdminOrders() {
   const [errorMessage, setErrorMessage] = useState("");
   const [drivers, setDrivers] = useState<{ id: string; full_name: string }[]>([]);
   const router = useRouter();
+  const pathname = usePathname();
+  // "Preparar" se abre aquí mismo, con el pedido que ya está cargado. Volver atrás en el navegador lo cierra.
+  const opened = preparing && pathname === `/admin/pedidos/${preparing.id}` ? preparing : null;
   const lastRequest = useRef(0);
   const isAdmin = staff.role === "admin";
   const canSell = isAdmin || staff.role === "seller";
@@ -126,12 +147,14 @@ export default function AdminOrders() {
       return;
     }
     setCounts(totals as Partial<Record<OrderStatus, number>>);
-    setLoaded({ status, orders: data });
+    // Un pedido está en un solo estado: si cambió, sale de donde se vio antes.
+    const ids = new Set(data.map((order) => order.id));
+    setLoaded((current) => ({ ...Object.fromEntries(Object.entries(current).map(([key, list]) => [key, list.filter((order) => !ids.has(order.id))])), [status]: data }));
   }, [filters.from, filters.to, limit, sort, status, supabase]);
 
   useEffect(() => {
-    if (canUse) void load();
-  }, [canUse, load]);
+    if (canUse && !opened) void load();
+  }, [canUse, load, opened]);
 
   useEffect(() => {
     if (!isAdmin || !supabase) return;
@@ -141,7 +164,7 @@ export default function AdminOrders() {
     });
   }, [isAdmin, supabase]);
 
-  const orders = useMemo(() => loaded?.status === status ? loaded.orders : null, [loaded, status]);
+  const orders = useMemo(() => (status && loaded[status]) ?? null, [loaded, status]);
   const visible = useMemo(() => (orders ?? []).filter((order) =>
     (!filters.route || routeOf(order) === filters.route) &&
     (!filters.seller || sellerOf(order) === filters.seller) &&
@@ -154,16 +177,33 @@ export default function AdminOrders() {
   const routes = options(visible.map(routeOf));
   const flat = sort === "name" ? [...visible].sort((first, second) => customerName(first).localeCompare(customerName(second), "es")) : visible;
   const chosen = visible.filter((order) => selected.has(order.id));
+  // Lo que se puede hacer con varios a la vez, según el estado y el puesto.
+  const bulk = {
+    slip: canPack && status !== null && packerStatuses.includes(status),
+    invoice: isAdmin && (status === "received" || status === "delivered"),
+    sheets: canPack && status === "packed",
+    driver: isAdmin && status !== null && assignable.includes(status) && drivers.length > 0,
+    status: staff.isOwner && status !== null && (status === "reserved" || movable.includes(status)),
+  };
+  const canSelect = view === "orders" && Object.values(bulk).some(Boolean);
 
   function changeStatus(next: OrderStatus) {
     setStatus(next);
     setLimit(pageSize);
     setSelected(new Set());
     setConfirming(null);
+    setMenu(null);
     setRejected(null);
     setNotice("");
     setErrorMessage("");
     window.history.replaceState(null, "", `/admin/pedidos?estado=${next}`);
+  }
+
+  function prepare(order: Order) {
+    setNotice("");
+    setPreparing(order);
+    window.history.pushState(null, "", `/admin/pedidos/${order.id}`);
+    window.scrollTo(0, 0);
   }
 
   function toggle(ids: string[], on: boolean) {
@@ -179,7 +219,7 @@ export default function AdminOrders() {
     return load();
   }
 
-  // Imprimir el conduce es lo que pasa el pedido a "Recolectando".
+  // Imprimir la pre-factura es lo que pasa el pedido a "Recolectando"; se sigue en esa pestaña, donde está "Preparar".
   async function printSlips(list: Order[]) {
     if (!supabase || list.length === 0) return;
     setBusy(true);
@@ -192,8 +232,8 @@ export default function AdminOrders() {
         setBusy(false);
         return;
       }
-      setNotice(`${list.length === 1 ? `El pedido ${list[0].number} pasó` : `${list.length} pedidos pasaron`} a Recolectando.`);
-      setSelected(new Set());
+      changeStatus("collecting");
+      setNotice(`${list.length === 1 ? `El pedido ${list[0].number} pasó` : `${list.length} pedidos pasaron`} a Recolectando. Cuando tengas los artículos, pulsa Preparar.`);
     }
     setBusy(false);
     void logPrint(list, "slip");
@@ -300,13 +340,13 @@ export default function AdminOrders() {
   const lastNotice = (order: Order) => [...order.order_notices].sort((first, second) => second.created_at.localeCompare(first.created_at))[0];
   const hasProof = (order: Order) => order.delivery_attempts.length > 0 || order.delivery_photo !== null;
 
-  /** Si la prefactura le llegó al cliente y, si no, cómo mandársela a mano. */
+  /** Si la pre-factura le llegó al cliente y, si no, cómo mandársela a mano. */
   function noticeState(order: Order) {
     const last = lastNotice(order);
     if (!last || !canSell || !editable.includes(order.status)) return null;
     const by = [last.whatsapp_at && "WhatsApp", last.email_at && "correo"].filter(Boolean).join(" y ");
     const text = noticeText(last.kind, order.customers.first_name, order, [], order.public_token);
-    return <><br /><strong>Prefactura:</strong> {by ? `enviada por ${by}` : "sin enviar"}{order.customers.phone && <> · <a href={`https://wa.me/1${order.customers.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a></>} · <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">Ver</a></>;
+    return <><br /><strong>Pre-factura:</strong> {by ? `enviada por ${by}` : "sin enviar"}{order.customers.phone && <> · <a href={`https://wa.me/1${order.customers.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a></>} · <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">Ver</a></>;
   }
 
   const removing = confirming && removes(confirming.status) ? orders?.find((order) => order.id === confirming.id) : undefined;
@@ -324,27 +364,27 @@ export default function AdminOrders() {
 
   function orderRow(order: Order) {
     const days = daysSince(order.created_at);
+    const undelivered = order.status === "packed" ? failedAttempt(order) : undefined;
+    const printInvoice = <button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "invoice"); setPrinting({ kind: "slip", orders: [order] }); }}>Imprimir factura</button>;
     const isConfirming = confirming?.id === order.id && !removes(confirming.status);
     return (
-      <li className="order-row" key={order.id}>
-        {canPack && status === "confirmed" && <input type="checkbox" aria-label={`Elegir el pedido ${order.number}`} checked={selected.has(order.id)} onChange={(event) => toggle([order.id], event.target.checked)} />}
+      <li className="order-row" key={order.id} style={colorOf(order.status)}>
+        {canSelect && <input type="checkbox" aria-label={`Elegir el pedido ${order.number}`} checked={selected.has(order.id)} onChange={(event) => toggle([order.id], event.target.checked)} />}
         <details>
           <summary>
             <strong>N.º {order.number}{order.invoice_number && <small>{invoiceName(order.invoice_number)}</small>}</strong>
-            <span className="order-customer"><strong>{customerName(order)}</strong><small>{order.customers.code} · {order.customers.phone ? formatPhone(order.customers.phone) : "Sin teléfono"}</small></span>
-            <span><span>{routeOf(order)}</span><small>{sellerOf(order)}</small>{order.dispatched_at ? <small className="order-paid">✓ Despachado a {order.assigned_name} el {shortDate(order.dispatched_at)}</small> : order.assigned_name && <small>Delivery: {order.assigned_name}</small>}</span>
+            <span className="order-customer"><strong>{customerName(order)}</strong><small>{order.customers.phone ? formatPhone(order.customers.phone) : "Sin teléfono"}</small></span>
+            <span><span>{routeOf(order)}</span>{order.dispatched_at ? <small className="order-paid">✓ Despachado a {order.assigned_name} el {shortDate(order.dispatched_at)}</small> : order.assigned_name && <small>Delivery: {order.assigned_name}</small>}</span>
             <span>
               <span>{shortDate(order.confirmed_at ?? order.created_at)}</span>
               {order.status === "reserved" && order.source === "store" && !order.saved_at && <small className="order-due">En proceso: sin guardar</small>}
               {order.status === "reserved" && <small className={days >= reminderDays && Number(order.paid) === 0 ? "order-due" : undefined}>{Number(order.paid) > 0 ? `Día ${days} · con abono, no vence` : days >= reminderDays ? `Lleva ${days} días: llama al cliente` : `Día ${days} de ${reservedDays}`}</small>}
               {order.status === "payment_rejected" && order.payment_due_at && <small className="order-due">Hasta el {shortDate(order.payment_due_at)}</small>}
-              {order.status === "packed" && failedAttempt(order) && <small className="order-due">{failedAttempt(order)!.returned_at ? "Devuelto a la tienda" : "No se entregó"}: {attemptText(failedAttempt(order)!)}</small>}
-              {order.delivery_date && editable.includes(order.status) && <small>Entrega aprox.: {longDay(order.delivery_date)}</small>}
-              {order.packages && <small>{order.packages} {order.packages === 1 ? "paquete" : "paquetes"}{order.fragile_sheets > 0 && " · Frágil"}</small>}
+              {undelivered && <small className="order-due">{undelivered.returned_at ? "Devuelto a la tienda" : "No se entregó"}: {attemptText(undelivered)}</small>}
             </span>
-            <span className="order-total"><strong>{money(Number(order.total))}</strong><small>{order.units} art. · {order.wholesale ? "Por mayor" : "Detalle"}</small>{Number(order.paid) > 0 && <small className="order-paid">{depositText(order)}</small>}</span>
+            <span className="order-total"><strong>{money(Number(order.total))}</strong><small>{order.units} {order.units === 1 ? "artículo" : "artículos"}</small>{Number(order.paid) > 0 && <small className="order-paid">{depositText(order)}</small>}</span>
           </summary>
-          <p>{isTemporary(order) && <><span className="staff-pill">Dirección temporal</span> </>}{addressOf(order)}{order.note && <><br /><strong>Nota:</strong> {order.note}</>}{order.status !== "reserved" && <><br /><strong>Pago:</strong> {paymentText(order)}</>}{chargesText(order) && <><br />{chargesText(order)}</>}{order.payment_reason && <><br /><strong>Motivo:</strong> {order.payment_reason}</>}{order.shipping_info && <><br /><strong>Envío:</strong> {order.shipping_info}</>}{noticeState(order)}</p>
+          <p>{isTemporary(order) && <><span className="staff-pill">Dirección temporal</span> </>}{addressOf(order)}<br /><strong>Código:</strong> {order.customers.code} · <strong>Vendedora:</strong> {sellerOf(order)} · {order.wholesale ? "Por mayor" : "Al detalle"}{order.delivery_date && editable.includes(order.status) && <><br /><strong>Entrega aproximada:</strong> {longDay(order.delivery_date)}</>}{order.packages && <><br /><strong>Paquetes:</strong> {order.packages}{order.fragile_sheets > 0 && " · Frágil"}</>}{order.note && <><br /><strong>Nota:</strong> {order.note}</>}{order.status !== "reserved" && <><br /><strong>Pago:</strong> {paymentText(order)}</>}{chargesText(order) && <><br />{chargesText(order)}</>}{order.payment_reason && <><br /><strong>Motivo:</strong> {order.payment_reason}</>}{order.shipping_info && <><br /><strong>Envío:</strong> {order.shipping_info}</>}{noticeState(order)}</p>
           <ul className="staff-list">
             {order.customer_order_items.map((item) => (
               <li key={item.variant_id}><span><ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto><small>{item.inventory_variants?.barcode}</small></span><span>{item.quantity.toLocaleString("es-DO")} × {money(Number(item.unit_price))}</span></li>
@@ -356,36 +396,55 @@ export default function AdminOrders() {
             confirmation(order, confirming.status)
           ) : (
             <>
+              {inReview(order) && order.customer_order_payments.length > 0 && <button className="staff-button" type="button" onClick={() => seeVoucher(order)}>Revisar comprobante</button>}
+              {isAdmin && undelivered && <button className="staff-button" type="button" onClick={() => setProof(order)}>{undelivered.returned_at ? "Decidir qué hacer" : "Ver por qué no se entregó"}</button>}
+              {order.status === "payment_review" && !isAdmin && <small>Lo revisa administración.</small>}
+              {canSell && order.status === "reserved" && <><button className="staff-button" type="button" onClick={() => { setNotice(""); setErrorMessage(""); setAccepting(order); }}>Confirmar</button><Link className="staff-button is-light" href={`/admin/pedidos/nuevo?cliente=${order.customer_id}`}>Editar</Link></>}
+              {canPack && order.status === "confirmed" && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir pre-factura</button>}
+              {canPack && order.status === "collecting" && <button className="staff-button" type="button" onClick={() => prepare(order)}>Preparar</button>}
+              {canPack && order.status === "preparing" && <button className="staff-button" type="button" onClick={() => prepare(order)}>Continuar</button>}
+              {isAdmin && ((order.status === "packed" && order.delivery_method === "delivery") || order.status === "shipped" || order.status === "received") && <button className="staff-button" type="button" onClick={() => ask(order, "delivered")}>Facturar</button>}
+              {isAdmin && order.status === "packed" && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}
+              {isAdmin && order.invoice_number && order.status === "delivered" && printInvoice}
+              {staff.isOwner && movable.includes(order.status) && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setErrorMessage(""); setMoving([order]); }}>Cambiar estado</button>}
+              <button className="staff-button is-light order-more" type="button" aria-expanded={menu === order.id} onClick={() => setMenu(menu === order.id ? null : order.id)}>{menu === order.id ? "Menos" : "Más"}</button>
+            </>
+          )}
+        </div>
+        {menu === order.id && !isConfirming && (
+          <div className="order-menu">
               {isAdmin && order.delivery_method === "delivery" && assignable.includes(order.status) && (
                 <select className="order-driver" aria-label={`Delivery del pedido ${order.number}`} disabled={busy} value={order.assigned_to ?? ""} onChange={(event) => void assign([order], event.target.value)}>
                   <option value="">Sin delivery</option>
                   {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}</option>)}
                 </select>
               )}
-              {isAdmin && (order.status === "reserved" || (order.delivery_method === "delivery" && assignable.includes(order.status))) && <OrderDeposits order={order} canEdit onChanged={() => void refresh()} />}
-              {order.customer_order_payments.length > 0 && <button className={`staff-button${inReview(order) ? "" : " is-light"}`} type="button" onClick={() => seeVoucher(order)}>{inReview(order) ? "Revisar comprobante" : "Ver comprobante"}</button>}
-              {isAdmin && hasProof(order) && <button className={`staff-button${order.status === "packed" && failedAttempt(order) ? "" : " is-light"}`} type="button" onClick={() => setProof(order)}>{order.status === "packed" && failedAttempt(order) ? failedAttempt(order)!.returned_at ? "Decidir qué hacer" : "Ver por qué no se entregó" : "Ver pruebas"}</button>}
-              {order.status === "payment_review" && !isAdmin && <small>Lo revisa administración.</small>}
-              {order.status === "confirmed" && canPack && <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips([order])}>Imprimir conduce</button>}
-              {isAdmin && order.invoice_number && <button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "invoice"); setPrinting({ kind: "slip", orders: [order] }); }}>Imprimir factura</button>}
-              {canSell && order.status === "reserved" && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${order.customer_id}`}>Editar o confirmar</Link>}
-              {canSell && order.status === "reserved" && order.customers.phone && <button className="staff-button is-light" type="button" onClick={() => setSending(order)}>Enviar cuenta</button>}
               {isAdmin && editable.includes(order.status) && !order.dispatched_at && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setEditing(order); }}>Editar pedido</button>}
-              {canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
-              {canPack && order.status === "collecting" && <><Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Preparar</Link><button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir</button></>}
-              {canPack && order.status === "preparing" && <Link className="staff-button" href={`/admin/pedidos/${order.id}`}>Continuar</Link>}
-              {isAdmin && ((order.status === "packed" && order.delivery_method === "delivery") || order.status === "shipped" || order.status === "received") && <button className="staff-button" type="button" onClick={() => ask(order, "delivered")}>Facturar</button>}
-              {canPack && order.status === "packed" && <>{isAdmin && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}<button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "package"); setPrinting({ kind: "package", orders: [order] }); }}>Hojas</button></>}
+              {isAdmin && (order.status === "reserved" || (order.delivery_method === "delivery" && assignable.includes(order.status))) && <OrderDeposits order={order} canEdit onChanged={() => void refresh()} />}
+              {canSell && order.status === "reserved" && order.customers.phone && <button className="staff-button is-light" type="button" onClick={() => setSending(order)}>Enviar cuenta</button>}
+              {!inReview(order) && order.customer_order_payments.length > 0 && <button className="staff-button is-light" type="button" onClick={() => seeVoucher(order)}>Ver comprobante</button>}
+              {isAdmin && hasProof(order) && !undelivered && <button className="staff-button is-light" type="button" onClick={() => setProof(order)}>Ver pruebas</button>}
+              {isAdmin && order.invoice_number && order.status !== "delivered" && printInvoice}
+              {canPack && order.status === "collecting" && <button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir pre-factura</button>}
+              {canPack && order.status === "packed" && <button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "package"); setPrinting({ kind: "package", orders: [order] }); }}>Hojas de embalaje</button>}
+              {!staff.isOwner && canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               <button className="staff-button is-light" type="button" onClick={() => setHistory(order)}>Historial</button>
               {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
               {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) && order.status !== "received" : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
               {staff.isOwner && ["received", "delivered"].includes(order.status) && <button className="order-cancel" type="button" onClick={() => { setNotice(""); setRevoking(order); }}>Revocar factura</button>}
-            </>
-          )}
-        </div>
+          </div>
+        )}
       </li>
     );
   }
+
+  const closedOpen = showClosed || (status !== null && closed.includes(status));
+  const tab = (item: OrderStatus) => (
+    <button key={item} type="button" aria-pressed={item === status} style={colorOf(item)} onClick={() => { if (!closed.includes(item)) setShowClosed(false); changeStatus(item); }}><StatusIcon status={item} /><span>{orderStatuses[item]}</span>{counts[item] ? <b>{counts[item]}</b> : null}</button>
+  );
+  const activeFilters = [filters.seller, filters.from, filters.to].filter(Boolean).length + (view === "items" ? 1 : 0);
+
+  if (opened) return <AdminPrepare key={opened.id} id={opened.id} initial={opened} onBack={(next) => { setPreparing(null); changeStatus(next); }} />;
 
   const items = new Map<string, { name: string; barcode: string; quantity: number; orders: number }>();
   visible.forEach((order) => order.customer_order_items.forEach((item) => {
@@ -399,10 +458,10 @@ export default function AdminOrders() {
         <h1>Pedidos</h1>
         {canSell && <Link className="staff-button" href="/admin/pedidos/nuevo">Nuevo pedido</Link>}
       </div>
-      <div className="order-tabs" role="group" aria-label="Estado de los pedidos">
-        {tabs.map((item) => (
-          <button key={item} type="button" aria-pressed={item === status} onClick={() => changeStatus(item)}>{orderStatuses[item]}{counts[item] ? <b>{counts[item]}</b> : null}</button>
-        ))}
+      <div className="order-tabs is-status" role="group" aria-label="Estado de los pedidos">
+        {tabs.filter((item) => !closed.includes(item)).map(tab)}
+        {tabs.some((item) => closed.includes(item)) && <button className="is-closed" type="button" aria-expanded={closedOpen} onClick={() => setShowClosed(!closedOpen)}>Cerrados<span aria-hidden="true">{closedOpen ? "▴" : "▾"}</span></button>}
+        {closedOpen && tabs.filter((item) => closed.includes(item)).map(tab)}
       </div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
@@ -414,23 +473,39 @@ export default function AdminOrders() {
       )}
 
       <section className="staff-card">
-        <div className="order-filters">
-          <label>Buscar<input type="search" placeholder="N.º de pedido, cliente, código o teléfono" value={filters.text} onChange={(event) => setFilters({ ...filters, text: event.target.value })} /></label>
-          <label>Ruta<select value={filters.route} onChange={(event) => setFilters({ ...filters, route: event.target.value })}><option value="">Todas</option>{options((orders ?? []).map(routeOf)).map((route) => <option key={route}>{route}</option>)}</select></label>
+        <div className="order-search">
+          <input type="search" aria-label="Buscar pedidos" placeholder="Buscar por número, cliente o teléfono" value={filters.text} onChange={(event) => setFilters({ ...filters, text: event.target.value })} />
+          <select aria-label="Ruta" value={filters.route} onChange={(event) => setFilters({ ...filters, route: event.target.value })}><option value="">Todas las rutas</option>{options([...(orders ?? []).map(routeOf), ...(filters.route ? [filters.route] : [])]).map((route) => <option key={route}>{route}</option>)}</select>
+          <button className="staff-button is-light" type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filtros{activeFilters > 0 && ` (${activeFilters})`}</button>
+        </div>
+        {showFilters && <div className="order-filters">
           <label>Ordenar<select value={sort} onChange={(event) => { const next = event.target.value as Sort; setSort(next); window.localStorage.setItem(sortKey, next); }}>{Object.entries(sorts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label>Vendedora<select value={filters.seller} onChange={(event) => setFilters({ ...filters, seller: event.target.value })}><option value="">Todas</option>{options((orders ?? []).map(sellerOf)).map((seller) => <option key={seller}>{seller}</option>)}</select></label>
           <label>Desde<input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => setFilters({ ...filters, from: event.target.value })} /></label>
           <label>Hasta<input type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => setFilters({ ...filters, to: event.target.value })} /></label>
           <label>Ver<select value={view} onChange={(event) => setView(event.target.value as typeof view)}><option value="orders">Por pedido</option><option value="items">Por artículo</option></select></label>
-          <button className="staff-button is-light" type="button" onClick={() => setFilters(emptyFilters)}>Limpiar filtros</button>
-        </div>
+          <button className="staff-button is-light" type="button" onClick={() => { setFilters(emptyFilters); setView("orders"); }}>Limpiar filtros</button>
+        </div>}
 
         {!orders && !errorMessage && <p>Cargando…</p>}
         {orders && visible.length === 0 && status && <p>{orders.length === 0 && !filters.from && !filters.to ? empties[status] : "Ningún pedido coincide con los filtros."}</p>}
-        {status === "confirmed" && view === "orders" && chosen.length > 0 && (
-          <div className="order-selection">
-            <strong>{chosen.length} {chosen.length === 1 ? "elegido" : "elegidos"}</strong>
-            <button className="staff-button" type="button" disabled={busy} onClick={() => void printSlips(chosen)}>Imprimir elegidos</button>
+        {canSelect && visible.length > 0 && (
+          <div className={`order-selection order-bulk${chosen.length > 0 ? " is-on" : ""}`}>
+            <label><input type="checkbox" checked={chosen.length === visible.length} ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && chosen.length < visible.length; }} onChange={(event) => toggle(visible.map((order) => order.id), event.target.checked)} />{chosen.length === 0 ? `Seleccionar todos (${visible.length})` : <strong>{chosen.length} {chosen.length === 1 ? "elegido" : "elegidos"} · {money(chosen.reduce((total, order) => total + Number(order.total), 0))}</strong>}</label>
+            {chosen.length > 0 && (
+              <div>
+                {bulk.status && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setErrorMessage(""); setMoving(chosen); }}>Cambiar estado</button>}
+                {bulk.slip && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void printSlips(chosen)}>{chosen.length === 1 ? "Imprimir pre-factura" : `Imprimir las ${chosen.length} pre-facturas`}</button>}
+                {bulk.invoice && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { const list = chosen.filter((order) => order.invoice_number); void logPrint(list, "invoice"); setPrinting({ kind: "slip", orders: list }); }}>{chosen.length === 1 ? "Imprimir factura" : `Imprimir las ${chosen.length} facturas`}</button>}
+                {bulk.sheets && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { void logPrint(chosen, "package"); setPrinting({ kind: "package", orders: chosen }); }}>Hojas de embalaje</button>}
+                {bulk.driver && chosen.every((order) => order.delivery_method === "delivery") && (
+                  <select className="order-driver" aria-label="Asignar los elegidos a un delivery" disabled={busy} value="" onChange={(event) => void assign(chosen, event.target.value)}>
+                    <option value="" disabled>Asignar a…</option>
+                    {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
           </div>
         )}
         {view === "orders" && sort !== "route" ? visible.length > 0 && <section className="order-route"><header><h2>{sorts[sort]}</h2><span>{flat.length} {flat.length === 1 ? "pedido" : "pedidos"} · {money(flat.reduce((total, order) => total + Number(order.total), 0))}</span></header><ul>{flat.map(orderRow)}</ul></section> : view === "orders" ? routes.map((route) => {
@@ -438,16 +513,9 @@ export default function AdminOrders() {
           return (
             <section className="order-route" key={route}>
               <header>
-                {canPack && status === "confirmed" && <input type="checkbox" aria-label={`Elegir toda la ruta ${route}`} checked={group.every((order) => selected.has(order.id))} onChange={(event) => toggle(group.map((order) => order.id), event.target.checked)} />}
+                {canSelect && <input type="checkbox" aria-label={`Elegir toda la ruta ${route}`} checked={group.every((order) => selected.has(order.id))} onChange={(event) => toggle(group.map((order) => order.id), event.target.checked)} />}
                 <h2>{route}</h2>
                 <span>{group.length} {group.length === 1 ? "pedido" : "pedidos"} · {money(group.reduce((total, order) => total + Number(order.total), 0))}</span>
-                {isAdmin && status && assignable.includes(status) && drivers.length > 0 && group.every((order) => order.delivery_method === "delivery") && (
-                  <select className="order-driver" aria-label={`Asignar la ruta ${route}`} disabled={busy} value="" onChange={(event) => void assign(group, event.target.value)}>
-                    <option value="" disabled>Asignar ruta a…</option>
-                    {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}</option>)}
-                  </select>
-                )}
-                {canPack && (status === "confirmed" || status === "collecting") && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void printSlips(group)}>{status === "confirmed" ? "Imprimir ruta" : "Reimprimir ruta"}</button>}
               </header>
               <ul>{group.map(orderRow)}</ul>
             </section>
@@ -503,12 +571,15 @@ export default function AdminOrders() {
         </div>
       )}
       {history && <OrderHistory order={history} onClose={() => setHistory(null)} />}
+      {accepting && <ConfirmOrder order={accepting} onClose={() => { setAccepting(null); void refresh(); }} onDone={(text) => { setAccepting(null); changeStatus("confirmed"); setNotice(text); window.dispatchEvent(new Event("winkel-orders")); }} />}
+      {moving && <ChangeStatus orders={moving} onClose={() => { setMoving(null); void refresh(); }} onDone={(next, text) => { setMoving(null); if (closed.includes(next)) setSelected(new Set()); else changeStatus(next); setNotice(text); void refresh(); }} />}
       {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
       {revoking && <RevokeInvoice order={revoking} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); setNotice(text); void refresh(); }} />}
       {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}
-      {printing && (
-        <PrintJob kind={printing.kind} onDone={() => { setPrinting(null); void refresh(); }}>
-          {printing.orders.map((order) => printing.kind === "slip" ? <OrderSlip key={order.id} order={order} /> : <PackageSheets key={order.id} order={order} />)}
+      {printing?.kind === "package" && <PackageJob orders={printing.orders} onDone={() => { setPrinting(null); void refresh(); }} />}
+      {printing?.kind === "slip" && (
+        <PrintJob kind="slip" onDone={() => { setPrinting(null); void refresh(); }}>
+          {printing.orders.map((order) => <OrderSlip key={order.id} order={order} />)}
         </PrintJob>
       )}
     </>

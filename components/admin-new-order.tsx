@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CustomerReturns } from "@/components/admin-returns";
@@ -14,6 +13,7 @@ import OrderDeposits from "@/components/order-deposits";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import ProductHolders, { heldStatuses, holderColumns, stateOfHolder, type Holder } from "@/components/product-holders";
 import RemoveButton from "@/components/remove-button";
+import Thumb from "@/components/thumb";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { orderCharges, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
@@ -22,6 +22,7 @@ import { translate } from "@/lib/i18n";
 import { productLimit } from "@/lib/limits";
 import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { offerColumns, offerNames, offerOf, type OfferKind } from "@/lib/offers";
+import { orderErrorText } from "@/lib/order-errors";
 import { itemName, money, reservedUntil } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import type { ServerCart } from "@/lib/use-cart";
@@ -32,18 +33,6 @@ type Variant = { id: string; color: string; design: string; size: string; stock:
 type Photo = { product_id: string; color: string; storage_path: string; sort_order: number };
 type Product = { id: string; name: string; retail_price: number; offer_price: number | null; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null; inventory_variants: Variant[]; inventory_variant_images: Photo[] };
 
-const errors: Record<string, string> = {
-  PRODUCT_LIMIT: `El máximo es de ${productLimit} unidades de un mismo producto por pedido, sumando colores y tallas.`,
-  OUT_OF_STOCK: "No quedan tantas unidades de ese artículo.",
-  PRODUCT_NOT_AVAILABLE: "Ese producto no tiene precio o está por completar.",
-  CUSTOMER_CODE_CANCELLED: "El código de este cliente está cancelado. No se le puede vender.",
-  CUSTOMER_DATA_INCOMPLETE: "Completa los datos del cliente antes de hacerle un apartado o pedido.",
-  PRICE_CHANGED: "Un precio cambió. Revisa el total y confirma otra vez.",
-  INVALID_TRANSFER: "La parte por transferencia debe ser menor que el total.",
-  INVALID_CHARGE: "El descuento debe ser menor que el subtotal, y el envío no puede ser negativo.",
-  BELOW_DEPOSIT: "El pedido no puede quedar por debajo de lo que el cliente ya abonó.",
-  CART_EXPIRED: "Este apartado venció y sus unidades volvieron a las existencias.",
-};
 const productColumns = `id, name, retail_price, ${offerColumns}, inventory_variants(id, color, design, size, stock), inventory_variant_images(product_id, color, storage_path, sort_order)`;
 const optionOf = (variant: Variant) => [variant.color, variant.design, variant.size].filter(Boolean).join(" · ");
 const priceTypes = { wholesale: "Mayorista", retail: "Detalle", none: "Por definir" };
@@ -52,14 +41,6 @@ const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 const customerColumns = "id, code, first_name, last_name, phone, province, municipality, sector, address, needs_data, is_active, permanently_cancelled, price_type";
 const nameOf = (customer: Customer) => [customer.first_name, customer.last_name].filter(Boolean).join(" ");
 const spanish = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
-
-/** Miniatura de un artículo: la foto de su color o, si no tiene, la primera del producto. */
-function Thumb({ photos, option }: { photos: Photo[]; option?: { color: string; design: string } }) {
-  const sorted = [...photos].sort((first, second) => first.sort_order - second.sort_order);
-  const photo = sorted.find((item) => item.color === (option?.color || option?.design)) ?? sorted[0];
-  const url = photo && getSupabaseBrowserClient()?.storage.from("product-images").getPublicUrl(photo.storage_path).data.publicUrl;
-  return <span className="order-thumb">{url ? <Image src={url} alt="" width={56} height={56} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4v10l-8 4-8-4V7ZM4 7l8 4 8-4M12 11v10" /></svg>}</span>;
-}
 
 function Stepper({ name, value, min = 1, max, disabled, onChange }: { name: string; value: number; min?: number; max: number; disabled: boolean; onChange: (value: number) => void }) {
   return (
@@ -196,9 +177,9 @@ export default function AdminNewOrder() {
   if (!canUse) return <p>Tu puesto no tiene acceso a los pedidos.</p>;
 
   function showError(error: { message: string }) {
-    const known = Object.keys(errors).find((code) => error.message.includes(code));
+    const known = orderErrorText(error.message);
     if (!known) console.error("No se pudo cambiar el pedido.", error);
-    setErrorMessage(known ? errors[known] : "No se pudo guardar. Inténtalo otra vez.");
+    setErrorMessage(known ?? "No se pudo guardar. Inténtalo otra vez.");
   }
 
   async function choose(client: Customer) {
@@ -253,8 +234,8 @@ export default function AdminNewOrder() {
     return true;
   }
 
-  // El máximo es por producto; administración puede pasarlo.
-  const roomFor = (productId: string) => staff.role === "admin" ? Infinity : Math.max(0, productLimit - (cart?.items.reduce((sum, item) => sum + (item.product_id === productId ? item.quantity : 0), 0) ?? 0));
+  // El máximo es por producto, para todos.
+  const roomFor = (productId: string) => Math.max(0, productLimit - (cart?.items.reduce((sum, item) => sum + (item.product_id === productId ? item.quantity : 0), 0) ?? 0));
   const inCart = (variantId: string) => cart?.items.find((item) => item.variant_id === variantId)?.quantity ?? 0;
   const add = (variantId: string, quantity = 1) => setItem(variantId, inCart(variantId) + quantity);
 
@@ -314,8 +295,7 @@ export default function AdminNewOrder() {
     const fail = (text: string) => setEditingShipping({ ...editingShipping, code: "", error: text });
     if (error) {
       console.error("No se pudo cambiar el envío.", error);
-      const known = Object.keys(errors).find((name) => error.message.includes(name));
-      return fail(error.code === "PGRST202" ? masterCodeMissing : known ? errors[known] : "No se pudo cambiar el envío. Inténtalo otra vez.");
+      return fail(error.code === "PGRST202" ? masterCodeMissing : orderErrorText(error.message) ?? "No se pudo cambiar el envío. Inténtalo otra vez.");
     }
     const answer = data as { result: MasterCodeResult; cart?: ServerCart };
     if (answer.result !== "ok") return fail(masterCodeErrors[answer.result]);
@@ -428,7 +408,7 @@ export default function AdminNewOrder() {
   /** Por foto: también antes de elegir el cliente. */
   const finder = (
     <>
-      <PhotoLookup key={lookupKey} disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); setChosen(null); }} />
+      <PhotoLookup key={lookupKey} sellable disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); setChosen(null); }} />
       {!chosen && scanned && loadedFor === scanned && <p className={products.length === 0 ? "voucher-warning" : "voucher-good"} role="status">{products.length === 0 ? "No encontramos ese artículo entre los que se pueden vender." : scanned.exactIds.some((id) => products.some((product) => product.id === id)) ? `Es este artículo${scanned.photo ? `: ${scanned.photo.color}` : ""}. Tócalo para agregarlo.` : "No encontramos el mismo, pero estos se parecen."}</p>}
       {!chosen && products.length > 0 && (
         <ul className="order-results">
@@ -570,7 +550,7 @@ export default function AdminNewOrder() {
               {cart?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div key={promotion.id}><dt>🎁 {promotion.name}</dt><dd>−{money(promotion.amount)}</dd></div>)}
               <div><dt>Descuento{manualDiscount ? <small>Puesto por administración</small> : charges.promotion && <small>{promotionPercent}% por su compra</small>}</dt><dd>{charges.discount > 0 && "−"}{money(charges.discount)}</dd></div>
               {charges.coupon > 0 && <div><dt>Cupón {cart?.coupon?.code}</dt><dd>−{money(charges.coupon)}</dd></div>}
-              {charges.points > 0 && <div><dt>Puntos usados</dt><dd>−{money(charges.points)}</dd></div>}
+              {charges.points > 0 && <div><dt>Winky puntos usados</dt><dd>−{money(charges.points)}</dd></div>}
               <div><dt>Costo de envío{manualShipping ? <small>Puesto por administración</small> : charges.promotion ? <small>Gratis por su compra</small> : rate === null && cart && <small className="order-due">Su zona no tiene tarifa</small>}</dt><dd>{money(charges.shipping)}</dd></div>
               <div className="is-total"><dt>Total</dt><dd>{money(charges.total)}</dd></div>
               {paid > 0 && <div><dt>Abonado</dt><dd className="is-paid">−{money(paid)}</dd></div>}
@@ -599,7 +579,7 @@ export default function AdminNewOrder() {
                 <button className="staff-button is-light" type="button" onClick={() => setEditingShipping(null)}>Volver</button>
               </div>
             ) : <button className="staff-button is-light" type="button" onClick={() => setEditingShipping({ amount: String(charges.shipping), code: "", error: "" })}>Cambiar costo de envío</button>)}
-            {cart && status === "confirmed" && <small>Al guardar, el cliente recibe su prefactura.</small>}
+            {cart && status === "confirmed" && <small>Al guardar, el cliente recibe su pre-factura.</small>}
             <button className="staff-button order-save" type="submit" disabled={busy || !cart || editingCharges !== null || editingShipping !== null}>Guardar pedido</button>
           </form>
         </div>

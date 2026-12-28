@@ -1,41 +1,58 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Barcode from "@/components/barcode";
-import { BarcodeLabel, papers, PrintJob, printKinds, savedPaper, type Paper, type PrintKind } from "@/components/print";
+import { OrderSlip, PackageSheets, papers, PrintJob, printKinds, ProductLabel, sampleOrder, savedPaper, type Paper, type PrintKind } from "@/components/print";
+import { printerSetup, type PrinterSetup } from "@/lib/direct-print";
 
 const kinds = Object.keys(printKinds) as PrintKind[];
 
 export default function AdminPrinter() {
   const [chosen, setChosen] = useState<Partial<Record<PrintKind, Paper>>>({});
   const [testing, setTesting] = useState<PrintKind | null>(null);
+  /** undefined: todavía se está buscando el programa. */
+  const [setup, setSetup] = useState<PrinterSetup | null | undefined>();
 
   useEffect(() => setChosen(Object.fromEntries(kinds.map((kind) => [kind, savedPaper(kind)]))), []);
+  useEffect(() => { void printerSetup().then(setSetup); }, []);
 
   return (
     <>
       <h1>Configuración de impresora</h1>
       <section className="staff-card">
-        <p>Elige el papel de cada impresión. Se guarda en este equipo; la impresora se elige en la ventana de impresión del navegador.</p>
-        {kinds.map((kind) => (
-          <div className="printer-row" key={kind}>
-            <label className="staff-field">{printKinds[kind].label}
-              <select value={chosen[kind] ?? printKinds[kind].paper} onChange={(event) => {
-                setChosen((current) => ({ ...current, [kind]: event.target.value as Paper }));
-                window.localStorage.setItem(printKinds[kind].key, event.target.value);
-              }}>
-                {printKinds[kind].papers.map((paper) => <option key={paper} value={paper}>{papers[paper].label}</option>)}
-              </select>
-            </label>
-            <button className="staff-button is-light" type="button" disabled={testing !== null} onClick={() => setTesting(kind)}>Imprimir prueba</button>
-          </div>
-        ))}
+        {setup === undefined && <p>Buscando las impresoras…</p>}
+        {setup === null && <p className="voucher-warning">En este equipo no está el programa «Impresora Winkel». Se puede imprimir, pero saldrá la ventana de impresión cada vez.</p>}
+        {setup && <p>Elige la impresora y el papel de cada cosa. Queda guardado en este equipo y después se imprime directo, sin preguntar.</p>}
+        {kinds.map((kind) => {
+          const printer = setup?.chosen[kind] ?? "";
+          return (
+            <div className="printer-row" key={kind}>
+              {setup && (
+                <label className="staff-field">{printKinds[kind].label}
+                  <select value={printer} onChange={(event) => void printerSetup({ [kind]: event.target.value }).then(setSetup)}>
+                    <option value="" disabled>Elige la impresora</option>
+                    {setup.printers.map(({ name, ready }) => <option key={name} value={name}>{name}{ready ? "" : " (apagada)"}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="staff-field">{setup ? "Papel" : printKinds[kind].label}
+                <select value={chosen[kind] ?? printKinds[kind].paper} onChange={(event) => {
+                  setChosen((current) => ({ ...current, [kind]: event.target.value as Paper }));
+                  window.localStorage.setItem(printKinds[kind].key, event.target.value);
+                }}>
+                  {printKinds[kind].papers.map((paper) => <option key={paper} value={paper}>{papers[paper].label}</option>)}
+                </select>
+              </label>
+              <button className="staff-button is-light" type="button" onClick={() => setTesting(kind)}>Imprimir prueba</button>
+            </div>
+          );
+        })}
       </section>
       {testing && (
         <PrintJob kind={testing} onDone={() => setTesting(null)}>
           {testing === "barcode"
-            ? <BarcodeLabel name="Etiqueta de prueba" option="Color · Diseño · Talla"><Barcode code="2000000000008" /></BarcodeLabel>
-            : <article className="print-page"><strong>WINKEL</strong><p>Prueba: {printKinds[testing].label}</p></article>}
+            ? <ProductLabel name="Etiqueta de prueba" option="Color · Diseño · Talla" code="2000000000008" />
+            : testing === "slip" ? <OrderSlip order={sampleOrder} />
+            : <PackageSheets order={sampleOrder} />}
         </PrintJob>
       )}
     </>

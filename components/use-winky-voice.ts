@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
-import { afterGreeting, wait } from "@/lib/winky-turn";
+import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
 import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
@@ -21,6 +21,8 @@ export function useWinkyVoice(canMute = false) {
   const mutedRef = useRef(false);
   /** Su turno: el reproductor es uno solo, y quien habla después le quita la palabra a quien hablaba antes. */
   const turnRef = useRef(-1);
+  /** Si ya se cerró, no habla: se oiría sin verse. */
+  const openRef = useRef(false);
 
   const hush = useCallback(() => {
     if (turnRef.current === voiceTurn.current) {
@@ -31,7 +33,11 @@ export function useWinkyVoice(canMute = false) {
     setTalking(false);
   }, []);
 
-  useEffect(() => listenForTouch(), []);
+  useEffect(() => {
+    openRef.current = true;
+    listenForTouch();
+    return () => { openRef.current = false; };
+  }, []);
 
   useEffect(() => {
     const read = () => {
@@ -56,7 +62,7 @@ export function useWinkyVoice(canMute = false) {
   /** Dice cada parte, una detrás de otra. Devuelve si se pudo oír completa. "greeting": es la propia bienvenida. */
   const say = useCallback(async (parts: { bark?: boolean; /** Un sonido ya listo, a su velocidad. */ sound?: boolean; source: Source }[], greeting = false) => {
     hush();
-    if (mutedRef.current) return false;
+    if (mutedRef.current || !openRef.current) return false;
     const audio = winkyPlayer();
     const turn = voiceTurn.current += 1;
     turnRef.current = turn;
@@ -86,7 +92,7 @@ export function useWinkyVoice(canMute = false) {
   }, [hush]);
 
   /** Cuándo se podrá oír. Si el cliente la silenció, no hay nada que esperar. */
-  const audible = useCallback(() => mutedRef.current ? Promise.resolve() : whenAudible(), []);
+  const audible = useCallback(() => mutedRef.current ? Promise.resolve() : whenVisible().then(whenAudible), []);
 
   return { muted, toggleMuted, talking, say, hush, audible };
 }
@@ -108,7 +114,8 @@ async function loadArrival(arrival: Arrival) {
  */
 export async function arrive({ arrival, active, audible, say, show }: { arrival: Arrival; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
   const loading = loadArrival(arrival).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
-  await afterGreeting(active);
+  await Promise.all([afterGreeting(active), drawingReady()]);
+  await whenVisible();
   if (!active()) return;
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(5000).then(() => null)]), Promise.race([audible().then(() => true), wait(600).then(() => false)])]);
   if (!active()) return;

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import PhotoScan from "@/components/photo-scan";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -9,7 +10,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 export type PhotoMatches = { ids: string[]; exactIds: string[]; photo: { id: string; color: string } | null };
 
 /** Sube, toma o pega la foto que mandó un cliente y busca qué artículo es, también entre los que no salen en la web. */
-export default function PhotoLookup({ onFound, disabled = false }: { onFound: (matches: PhotoMatches | null) => void; disabled?: boolean }) {
+export default function PhotoLookup({ onFound, sellable = false, disabled = false }: { onFound: (matches: PhotoMatches | null) => void; /** Solo entre lo que se puede poner en un pedido. */ sellable?: boolean; disabled?: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -28,6 +29,7 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
     try {
       const body = new FormData();
       body.append("image", await compressPhoto(file), "winkel-search.jpg");
+      if (sellable) body.append("sellable", "1");
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const response = await fetch("/api/product-image-search", { method: "POST", headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body });
       const result = await response.json().catch(() => null) as { productIds?: string[]; exactIds?: string[]; photo?: PhotoMatches["photo"]; error?: string } | null;
@@ -40,7 +42,7 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
       setErrorMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : "No hay conexión. Inténtalo otra vez.");
     }
     setSearching(false);
-  }, []);
+  }, [sellable]);
 
   // En la computadora, la foto se copia en WhatsApp y se pega aquí con Ctrl + V.
   useEffect(() => {
@@ -63,14 +65,15 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
     onFound(null);
   }
 
+  if (searching && preview) return <PhotoScan src={preview} onCancel={clear} />;
   return (
     <div className="photo-lookup">
       <strong>Buscar por foto</strong>
-      <button className="staff-button is-light photo-lookup-camera" type="button" disabled={disabled || searching} onClick={() => cameraRef.current?.click()}>
+      <button className="staff-button is-light photo-lookup-camera" type="button" disabled={disabled} onClick={() => cameraRef.current?.click()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></svg>
         Tomar foto
       </button>
-      <button className="staff-button is-light" type="button" disabled={disabled || searching} onClick={() => inputRef.current?.click()}>
+      <button className="staff-button is-light" type="button" disabled={disabled} onClick={() => inputRef.current?.click()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4ZM4 16l5-5 4 4 3-3 4 4M15.5 8.5h.01" /></svg>
         Subir de la galería
       </button>
@@ -78,7 +81,7 @@ export default function PhotoLookup({ onFound, disabled = false }: { onFound: (m
         <input key={label} ref={ref} type="file" accept="image/*" capture={camera ? "environment" : undefined} hidden aria-label={label} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void search(file); }} />
       ))}
       {preview
-        ? <span className="photo-lookup-preview"><Image src={preview} alt="Foto que mandó el cliente" width={56} height={56} unoptimized /><span role="status">{searching ? "Buscando qué artículo es…" : ""}</span><button type="button" className="staff-button is-light" onClick={clear}>Quitar</button></span>
+        ? <span className="photo-lookup-preview"><Image src={preview} alt="Foto que mandó el cliente" width={56} height={56} unoptimized /><button type="button" className="staff-button is-light" onClick={clear}>Quitar</button></span>
         : <small>También puedes copiarla en WhatsApp y pegarla aquí con Ctrl + V.</small>}
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
     </div>

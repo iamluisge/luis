@@ -7,6 +7,7 @@ import AssignOrders from "@/components/assign-orders";
 import BarcodeCamera from "@/components/barcode-camera";
 import ProofPhoto from "@/components/proof-photo";
 import SignaturePad from "@/components/signature-pad";
+import { codeOf } from "@/lib/barcode-reader";
 import { beep } from "@/lib/beep";
 import { orderStatuses, shortDate, type OrderStatus } from "@/lib/orders";
 import { uploadProof } from "@/lib/payments";
@@ -92,6 +93,21 @@ export default function AdminDispatch() {
     setSigning(true);
   }, [readyToSign]);
 
+  // Abrió el QR de un paquete con la cámara del teléfono: se valida solo.
+  const linked = useRef(false);
+  const readRef = useRef<(text: string) => void>(() => {});
+  useEffect(() => {
+    if (linked.current || !report) return;
+    const code = new URLSearchParams(window.location.search).get("paquete");
+    if (!code) return;
+    linked.current = true;
+    window.history.replaceState(null, "", "/admin/despacho");
+    readRef.current(code);
+  }, [report]);
+  useEffect(() => {
+    if (!own && new URLSearchParams(window.location.search).has("paquete")) setNotice("Este código lo valida el delivery desde su teléfono, con su propia cuenta.");
+  }, [own]);
+
   if (!canUse) return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
 
   const name = own ? staff.name : drivers?.find((item) => item.id === driver)?.name ?? "";
@@ -105,7 +121,8 @@ export default function AdminDispatch() {
   // Lo que falta va primero; lo completo, al final.
   const sorted = [...packed].sort((first, second) => Number(isComplete(first)) - Number(isComplete(second)));
 
-  function read(barcode: string) {
+  function read(text: string) {
+    const barcode = codeOf(text);
     if (!supabase || !barcode) return;
     audioRef.current ??= new AudioContext();
     const audio = audioRef.current;
@@ -124,6 +141,8 @@ export default function AdminDispatch() {
       setResult({ good: true, text: `Correcto: pedido ${answer.number}${order ? ` de ${order.customer}` : ""}, paquete ${answer.position}${order ? ` de ${order.packages.length}` : ""}`, order: answer.order_id });
     });
   }
+
+  readRef.current = read;
 
   function scan(event: FormEvent) {
     event.preventDefault();

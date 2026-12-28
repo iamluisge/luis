@@ -72,7 +72,11 @@ async function problemsTopic() {
 export async function loadNews(): Promise<NewsTopic[]> {
   const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_news");
   if (error) throw error;
-  const topics = data as NewsTopic[];
+  const all = data as NewsTopic[];
+  // «dispatch» solo les llega a quienes empacan: a los demás no se les avisa de un pedido confirmado.
+  const packs = all.some((topic) => topic.kind === "dispatch");
+  // Después de confirmado ya lo tiene la empacadora en las manos: no se le vuelve a avisar.
+  const topics = all.filter((topic) => topic.kind !== "dispatch" && (packs || topic.kind !== "confirmed"));
   const has = (kind: string) => topics.some((topic) => topic.kind === kind);
   // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
   const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic()] : [])]);

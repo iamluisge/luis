@@ -6,8 +6,10 @@ import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { prepareFaceReader } from "@/lib/face-reader";
 import { missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
+import { formatPhone } from "@/lib/dominican-republic";
 import { money } from "@/lib/orders";
 import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
+import { staffWhatsapps } from "@/lib/staff-whatsapps";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Account = { id: string; full_name: string; email: string; document: string | null; role: "customer" | StaffRole; is_owner: boolean };
@@ -23,10 +25,10 @@ const roles = Object.keys(staffRoleNames) as StaffRole[];
 const roleHints: Record<StaffRole, string> = {
   admin: "Ve y hace todo.",
   seller: "Registra y edita clientes, hace apartados, los confirma, los anula o los cancela.",
-  packer: "Imprime los conduces, comprueba los artículos y empaca.",
+  packer: "Imprime las pre-facturas, comprueba los artículos y empaca.",
   delivery: "Solo ve los pedidos que se le asignan; los entrega y los cobra.",
 };
-const emptyForm = { name: "", document: "", username: "", password: "", role: "" as "" | StaffRole, salary: "", hired: "" };
+const emptyForm = { name: "", whatsapp: "", document: "", username: "", password: "", role: "" as "" | StaffRole, salary: "", hired: "" };
 const errors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ. Puede llevar puntos o guiones en medio.",
@@ -37,6 +39,7 @@ const errors: Record<string, string> = {
   INVALID_NAME: "Escribe el nombre completo: nombre y apellido.",
   INVALID_ROLE: "Elige el puesto.",
   INVALID_SALARY: "Revisa el sueldo mensual.",
+  INVALID_WHATSAPP: "El WhatsApp lleva 10 números, por ejemplo 809-555-0000.",
   OWN_ACCOUNT: "No puedes cambiar tu propio sueldo.",
   FACE_OF_ANOTHER: "Ese rostro ya está registrado en otro empleado.",
 };
@@ -57,6 +60,8 @@ export default function AdminStaff() {
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<Files | null>(null);
+  const [whatsapps, setWhatsapps] = useState<Record<string, string>>({});
+  const [whatsapp, setWhatsapp] = useState("");
   const [salary, setSalary] = useState("");
   const [hired, setHired] = useState("");
   const [facing, setFacing] = useState<{ id: string; name: string } | null>(null);
@@ -66,7 +71,8 @@ export default function AdminStaff() {
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const [{ data, error }, pay] = await Promise.all([supabase.rpc("admin_list_accounts"), supabase.rpc("admin_staff_files")]);
+    const [{ data, error }, pay, phones] = await Promise.all([supabase.rpc("admin_list_accounts"), supabase.rpc("admin_staff_files"), staffWhatsapps()]);
+    setWhatsapps(phones);
     if (error) {
       console.error("No se pudieron cargar las cuentas.", error);
       setErrorMessage("No se pudieron cargar las cuentas. Recarga la página.");
@@ -105,6 +111,8 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudo crear el empleado. Inténtalo otra vez.");
     }
+    const { error: phoneError } = form.whatsapp.trim() ? await supabase.rpc("admin_set_staff_whatsapp", { p_account: created, p_whatsapp: form.whatsapp }) : { error: null };
+    if (phoneError) showError(phoneError, "El empleado se creó, pero su WhatsApp no se guardó. Ponlo en Editar.");
     const inStore = files !== null && worksInStore(form.role);
     const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
     setBusy(false);
@@ -177,6 +185,14 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
     }
+    if (whatsapp.replace(/\D/g, "") !== (whatsapps[editing.id] ?? "")) {
+      const { error: phoneError } = await supabase.rpc("admin_set_staff_whatsapp", { p_account: editing.id, p_whatsapp: whatsapp });
+      if (phoneError) {
+        setBusy(false);
+        void load();
+        return showError(phoneError, needsDatabase(phoneError) ? "Los datos se guardaron, pero falta pegar en Supabase el archivo de los WhatsApp." : "Los datos se guardaron, pero el WhatsApp no. Inténtalo otra vez.");
+      }
+    }
     if (salary && editing.id !== staff.id) {
       const { error: payError } = await supabase.rpc("admin_set_staff_pay", { p_account: editing.id, p_biweekly: halfOf(salary), p_hired: hired || null });
       if (payError) {
@@ -244,6 +260,7 @@ export default function AdminStaff() {
             </select>
           </label>
           <label>Cédula (opcional)<input maxLength={30} value={form.document} onChange={(event) => setForm({ ...form, document: event.target.value })} /></label>
+          <label>WhatsApp (opcional)<input type="tel" maxLength={20} placeholder="809-555-0000" value={form.whatsapp} onChange={(event) => setForm({ ...form, whatsapp: event.target.value })} /></label>
           <label>Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
           <label>Contraseña (mínimo 8 caracteres)<input required minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
           {files && worksInStore(form.role) && (
@@ -253,7 +270,7 @@ export default function AdminStaff() {
               {ratesText(form.salary)}
             </>
           )}
-          <p>Todo es obligatorio, menos la cédula.</p>
+          <p>Todo es obligatorio, menos la cédula y el WhatsApp. El de la vendedora sale en las hojas de embalaje de sus pedidos.</p>
           {form.role && <p><strong>{staffRoleNames[form.role]}:</strong> {roleHints[form.role]}</p>}
           <div className="staff-form-buttons">
             <button className="staff-button" type="submit" disabled={busy}>{busy ? "Creando…" : "Crear empleado"}</button>
@@ -267,12 +284,12 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
               <span className="staff-row-buttons">
                 {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
                 {staff.isOwner && fileOf(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
                 {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
-                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
+                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
               </span>
             </li>
           ))}
@@ -298,6 +315,7 @@ export default function AdminStaff() {
               : <label className="staff-field">Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={login} onChange={(event) => setLogin(event.target.value)} /></label>}
             {!editing.is_owner && !usernameOf(editing.email) && <p>Al guardar entrará con este usuario y ya no con {editing.email}.</p>}
             <label className="staff-field">Cédula (opcional)<input maxLength={30} value={editing.document ?? ""} onChange={(event) => setEditing({ ...editing, document: event.target.value })} /></label>
+            <label className="staff-field">WhatsApp (sale en las hojas de embalaje de sus pedidos)<input type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
             {fileOf(editing) && editing.id !== staff.id && (
               <>
                 <label className="staff-field">Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>

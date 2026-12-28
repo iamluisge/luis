@@ -20,14 +20,14 @@ function receiptHtml(name: string, summary: string, receipt: Receipt, changes: s
   return `<div style="max-width:560px;margin:auto;font-family:Arial,sans-serif;color:#111;line-height:1.5"><h1 style="font-size:22px">Winkel</h1><p>Hola, ${escapeHtml(name)}:</p><p>${escapeHtml(summary)}</p>${changes.length > 3 ? `<ul>${changes.map((change) => `<li>${escapeHtml(change)}</li>`).join("")}</ul>` : ""}<h2 style="font-size:17px">Factura de tu pedido N.º ${receipt.number}</h2><table width="100%" cellspacing="0" style="border-collapse:collapse;font-size:14px">${receipt.items.map((item) => `<tr><td style="${cell}">${item.quantity} × ${escapeHtml(itemName(item))}</td><td align="right" style="${cell}">${money(item.quantity * Number(item.unit_price))}</td></tr>`).join("")}</table><table width="100%" style="margin-top:12px;font-size:14px">${line("Subtotal", money(subtotal))}${receipt.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => line(escapeHtml(promotion.name), `−${money(promotion.amount)}`)).join("")}${Number(receipt.discount) ? line("Descuento", `−${money(Number(receipt.discount))}`) : ""}${Number(receipt.coupon_discount ?? 0) ? line(`Cupón ${escapeHtml(receipt.coupon_code ?? "")}`, `−${money(Number(receipt.coupon_discount))}`) : ""}${Number(receipt.points_used ?? 0) ? line("Puntos usados", `−${money(Number(receipt.points_used))}`) : ""}${line("Envío", Number(receipt.shipping_cost) ? money(Number(receipt.shipping_cost)) : "Gratis")}${line("Total", money(Number(receipt.total)), true)}${Number(receipt.paid) ? line("Pagado", money(Number(receipt.paid))) + (Number(receipt.paid) > Number(receipt.total) ? line("A tu favor", money(Number(receipt.paid) - Number(receipt.total)), true) : line("Falta por pagar", money(Number(receipt.total) - Number(receipt.paid)), true)) : ""}</table><p><a href="${link}" style="color:#8f0a1c">Ver la factura</a></p><p>Gracias por comprar en Winkel.</p></div>`;
 }
 
-/** Envía las prefacturas pendientes. "client" usa la clave de servicio. */
+/** Envía las pre-facturas pendientes. "client" usa la clave de servicio. */
 export async function sendOrderNotices(client: SupabaseClient) {
   const byWhatsApp = hasWhaticket();
   const byEmail = hasEmail();
   if (!byWhatsApp && !byEmail) return { sent: 0, failed: 0 };
-  // Si la página de la prefactura no está publicada, el enlace no serviría.
+  // Si la página de la pre-factura no está publicada, el enlace no serviría.
   const page = await fetch(`${publicSite()}/prefactura/prueba`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!page?.ok) throw new Error("La página de la prefactura no está publicada.");
+  if (!page?.ok) throw new Error("La página de la pre-factura no está publicada.");
 
   const { data, error } = await client.rpc("claim_order_notices");
   if (error) throw error;
@@ -37,7 +37,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
     const { data: placed, error: orderError } = await client.from("customer_orders").select("public_token, customers(first_name, phone, profile_id)").eq("id", notice.order_id).single<Placed>();
     const { data: receiptData, error: receiptError } = placed ? await client.rpc("order_receipt", { p_token: placed.public_token }) : { data: null, error: orderError };
     if (receiptError || !placed) {
-      console.error(`No se pudo preparar la prefactura ${notice.id}.`, receiptError);
+      console.error(`No se pudo preparar la pre-factura ${notice.id}.`, receiptError);
       failed += 1;
       continue;
     }
@@ -49,7 +49,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
       const changes = mergeChanges(receipt.changes.filter((change) => change.notice_id === notice.id));
       const prices = mergePrices((receipt.price_changes ?? []).filter((change) => change.notice_id === notice.id));
       const { first_name: name, phone, profile_id: profile } = placed.customers;
-      // Con cambios nunca se dice solo «confirmamos», aunque la primera prefactura no le haya llegado.
+      // Con cambios nunca se dice solo «confirmamos», aunque la primera pre-factura no le haya llegado.
       const kind = changes.length + prices.length > 0 ? "changed" : notice.kind;
       const summary = noticeSummary(kind, receipt, changes, prices);
       const text = noticeText(kind, name, receipt, changes, placed.public_token, prices);
@@ -68,7 +68,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
           update.email_at = new Date().toISOString();
         } catch (cause) {
           pending = true;
-          console.error(`No se pudo enviar por correo la prefactura ${notice.id}.`, cause);
+          console.error(`No se pudo enviar por correo la pre-factura ${notice.id}.`, cause);
         }
       }
     }
@@ -77,7 +77,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
     else sent += 1;
     if (Object.keys(update).length) {
       const { error: saveError } = await client.from("order_notices").update(update).eq("id", notice.id);
-      if (saveError) console.error(`No se pudo anotar la prefactura ${notice.id}.`, saveError);
+      if (saveError) console.error(`No se pudo anotar la pre-factura ${notice.id}.`, saveError);
     }
   }
   return { sent, failed };

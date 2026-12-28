@@ -583,7 +583,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               <ProfilePhoto accountId={user.id} initial={profile.full_name.trim()[0]?.toUpperCase() ?? "W"} t={t} />
               <div><small id="account-title">{t("Mi cuenta")}</small><h2>{t("Hola,")} {profile.full_name.trim().split(/\s+/)[0] || user.email}</h2></div>
             </div>
-          ) : <><h2 id="account-title">{title}</h2>{mode === "login" && !user && <p>{t("Tus pedidos, tus puntos y tus apartados en un solo lugar.")}</p>}</>}
+          ) : <><h2 id="account-title">{title}</h2>{mode === "login" && !user && <p>{t("Tus pedidos, tus Winky puntos y tus apartados en un solo lugar.")}</p>}</>}
         </header>
         <div className="account-body">
 

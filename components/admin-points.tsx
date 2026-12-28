@@ -8,7 +8,7 @@ import { money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Holder = { id: string; code: string; customer: string; phone: string | null; balance: number; movements: PointsMove[] };
-const tabs = { coupons: "Cupones", points: "Puntos de clientes" };
+const tabs = { coupons: "Cupones", points: "Winky puntos de clientes" };
 const empty = { code: "", kind: "percent" as Coupon["kind"], value: "", minimum: "", offers: false, starts: "", ends: "", max: "", each: "1" };
 const states = { active: "Activo", scheduled: "Programado", ended: "Terminado" };
 // Las casillas de fecha son de República Dominicana (UTC-4).
@@ -19,11 +19,11 @@ const missingFile = "Falta un paso: ejecuta en Supabase el archivo 2026122635000
 export default function AdminPoints() {
   const isAdmin = useStaff().role === "admin";
   const [tab, setTab] = useState<keyof typeof tabs>("coupons");
-  if (!isAdmin) return <p>Solo la administración puede ver los puntos y los cupones.</p>;
+  if (!isAdmin) return <p>Solo la administración puede ver los Winky puntos y los cupones.</p>;
   return (
     <>
-      <div className="staff-heading"><h1>Puntos y cupones</h1></div>
-      <nav className="order-tabs" aria-label="Puntos y cupones">
+      <div className="staff-heading"><h1>Winky puntos y cupones</h1></div>
+      <nav className="order-tabs" aria-label="Winky puntos y cupones">
         {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{tabs[key]}</button>)}
       </nav>
       {tab === "coupons" ? <Coupons /> : <Points />}
@@ -92,7 +92,7 @@ function Coupons() {
           <label className="staff-check"><input type="checkbox" checked={form.offers} onChange={(event) => setForm({ ...form, offers: event.target.checked })} /> También descuenta los productos en oferta</label>
           <button className="staff-button" type="submit" disabled={busy}>Crear cupón</button>
         </form>
-        <p>Va un cupón por pedido. Se suma al 5% de descuento de las compras grandes y a los puntos del cliente. El envío no se descuenta.</p>
+        <p>Va un cupón por pedido. Se suma al 5% de descuento de las compras grandes y a los Winky puntos del cliente. El envío no se descuenta.</p>
       </section>
       <section className="staff-card">
         <h2>Cupones creados</h2>
@@ -132,7 +132,7 @@ function Points() {
     if (!isCurrent()) return;
     if (error) {
       console.error("No se pudieron cargar los puntos.", error);
-      return setErrorMessage(error.code === "PGRST202" ? missingFile : "No se pudieron cargar los puntos. Recarga la página.");
+      return setErrorMessage(error.code === "PGRST202" ? missingFile : "No se pudieron cargar los Winky puntos. Recarga la página.");
     }
     setErrorMessage("");
     setHolders(data as Holder[]);
@@ -148,10 +148,10 @@ function Points() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card">
-        <p>El cliente gana 1 punto por cada RD$100 facturados en productos, sin contar el envío. Cada punto vale RD$1 y se usan desde 1,000. Si devuelve algo, se le quitan los puntos de lo devuelto.</p>
+        <p>El cliente gana 1 Winky punto por cada RD$100 facturados en productos, sin contar el envío. Cada Winky punto vale RD$1 y se usan desde 1,000. Si devuelve algo, se le quitan los Winky puntos de lo devuelto.</p>
         <div className="payment-filters"><label className="staff-field">Buscar<input type="search" autoComplete="off" placeholder="Nombre, código o teléfono" value={text} onChange={(event) => setText(event.target.value)} /></label></div>
         {!holders && !errorMessage && <p role="status">Cargando…</p>}
-        {holders?.length === 0 && <p>{search ? "No hay clientes con ese nombre." : "Todavía ningún cliente tiene puntos. Los ganan cuando se les entrega un pedido."}</p>}
+        {holders?.length === 0 && <p>{search ? "No hay clientes con ese nombre." : "Todavía ningún cliente tiene Winky puntos. Los ganan cuando se les entrega un pedido."}</p>}
         {holders && holders.length > 0 && <ul className="payment-list">{holders.map((holder) => <PointsRow key={holder.id} holder={holder} onChanged={(message) => { setNotice(message); void load(); }} />)}</ul>}
       </section>
     </>
@@ -173,17 +173,17 @@ function PointsRow({ holder, onChanged }: { holder: Holder; onChanged: (message:
     setBusy(false);
     if (error) {
       console.error("No se pudieron cambiar los puntos.", error);
-      return setErrorMessage(error.message.includes("POINTS_SPENT") ? "El cliente no tiene tantos puntos." : "No se pudieron cambiar los puntos. Inténtalo otra vez.");
+      return setErrorMessage(error.message.includes("POINTS_SPENT") ? "El cliente no tiene tantos Winky puntos." : "No se pudieron cambiar los Winky puntos. Inténtalo otra vez.");
     }
     setAction(null);
     setAmount("");
     setNote("");
-    onChanged(`Puntos de ${holder.customer} actualizados.`);
+    onChanged(`Winky puntos de ${holder.customer} actualizados.`);
   }
 
   return (
     <li>
-      <span className="payment-amount"><strong>{count(holder.balance)}</strong><small>puntos</small></span>
+      <span className="payment-amount"><strong>{count(holder.balance)}</strong><small>Winky puntos</small></span>
       <span><strong>{holder.customer}</strong><small>{holder.code}{holder.balance >= 1000 && " · ya puede usarlos"}</small></span>
       <span>
         {holder.movements.length > 0 && (
@@ -193,12 +193,12 @@ function PointsRow({ holder, onChanged }: { holder: Holder; onChanged: (message:
         )}
       </span>
       <span className="payment-actions">
-        <button className="staff-button is-light" type="button" onClick={() => { setErrorMessage(""); setAction(action === "add" ? null : "add"); }}>Dar puntos</button>
+        <button className="staff-button is-light" type="button" onClick={() => { setErrorMessage(""); setAction(action === "add" ? null : "add"); }}>Dar Winky puntos</button>
         {holder.balance > 0 && <button className="staff-button is-light" type="button" onClick={() => { setErrorMessage(""); setAction(action === "remove" ? null : "remove"); }}>Quitar</button>}
       </span>
       {action && (
         <form className="payment-credit-form" onSubmit={(event) => void save(event)}>
-          <label className="staff-field">{action === "add" ? "Puntos que le das" : "Puntos que le quitas"}<input autoFocus required type="number" inputMode="numeric" min={1} max={action === "remove" ? holder.balance : 1000000} step={1} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+          <label className="staff-field">{action === "add" ? "Winky puntos que le das" : "Winky puntos que le quitas"}<input autoFocus required type="number" inputMode="numeric" min={1} max={action === "remove" ? holder.balance : 1000000} step={1} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
           <label className="staff-field">¿Por qué?<input required minLength={3} maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} /></label>
           <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
           {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}

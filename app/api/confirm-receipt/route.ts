@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * El cliente confirma su apartado desde el enlace de la prefactura, sin iniciar sesión: el enlace es su
+ * El cliente confirma su apartado desde el enlace de la pre-factura, sin iniciar sesión: el enlace es su
  * permiso, y la base de datos comprueba que el pedido siga igual a como lo vio.
  */
 export async function POST(request: Request) {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   // El aviso de pedido confirmado sale después de responder. Si falla, lo repite la tarea de cada mañana.
   if (result === "confirmed" && url && serviceKey) {
     after(() => sendOrderNotices(createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } }))
-      .catch((cause) => console.error("No se pudo enviar la prefactura confirmada.", cause)));
+      .catch((cause) => console.error("No se pudo enviar la pre-factura confirmada.", cause)));
   }
   return NextResponse.json({ result });
 }

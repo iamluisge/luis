@@ -73,7 +73,7 @@ function accountFacts(customer: Account["customer"]) {
   return `SÍ está registrado${customer.needs_data ? ", pero le faltan datos" : ""}. Nombre: ${customer.name}. Código de cliente: ${customer.code}${customer.active ? "" : " (CANCELADO: lo atiende una representante)"}.
 Precios: ${customer.price_type === "wholesale" ? "compra al por mayor siempre, aunque sea un solo artículo" : customer.price_type === "retail" ? "al detalle; desde 6 artículos en un pedido pregunta a una representante por el precio al por mayor" : "todavía no ha hecho su primera compra: si lleva 6 artículos o más, iguales o variados, le sale al por mayor y desde ahí siempre"}.
 Dirección de entrega: ${[customer.address, customer.sector, customer.municipality, customer.province].filter(Boolean).join(", ") || "falta"}.
-Puntos: ${customer.points}.
+Winky puntos: ${customer.points}.
 Sus últimos pedidos:
 ${orders.join("\n") || "- Ninguno todavía."}`;
 }

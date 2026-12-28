@@ -137,8 +137,8 @@ export async function GET(request: NextRequest) {
   if (!url || !serviceKey) return NextResponse.json({ error: "Falta configurar el envío de avisos." }, { status: 503 });
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   watchBalance();
-  // Prefacturas que no salieron al confirmar el pedido.
-  await sendOrderNotices(client).catch((cause) => console.error("No se pudieron enviar las prefacturas pendientes.", cause));
+  // Pre-facturas que no salieron al confirmar el pedido.
+  await sendOrderNotices(client).catch((cause) => console.error("No se pudieron enviar las pre-facturas pendientes.", cause));
   await sendPriceNotices(client).catch((cause) => console.error("No se pudieron avisar los cambios de precio.", cause));
   await sendProblemNotices(client).catch((cause) => console.error("No se pudo avisar de los problemas reportados.", cause));
   // Antes que los correos: a quien le escribe Winky no se le manda también el correo.

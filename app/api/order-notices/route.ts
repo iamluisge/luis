@@ -8,13 +8,13 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Manda las prefacturas que estén pendientes. La llama la pantalla justo después de confirmar o cambiar
+ * Manda las pre-facturas que estén pendientes. La llama la pantalla justo después de confirmar o cambiar
  * un pedido, y la base de datos cada 5 minutos si queda algo por salir; quien la llama no elige a quién se le escribe: eso lo decide la base de datos.
  */
 export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return NextResponse.json({ error: "Falta configurar el envío de prefacturas." }, { status: 503 });
+  if (!url || !serviceKey) return NextResponse.json({ error: "Falta configurar el envío de pre-facturas." }, { status: 503 });
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   // La base de datos no inicia sesión: trae un número de un solo uso que ella misma guardó.
   const ping = request.headers.get("X-Winkel-Ping");
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   try {
     return NextResponse.json(await sendOrderNotices(client));
   } catch (error) {
-    console.error("No se pudieron enviar las prefacturas.", error);
-    return NextResponse.json({ error: "No se pudieron enviar las prefacturas." }, { status: 500 });
+    console.error("No se pudieron enviar las pre-facturas.", error);
+    return NextResponse.json({ error: "No se pudieron enviar las pre-facturas." }, { status: 500 });
   }
 }

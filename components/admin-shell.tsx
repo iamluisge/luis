@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Greeting from "@/components/greeting";
 import StaffAccount from "@/components/staff-account";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
@@ -30,7 +30,7 @@ const menu: MenuItem[] = [
   { label: "Mi cuadre", icon: "M3 7h18v12H3ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 10h.01M18 16h.01", href: "/admin/cuadres", roles: ["delivery"], notAdmin: true },
   { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
   { label: "Buscar por foto", icon: "M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", href: "/admin/buscar", roles: ["seller"] },
-  { label: "Puntos y cupones", icon: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4ZM10 9l4 6M10 9.5h.01M14 14.5h.01", href: "/admin/puntos" },
+  { label: "Winky puntos y cupones", icon: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4ZM10 9l4 6M10 9.5h.01M14 14.5h.01", href: "/admin/puntos" },
   { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
   { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
   { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
@@ -90,6 +90,9 @@ function normalize(text: string) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 }
 
+/** Al cambiar de pantalla no se vuelve a contar lo que se contó hace un momento: esas consultas atrasaban a la pantalla nueva. */
+const freshMs = 20_000;
+
 export default function AdminShell({ children }: { children: ReactNode }) {
   const supabase = getSupabaseBrowserClient();
   const pathname = usePathname();
@@ -110,6 +113,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [reminders, setReminders] = useState<Reminders | null>(null);
   const [welcomed, setWelcomed] = useState(true);
   const [menuSearch, setMenuSearch] = useState("");
+  const countedAt = useRef(0);
+  const newsAt = useRef(0);
+  const countAgain = useRef<(() => void) | null>(null);
+  const newsAgain = useRef<(() => void) | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -175,16 +182,19 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   // Avisa de los pedidos confirmados y de los apartados por vencer: al cambiar de pantalla y cada minuto.
   const isAdmin = staff?.role === "admin";
+  const packs = isAdmin || staff?.role === "packer";
   const seesOrders = status === "ready" && !missingFile && staff !== null && staff.role !== "delivery";
   useEffect(() => {
     if (!supabase || !seesOrders) return;
     let active = true;
     async function count(client: NonNullable<typeof supabase>) {
+      countedAt.current = Date.now();
       const { data, error } = await client.rpc("order_counts");
       if (error) return reportBackground("No se pudieron contar los pedidos.", error);
       if (!active) return;
       const counts = data as { confirmed?: number; payment_review?: number; due: number; transfers: number };
-      setPendingOrders(counts.confirmed ?? 0);
+      // Preparar los confirmados no le toca a la vendedora.
+      setPendingOrders(packs ? counts.confirmed ?? 0 : 0);
       setDueOrders(counts.due);
       setPaymentsToReview(counts.payment_review ?? 0);
       setTransfersToReview(counts.transfers);
@@ -195,6 +205,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     }
     const refresh = () => void count(supabase);
     refresh();
+    countAgain.current = refresh;
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener("winkel-orders", refresh);
     return () => {
@@ -202,7 +213,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
       window.removeEventListener("winkel-orders", refresh);
     };
-  }, [isAdmin, pathname, seesOrders, supabase]);
+  }, [isAdmin, packs, seesOrders, supabase]);
 
   // Rutas que se confirman hoy, apartados por vencer y clientes que ya respondieron.
   const contactsCustomers = seesOrders && staff !== null && staff.role !== "packer";
@@ -229,6 +240,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     if (!supabase || !seesNews || !staffId) return;
     let active = true;
     const refresh = async () => {
+      newsAt.current = Date.now();
       const [{ data: messages, error }, topics] = await Promise.all([
         supabase.from("staff_messages").select("id, sender_name, body, inventory_variants(stock, inventory_products(name)), customers(first_name, last_name)").eq("recipient_id", staffId).is("done_at", null).order("created_at", { ascending: false }).limit(500)
           .returns<{ id: string; sender_name: string | null; body: string | null; inventory_variants: { stock: number; inventory_products: { name: string } } | null; customers: { first_name: string; last_name: string | null } | null }[]>(),
@@ -250,6 +262,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       }
     };
     void refresh();
+    newsAgain.current = () => void refresh();
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener("winkel-news", refresh);
     return () => {
@@ -257,7 +270,12 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
       window.removeEventListener("winkel-news", refresh);
     };
-  }, [pathname, seesNews, staffId, supabase]);
+  }, [seesNews, staffId, supabase]);
+
+  useEffect(() => {
+    if (Date.now() - countedAt.current > freshMs) countAgain.current?.();
+    if (Date.now() - newsAt.current > freshMs) newsAgain.current?.();
+  }, [pathname]);
 
   useEffect(() => setCollapsed(window.localStorage.getItem("winkel-menu") === "collapsed"), []);
 

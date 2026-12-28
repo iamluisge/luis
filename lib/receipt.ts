@@ -115,7 +115,7 @@ function changedText(name: string, receipt: Counted, changes: OrderChange[], pri
 }
 export const noticeText = (kind: "confirmed" | "changed", name: string, receipt: Counted & Pick<Receipt, "located">, changes: OrderChange[], token: string, prices: PriceChange[] = []) => kind === "changed"
   ? changedText(name, receipt, changes, prices, token)
-  : `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} Aquí está tu prefactura: ${receiptLink(token)}${receipt.located === false ? `\n\nSi todavía no lo has hecho, envíanos la ubicación donde lo vas a recibir: ${publicSite()}/ubicacion/${token}` : ""}\n\nGracias por comprar en Winkel.`;
+  : `Hola, ${name}. ${noticeSummary(kind, receipt, changes)} Aquí está tu pre-factura: ${receiptLink(token)}${receipt.located === false ? `\n\nSi todavía no lo has hecho, envíanos la ubicación donde lo vas a recibir: ${publicSite()}/ubicacion/${token}` : ""}\n\nGracias por comprar en Winkel.`;
 
 /** A quien tiene un apartado se le dice qué precio cambió, sin mandarle factura. */
 export const priceSummary = (number: number, total: number, prices: PriceChange[]) =>
@@ -135,7 +135,7 @@ export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "tota
 export const accountText = (name: string, receipt: Parameters<typeof accountSummary>[0], token: string) =>
   `Hola, ${name}. ${accountSummary(receipt)}\n\nPor favor, revisa que todo esté en orden. Si todo está bien, confirma tu pedido en este enlace para darle salida: ${receiptLink(token)}\n\nAl confirmar, ahí mismo podrás enviarnos la ubicación donde lo vas a recibir.\n\nGracias por comprar en Winkel.`;
 
-/** La factura o prefactura que manda el delivery desde su lista. */
+/** La factura o pre-factura que manda el delivery desde su lista. */
 export function invoiceSummary(receipt: Pick<Receipt, "number" | "invoice_number" | "total" | "paid" | "credit">) {
   const due = receiptDue(receipt);
   return receipt.invoice_number !== null
@@ -168,7 +168,7 @@ export function receiptTicket(receipt: Receipt) {
   for (const promotion of receipt.promotions) if (promotion.amount > 0) totals.push({ label: promotion.name.toLocaleUpperCase("es"), amount: `-${plainAmount(promotion.amount)}` });
   if (Number(receipt.discount) > 0) totals.push({ label: "DESCUENTO", amount: `-${plainAmount(Number(receipt.discount))}` });
   if (Number(receipt.coupon_discount ?? 0) > 0) totals.push({ label: `CUPÓN ${receipt.coupon_code}`, amount: `-${plainAmount(Number(receipt.coupon_discount))}` });
-  if (Number(receipt.points_used ?? 0) > 0) totals.push({ label: "PUNTOS USADOS", amount: `-${plainAmount(Number(receipt.points_used))}` });
+  if (Number(receipt.points_used ?? 0) > 0) totals.push({ label: "WINKY PUNTOS USADOS", amount: `-${plainAmount(Number(receipt.points_used))}` });
   totals.push({ label: "ITBIS", amount: plainAmount(0) });
   // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
   if (!reserved || shipping > 0) totals.push({ label: "FLETE", amount: shipping > 0 ? plainAmount(shipping) : "GRATIS" });

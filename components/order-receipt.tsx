@@ -9,7 +9,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const storePhone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
 
-/** La prefactura que el cliente abre desde WhatsApp o su correo; al entregarse, su factura. */
+/** La pre-factura que el cliente abre desde WhatsApp o su correo; al entregarse, su factura. */
 export default function OrderReceipt({ token }: { token: string }) {
   const [receipt, setReceipt] = useState<Receipt | null | "failed">();
 
@@ -21,7 +21,7 @@ export default function OrderReceipt({ token }: { token: string }) {
     if (!/^[0-9a-f-]{36}$/i.test(token)) return setReceipt(null);
     if (!supabase) return setReceipt("failed");
     void supabase.rpc("order_receipt", { p_token: token }).then(({ data, error }) => {
-      if (error) console.error("No se pudo abrir la prefactura.", error);
+      if (error) console.error("No se pudo abrir la pre-factura.", error);
       setReceipt(error ? "failed" : data as Receipt | null);
     });
   }, [token]);
@@ -30,7 +30,7 @@ export default function OrderReceipt({ token }: { token: string }) {
     return (
       <main className="receipt">
         {receipt === undefined ? <p role="status">Cargando…</p> : receipt === null
-          ? <><h1>Esta prefactura ya no está activa</h1><p>El pedido se canceló o se está cambiando. Si tienes dudas, escríbenos por WhatsApp.</p></>
+          ? <><h1>Esta pre-factura ya no está activa</h1><p>El pedido se canceló o se está cambiando. Si tienes dudas, escríbenos por WhatsApp.</p></>
           : <><h1>No se pudo abrir</h1><p>Comprueba tu conexión e inténtalo otra vez.</p><button className="staff-button" type="button" onClick={() => window.location.reload()}>Reintentar</button></>}
       </main>
     );
@@ -49,7 +49,7 @@ export default function OrderReceipt({ token }: { token: string }) {
       if (result === "confirmed" || result === "changed") {
         // Con el pedido finalizado cambian el estado, el saldo y la fecha de entrega.
         const { data, error } = await getSupabaseBrowserClient()!.rpc("order_receipt", { p_token: token });
-        if (error) console.error("No se pudo volver a cargar la prefactura.", error);
+        if (error) console.error("No se pudo volver a cargar la pre-factura.", error);
         if (data) setReceipt(data as Receipt);
         else if (result === "confirmed") setReceipt({ ...seen, status: "confirmed" });
         if (result === "changed") setErrorMessage("El total de tu pedido cambió. Revísalo otra vez y, si todo está bien, confírmalo.");

@@ -6,7 +6,10 @@ const nextConfig: NextConfig = {
   headers: async () => ["/rostro/:path*", "/lector/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),
   // Una sola dirección: la dirección oficial lleva "www". Sin "www" el navegador guarda aparte la sesión, las cuentas y el carrito.
   // Las rutas de /api no se mueven, porque otros servicios las llaman directamente.
-  redirects: async () => [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "winkel.com.do" }], destination: "https://www.winkel.com.do/:path", permanent: false }],
+  redirects: async () => [
+    // El QR de la hoja de embalaje, que viene en mayúsculas para que salga más sencillo.
+    { source: "/p/:code(\\d{13})", destination: "/admin/despacho?paquete=:code", permanent: false },
+    { source: "/:path((?!api/).*)", has: [{ type: "host", value: "winkel.com.do" }], destination: "https://www.winkel.com.do/:path", permanent: false }],
   images: {
     remotePatterns: [
       {

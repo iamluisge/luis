@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import { askOrderNotices } from "@/lib/ask-notices";
+import { productLimit } from "@/lib/limits";
+import { orderErrorText } from "@/lib/order-errors";
 import { customerName, itemName, money, type Order } from "@/lib/orders";
 import { changeReasons, type ChangeReason } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -11,6 +13,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 type Line = { variant_id: string; name: string; price: number | null; before: number; quantity: number; max: number; reason: ChangeReason | "" };
 type Found = { id: string; color: string; design: string; size: string; stock: number; inventory_products: { id: string; name: string; retail_price: number } };
 const errors: Record<string, string> = {
+  PRODUCT_LIMIT: orderErrorText("PRODUCT_LIMIT")!,
   OUT_OF_STOCK: "Ya no quedan tantas unidades disponibles.",
   LAST_ITEM: "El pedido no puede quedar vacío. Si ya no va, anúlalo.",
   AGENCY_PAID: "Este pedido ya se pagó por transferencia. Lo que quiera agregar va en un pedido nuevo.",
@@ -18,13 +21,18 @@ const errors: Record<string, string> = {
   WRONG_STATUS: "Ese pedido ya cambió de estado. Cierra y recarga la página.",
 };
 
-/** Administración cambia los artículos de un pedido confirmado; al guardar, el cliente recibe su prefactura nueva. */
+/** Hasta cuánto puede llegar: lo disponible, sin pasar del máximo por pedido. Lo que ya tenía de más se queda. */
+const roomOf = (before: number, stock: number) => Math.max(before, Math.min(before + stock, productLimit));
+
+/** Administración cambia los artículos de un pedido confirmado; al guardar, el cliente recibe su pre-factura nueva. */
 export default function EditOrder({ order, onClose, onSaved }: { order: Order; onClose: () => void; onSaved: (notice: string) => void }) {
   const [lines, setLines] = useState<Line[]>(() => order.customer_order_items.map((item) => ({ variant_id: item.variant_id, name: itemName(item), price: Number(item.unit_price), before: item.quantity, quantity: item.quantity, max: item.quantity, reason: "" })));
   const [search, setSearch] = useState("");
   const [scanned, setScanned] = useState<PhotoMatches | null>(null);
   const [lookupKey, setLookupKey] = useState(0);
   const [found, setFound] = useState<Found[]>([]);
+  /** La búsqueda por foto que ya trajo sus artículos. */
+  const [loadedFor, setLoadedFor] = useState<PhotoMatches | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -33,7 +41,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
     let active = true;
     void getSupabaseBrowserClient()?.from("inventory_variants").select("id, stock").in("id", order.customer_order_items.map((item) => item.variant_id)).then(({ data, error }) => {
       if (error) console.error("No se pudieron cargar las existencias.", error);
-      else if (active) setLines((current) => current.map((line) => ({ ...line, max: line.before + (data.find((variant) => variant.id === line.variant_id)?.stock ?? 0) })));
+      else if (active) setLines((current) => current.map((line) => ({ ...line, max: roomOf(line.before, data.find((variant) => variant.id === line.variant_id)?.stock ?? 0) })));
     });
     return () => { active = false; };
   }, [order]);
@@ -54,6 +62,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
       } else if (scanned) {
         // El de la foto va primero y, dentro de él, su color o diseño.
         const place = (variant: Found) => scanned.ids.indexOf(variant.inventory_products.id) * 2 + Number(!(scanned.photo?.id === variant.inventory_products.id && (variant.color || variant.design) === scanned.photo.color));
+        setLoadedFor(scanned);
         setFound([...data].sort((one, other) => place(one) - place(other)));
       } else setFound(data);
     }, scanned ? 0 : 300);
@@ -70,7 +79,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
     setLookupKey((current) => current + 1);
     setLines((current) => current.some((line) => line.variant_id === variant.id)
       ? current.map((line) => line.variant_id === variant.id ? { ...line, quantity: Math.min(line.max, line.quantity + 1) } : line)
-      : [...current, { variant_id: variant.id, name: itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") }), price: null, before: 0, quantity: 1, max: variant.stock, reason: "" }]);
+      : [...current, { variant_id: variant.id, name: itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") }), price: null, before: 0, quantity: 1, max: roomOf(0, variant.stock), reason: "" }]);
   }
 
   const changes = lines.filter((line) => line.quantity !== line.before);
@@ -89,7 +98,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
     }
     const result = data as { total: number; refund: number; repack: boolean };
     void askOrderNotices().then(() => window.dispatchEvent(new Event("winkel-orders")));
-    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos de clientes.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} Se le enviará la prefactura nueva.`);
+    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos de clientes.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} Se le enviará la pre-factura nueva.`);
   }
 
   return (
@@ -109,9 +118,10 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
           ))}
         </ul>
         <label className="staff-field">Agregar un artículo<input type="search" placeholder="Nombre o código de barra" value={search} onChange={(event) => { setSearch(event.target.value); setScanned(null); }} /></label>
-        <PhotoLookup key={lookupKey} disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); }} />
+        <PhotoLookup key={lookupKey} sellable disabled={busy} onFound={(matches) => { setScanned(matches); setSearch(""); }} />
         {scanned && found.length > 0 && <p className="voucher-good" role="status">{scanned.exactIds.length > 0 ? "Es este artículo. Tócalo para agregarlo." : "No encontramos el mismo, pero estos se parecen."}</p>}
         {scanned?.ids.length === 0 && <p className="voucher-warning">No encontramos ese artículo ni uno parecido.</p>}
+        {scanned && scanned.ids.length > 0 && loadedFor === scanned && found.length === 0 && <p className="voucher-warning">Ese artículo está agotado.</p>}
         {found.length > 0 && <ul className="route-found">{found.map((variant) => <li key={variant.id}><button type="button" onClick={() => add(variant)}>{scanned?.photo?.id === variant.inventory_products.id && (variant.color || variant.design) === scanned.photo.color && <span className="staff-pill is-route">El de la foto</span>} {itemName({ product_name: variant.inventory_products.name, option_name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") })} · quedan {variant.stock}</button></li>)}</ul>}
         {search.trim().length >= 2 && found.length === 0 && <p>No hay artículos disponibles con ese nombre.</p>}
         <p>Lo «no disponible» o «dañado» no vuelve a las existencias. Si la falta es de la tienda, el cliente conserva su precio, su descuento y su envío.</p>

@@ -49,7 +49,9 @@ export default function AdminPhotoSearch() {
       console.error("No se pudieron cargar los productos de la foto.", error);
       return setErrorMessage("No se pudieron cargar los productos. Inténtalo otra vez.");
     }
-    setProducts(found.ids.flatMap((id) => data.find((product) => product.id === id) ?? []));
+    // Primero lo que ya se puede vender y lo que queda; lo que está por completar va al final.
+    const rank = (product: Found) => product.needs_data || product.retail_price === null ? 2 : product.inventory_variants.some((variant) => variant.stock > 0) ? 0 : 1;
+    setProducts(found.ids.flatMap((id) => data.find((product) => product.id === id) ?? []).sort((one, other) => rank(one) - rank(other)));
   }
 
   const photoOf = (product: Found) => {

@@ -165,7 +165,7 @@ export default function MyOrders({ t }: { t: Translate }) {
             {Number(order.paid) > 0 && !["received", "delivered"].includes(order.status) && <small>{t("Abonaste {paid}. Te falta pagar {due}.", { paid: money(Number(order.paid)), due: money(dueOf(order)) })}</small>}
             {order.delivery_date && onTheWay.includes(order.status) && <small>🚚 {t("Fecha aproximada de entrega:")} <strong>{longDay(order.delivery_date, t("es"))}</strong></small>}
             {changesOf(order).map((change) => <small className="order-due" key={itemName(change)}>{changeText(change)}</small>)}
-            {(onTheWay.includes(order.status) || order.invoice_number) && <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">{t(order.invoice_number ? "Ver factura" : "Ver prefactura")}</a>}
+            {(onTheWay.includes(order.status) || order.invoice_number) && <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">{t(order.invoice_number ? "Ver factura" : "Ver pre-factura")}</a>}
             {order.shipping_info && <small>{t("Envío:")} {order.shipping_info}</small>}
             {order.status === "voided" && order.payment_reason && <small>{t(order.payment_reason)}</small>}
             {canResend(order) && <ResendPayment order={order} t={t} onSent={() => void load()} />}

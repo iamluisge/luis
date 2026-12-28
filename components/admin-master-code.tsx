@@ -66,7 +66,7 @@ export default function AdminMasterCode() {
               <li><strong>Vendedora:</strong> cambiar el costo de envío de un apartado.</li>
             </ul>
             <p className="master-code"><strong>{shown ? secret.code : "•".repeat(secret.code.length)}</strong><button className="staff-button is-light" type="button" onClick={() => setShown(!shown)}>{shown ? "Ocultar" : "Mostrar"}</button></p>
-            {shown && <div className="master-bars"><NumberBarcode code={secret.code} label="Código máster en barras" /><button className="staff-button is-light" type="button" disabled={printing} onClick={() => setPrinting(true)}>Imprimir tarjeta</button></div>}
+            {shown && <div className="master-bars"><NumberBarcode code={secret.code} label="Código máster en barras" /><button className="staff-button is-light" type="button" onClick={() => setPrinting(true)}>Imprimir tarjeta</button></div>}
             <p><small>Solo lo ves tú. Puesto el {shortDate(secret.changed_at)}. Quien tenga la tarjeta puede autorizar: guárdala tú. Si la prestas, se pierde o dictas el número, cambia el código y la tarjeta vieja deja de servir.</small></p>
             {notice && <p role="status"><strong>{notice}</strong></p>}
             {changing ? (

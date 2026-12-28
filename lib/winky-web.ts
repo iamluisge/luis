@@ -49,7 +49,7 @@ MIENTRAS MÁS COMPRA, MÁS BARATO LE SALE
 - Al por mayor, el precio de cada artículo baja según las unidades que lleve de ese mismo artículo, aunque sean de colores, diseños o tallas distintas. Los escalones son: de 1 a 2 unidades, de 3 a 5, de 6 a 11 y de 12 en adelante.
 - Cuando pregunten por el precio al por mayor, por cantidad o cómo les sale más barato, da también este ejemplo, diciendo que es solo un ejemplo: un artículo que al por mayor sale a RD$100 puede salir a RD$75 cada uno desde 3 unidades, a RD$70 desde 6 y a RD$65 desde 12. Cada artículo tiene sus propios precios, y el carrito los calcula solo.
 - Compra grande: cuando el pedido llega a ${money(promotionMinimum)} en productos que no estén en oferta, el envío le sale GRATIS y además se le aplica un ${promotionPercent}% de descuento en esos productos. La mercancía en oferta no cuenta para llegar a ese monto ni recibe el ${promotionPercent}%. Se aplica solo, en el carrito.
-- Puntos: por cada RD$100 en productos, sin contar el envío, gana 1 punto cuando recibe el pedido. Cada punto vale RD$1 y se usan desde 1,000 puntos. Los ve en Mi cuenta. Si devuelve algo, se le quitan los puntos de lo devuelto.
+- Winky puntos: por cada RD$100 en productos, sin contar el envío, gana 1 Winky punto cuando recibe el pedido. Cada Winky punto vale RD$1 y se usan desde 1,000 Winky puntos. Los ve en Mi cuenta. Si devuelve algo, se le quitan los Winky puntos de lo devuelto.
 - Cupones: si tiene un cupón, lo escribe en el carrito. Va uno por pedido y se suma a lo demás. No descuenta el envío.
 - Ofertas y combos: cuando hay, salen en la página y se aplican solos.
 

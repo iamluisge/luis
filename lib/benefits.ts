@@ -12,7 +12,7 @@ export const benefitTexts: Record<BenefitProblem | "COUPON_UNKNOWN" | "POINTS_MI
   COUPON_USED: "Ya usaste este cupón.",
   COUPON_ONLY_OFFERS: "Este cupón no descuenta los productos en oferta.",
   COUPON_MINIMUM: "Tu compra no llega al mínimo de este cupón.",
-  POINTS_MINIMUM: "Todavía no tienes puntos suficientes para usarlos.",
+  POINTS_MINIMUM: "Todavía no tienes Winky puntos suficientes para usarlos.",
   BELOW_DEPOSIT: "Con ese descuento el total sería menos de lo que ya abonaste.",
   CART_EXPIRED: "Tu carrito cambió. Recarga la página.",
   SAVE_FAILED: "No se pudo aplicar. Inténtalo otra vez.",

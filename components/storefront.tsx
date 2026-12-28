@@ -33,6 +33,7 @@ import { askOrderNotices } from "@/lib/ask-notices";
 import { isStaffDevice, isStorePreview } from "@/lib/staff";
 import { useCustomerPrices, wholesaleMinimum } from "@/lib/use-customer-prices";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import PhotoScan from "@/components/photo-scan";
 import { WhatsAppChat } from "@/components/whatsapp-chat";
 import { orderCharges, promotionMinimum, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
 import { isRegionCode, regionCodes, regions, translate, type Language, type RegionCode, type Translate } from "@/lib/i18n";
@@ -1071,22 +1072,17 @@ export default function Storefront() {
           </ul>
         )}
 
-        {photoPreview && (
+        {photoPreview && photoSearchState === "searching" && <PhotoScan src={photoPreview} note={t("La foto se envía a OpenAI para analizarla. Winkel no la guarda; OpenAI aplica sus propias políticas de retención.")} t={t} onCancel={clearPhotoSearch} />}
+        {photoPreview && photoSearchState !== "searching" && (
           <div className="photo-search-panel" aria-live="polite">
             <Image className="photo-search-preview" src={photoPreview} alt={t("Foto elegida para buscar artículos")} width={88} height={88} unoptimized />
             <div className="photo-search-copy">
               <span className="eyebrow">{t("BÚSQUEDA VISUAL")}</span>
               <strong>
-                {photoSearchState === "searching"
-                  ? t("Buscando artículos parecidos…")
-                  : photoSearchState === "results"
-                    ? t("Artículos que coinciden o se parecen")
-                    : t("No pudimos buscar esta foto")}
+                {t(photoSearchState === "results" ? "Artículos que coinciden o se parecen" : "No pudimos buscar esta foto")}
               </strong>
               <p>
-                {photoSearchState === "searching"
-                  ? t("Estamos comparando tu foto con los artículos de Winkel.")
-                  : photoSearchState === "results"
+                {photoSearchState === "results"
                     ? t(exactPhotoMatches.length > 0 ? "Encontramos el mismo artículo." : photoMatches.length > 0 ? "Encontramos estas opciones en la tienda." : "Por ahora no tenemos ese artículo ni uno parecido.")
                     : t("Prueba con otra foto más clara o vuelve a intentarlo.")}
               </p>
@@ -1409,7 +1405,7 @@ export default function Storefront() {
                   {reserved?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div className="subtotal-row" key={promotion.id}><span>🎁 {t(promotion.name)}</span><strong>−{formatPrice(promotion.amount)}</strong></div>)}
                   {charges.discount > 0 && <div className="subtotal-row"><span>{t("Descuento")}</span><strong>−{formatPrice(charges.discount)}</strong></div>}
                   {charges.coupon > 0 && <div className="subtotal-row"><span>{t("Cupón {code}", { code: reserved?.coupon?.code ?? "" })}</span><strong>−{formatPrice(charges.coupon)}</strong></div>}
-                  {charges.points > 0 && <div className="subtotal-row"><span>{t("Tus puntos")}</span><strong>−{formatPrice(charges.points)}</strong></div>}
+                  {charges.points > 0 && <div className="subtotal-row"><span>{t("Tus Winky puntos")}</span><strong>−{formatPrice(charges.points)}</strong></div>}
                   <div className="subtotal-row"><span>{t("Envío")}</span><strong>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : signedIn ? "Completa tus datos para verlo" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
                   {deliveryDate && delivery.method === "delivery" && <p className="cart-price-note is-active">🚚 {t("Si finalizas tu pedido hoy, te llega aproximadamente el {date}.", { date: longDay(deliveryDate, language) })}</p>}
                   {(charges.promotion || shippingRate !== null || reserved?.shipping_override != null) && <div className="subtotal-row is-total"><span>{t("Total")}</span><strong>{formatPrice(charges.total)}</strong></div>}

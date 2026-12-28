@@ -162,7 +162,7 @@ export default function AdminReports() {
             <p>Cuenta lo ya entregado, en la fecha de su factura, con descuentos, ofertas y combos restados. Las devoluciones se restan el día en que se recogieron.</p>
             <p>El envío cobrado no cuenta como ganancia: ahí no está lo que te cuesta repartir.</p>
             <p>Por ejemplo, algo que te costó RD$100 y vendes en RD$150: ganas 50% sobre el costo, y tu margen es 33.3%.</p>
-            {Number(report.coupons ?? 0) + Number(report.points ?? 0) > 0 && <p>Ya restados de las ventas: <strong>{money(Number(report.coupons))}</strong> en cupones y <strong>{money(Number(report.points))}</strong> en puntos usados.</p>}
+            {Number(report.coupons ?? 0) + Number(report.points ?? 0) > 0 && <p>Ya restados de las ventas: <strong>{money(Number(report.coupons))}</strong> en cupones y <strong>{money(Number(report.points))}</strong> en Winky puntos usados.</p>}
             {report.pending.orders > 0 && <p>Todavía por entregar: <strong>{report.pending.orders} {report.pending.orders === 1 ? "pedido confirmado" : "pedidos confirmados"} por {money(report.pending.amount)}</strong>. Entrarán en el reporte al entregarse.</p>}
           </section>
         </>

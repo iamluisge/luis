@@ -55,12 +55,12 @@ export default function CartBenefits({ cart, staff = false, disabled, earning, o
         </div>
       )}
       <p>
-        <span>⭐ {t(staff ? "Tiene {count} puntos" : "Tienes {count} puntos", { count: count(points) })}
+        <span>⭐ {t(staff ? "Tiene {count} Winky puntos" : "Tienes {count} Winky puntos", { count: count(points) })}
           <small>{cart.points_used > 0 ? t("Usando {count}: {amount} menos", { count: count(cart.points_used), amount: money(cart.points_used) }) : enough ? t("Valen {amount} de descuento", { amount: money(points) }) : t("Se pueden usar desde {minimum}. Faltan {missing}.", { minimum: count(minimum), missing: count(minimum - points) })}</small>
         </span>
-        {(enough || cart.use_points) && <button type="button" disabled={locked} onClick={() => void change(!cart.use_points, null)}>{t(cart.use_points ? "No usarlos" : "Usar puntos")}</button>}
+        {(enough || cart.use_points) && <button type="button" disabled={locked} onClick={() => void change(!cart.use_points, null)}>{t(cart.use_points ? "No usarlos" : "Usar Winky puntos")}</button>}
       </p>
-      {pointsFor(earning) > 0 && <small>{t(staff ? "Con este pedido gana {count} puntos cuando se le entregue." : "Con este pedido ganas {count} puntos cuando lo recibas.", { count: count(pointsFor(earning)) })}</small>}
+      {pointsFor(earning) > 0 && <small>{t(staff ? "Con este pedido gana {count} Winky puntos cuando se le entregue." : "Con este pedido ganas {count} Winky puntos cuando lo recibas.", { count: count(pointsFor(earning)) })}</small>}
       {errorMessage && <small className="is-error" role="alert">{errorMessage}</small>}
     </div>
   );

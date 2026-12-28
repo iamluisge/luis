@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import NewsIcon from "@/components/news-icon";
 import { reportBackground } from "@/lib/background-error";
-import { lookOf } from "@/lib/news-looks";
+import { lookOf, seenColor } from "@/lib/news-looks";
 import { shortDate } from "@/lib/orders";
 import { loadNews, newsTopics, type NewsTopic } from "@/lib/staff-news";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -52,8 +52,8 @@ export default function NewsCenter() {
     const isNew = topic.unseen > 0;
     const names = topic.items.slice(0, 3).map((item) => item.label).join(", ");
     return (
-      <li key={topic.kind} className={isNew ? "is-new" : undefined} style={{ "--look": lookOf(topic.kind).color } as CSSProperties}>
-        <NewsIcon kind={topic.kind} />
+      <li key={topic.kind} className={isNew ? "is-new" : undefined} style={{ "--look": isNew ? lookOf(topic.kind).color : seenColor } as CSSProperties}>
+        <NewsIcon kind={topic.kind} seen={!isNew} />
         <span className="news-text">
           <Link href={info.href}><strong>{info.title(topic.items.length)}</strong></Link>
           {isNew && topic.unseen < topic.items.length && <> <span className="staff-pill is-out">{topic.unseen === 1 ? "1 nuevo" : `${topic.unseen} nuevos`}</span></>}
@@ -77,7 +77,7 @@ export default function NewsCenter() {
       {topics && open.length === 0 && <p>✓ No hay nada nuevo.</p>}
       <ul>{open.map(row)}</ul>
       {seen.length > 0 && <><h3>Ya visto</h3><ul>{seen.map(row)}</ul></>}
-      {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": lookOf(topic.kind).color } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
+      {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": seenColor } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} seen /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
     </section>
   );
 }
