@@ -5,9 +5,9 @@ import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import type { Point } from "@/lib/deliveries";
 
-export type MapPin = Point & { label: string; title?: string; kind?: "start" | "approximate" };
+export type MapPin = Point & { label: string; title?: string; kind?: "start" | "approximate" | "drop" };
 
-/** Mapa de OpenStreetMap. Con "onPick", tocar el mapa elige un punto. */
+/** Mapa de OpenStreetMap. Con "onPick", tocar el mapa elige un punto; el pin "drop" también se arrastra. */
 export default function LocationMap({ pins, line = false, center, zoom = 8, onPick }: { pins: MapPin[]; line?: boolean; center: Point; zoom?: number; onPick?: (point: Point) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
@@ -47,8 +47,13 @@ export default function LocationMap({ pins, line = false, center, zoom = 8, onPi
       for (const pin of shown) {
         const face = document.createElement("span");
         face.textContent = pin.label;
-        const marker = L.marker([pin.lat, pin.lng], { icon: L.divIcon({ className: `map-pin${pin.kind ? ` is-${pin.kind}` : ""}`, html: face, iconSize: [30, 30] }), alt: pin.title ?? pin.label }).addTo(layer.current);
-        if (pin.title) {
+        const drop = pin.kind === "drop";
+        const icon = drop
+          ? L.divIcon({ className: "drop-pin", html: face, iconSize: [46, 58], iconAnchor: [23, 56] })
+          : L.divIcon({ className: `map-pin${pin.kind ? ` is-${pin.kind}` : ""}`, html: face, iconSize: [30, 30] });
+        const marker = L.marker([pin.lat, pin.lng], { icon, alt: pin.title ?? pin.label, draggable: drop, autoPan: drop }).addTo(layer.current);
+        if (drop) marker.on("dragend", () => { const { lat, lng } = marker.getLatLng(); pick.current?.({ lat, lng }); });
+        if (pin.title && !drop) {
           const title = document.createElement("span");
           title.textContent = pin.title;
           marker.bindTooltip(title);

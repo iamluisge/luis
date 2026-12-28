@@ -1354,9 +1354,64 @@ body { background: #fff; }
 .share-location > button.is-light { background: #ededf0; color: #111; }
 .share-location > button:disabled { opacity: .5; cursor: default; }
 .share-location > small { color: #63636b; }
-.share-location .location-map { height: 52vh; margin: 0; }
 .share-note { padding: 11px 13px; border-radius: 10px; background: #fdf1dc; color: #7a4a00; font-size: 14px; }
 .share-error { color: #b42318; font-weight: 600; }
+.drop-pin { border: 0; background: none; }
+.drop-pin > span { position: relative; width: 40px; height: 40px; margin: 4px 3px; display: block; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: linear-gradient(135deg, #ff3b5c, #a80f2b); box-shadow: -4px 6px 14px #0008; transform: rotate(-45deg); }
+.drop-pin > span::after { position: absolute; inset: 9px; border-radius: 50%; background: #fff; content: ""; }
+.leaflet-marker-icon.drop-pin { cursor: grab; }
+.leaflet-marker-icon.drop-pin > span { animation: pin-drop .45s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes pin-drop { from { opacity: 0; transform: translateY(-46px) rotate(-45deg); } }
+body:has(.spot) { background: #07070f; }
+.spot { position: relative; isolation: isolate; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: 22px 20px 34px; display: flex; flex-direction: column; gap: 14px; color: #fff; text-align: center; }
+.spot::before { position: fixed; z-index: -1; inset: 0; background: radial-gradient(75% 45% at 0 0, #1d4ed8b8, transparent 70%), radial-gradient(80% 45% at 100% 100%, #e11d48b0, transparent 70%), #07070f; content: ""; }
+.spot-logo { width: max-content; margin: 0 auto; }
+.spot-logo img { width: 124px; height: auto; display: block; }
+.spot :is(h1, p) { margin: 0; }
+.spot h1 { color: #fff; font-size: clamp(25px, 7.2vw, 33px); line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; }
+.spot h1.is-small { font-size: 26px; }
+.spot-hello { color: #a9c4ff; font-size: 18px; font-weight: 700; }
+.spot-lead { color: #d5d7e6; font-size: 16px; line-height: 1.45; }
+.spot button { color: #fff; cursor: pointer; font: inherit; transition: transform .15s, filter .15s; }
+.spot button:active { transform: scale(.97); }
+.spot button:disabled { cursor: default; opacity: .55; }
+.spot button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.spot-beacon { position: relative; width: 170px; height: 150px; margin: 0 auto; display: grid; flex: none; place-items: center; }
+.spot-beacon i { position: absolute; bottom: 8px; left: 15px; width: 140px; height: 60px; border: 2px solid #6ea0ff; border-radius: 50%; opacity: 0; animation: spot-wave 3s ease-out infinite; }
+.spot-beacon i:nth-child(2) { border-color: #ff6f8a; animation-delay: 1s; }
+.spot-beacon i:nth-child(3) { animation-delay: 2s; }
+.spot-beacon .drop-pin { animation: spot-float 3s ease-in-out infinite; }
+.spot-beacon .drop-pin > span { width: 74px; height: 74px; margin: 0; border-width: 4px; box-shadow: 0 0 44px #ff3b5c99; }
+.spot-beacon .drop-pin > span::after { inset: 18px; }
+.spot-beacon.is-busy i { animation-duration: 1.2s; }
+.spot-beacon.is-busy i:nth-child(2) { animation-delay: .4s; }
+.spot-beacon.is-busy i:nth-child(3) { animation-delay: .8s; }
+@keyframes spot-wave { from { opacity: .9; transform: scale(.15); } to { opacity: 0; transform: scale(1.15); } }
+@keyframes spot-float { 50% { transform: translateY(-9px); } }
+.spot-options { margin-top: 8px; display: grid; gap: 14px; }
+.spot-options button { min-height: 104px; padding: 18px; display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 16px; border: 1px solid #ffffff40; border-radius: 26px; background: linear-gradient(120deg, #2563eb, #1e3a9e); box-shadow: 0 18px 38px -18px #2563eb, inset 0 1px #ffffff4d; text-align: left; }
+.spot-options button + button { background: linear-gradient(120deg, #d81e42, #8a0f2a); box-shadow: 0 18px 38px -18px #e11d48, inset 0 1px #ffffff4d; }
+.spot-options button > span:first-child { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 20px; background: #ffffff26; }
+.spot-options svg { width: 34px; height: 34px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spot-options svg .is-full { fill: #fff; stroke: none; }
+.spot-options b { display: block; font-size: 19px; line-height: 1.2; }
+.spot-options small { margin-top: 5px; display: block; font-size: 14px; }
+.spot-note, .spot-error { padding: 12px 15px; border: 1px solid #ffd27a66; border-radius: 16px; background: #3a2a0a; color: #ffe2a6; font-size: 15px; }
+.spot .spot-error { border-color: #ff8fa3; background: #4a0d1c; color: #ffdce2; font-weight: 600; }
+.spot .spot-back { min-height: 44px; padding: 0 16px; align-self: flex-start; border: 1px solid #ffffff3d; border-radius: 999px; background: #ffffff1a; font-weight: 700; }
+.spot-map { position: relative; }
+.spot-map .location-map { height: 48vh; min-height: 290px; margin: 0; border: 2px solid #ffffff59; border-radius: 26px; box-shadow: 0 24px 50px -20px #2563eb; overflow: hidden; }
+.spot-map > button { position: absolute; z-index: 1; right: 12px; bottom: 30px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #0a0a14; box-shadow: 0 6px 18px #0007; font-size: 14px; font-weight: 700; }
+.spot-map > button:disabled { opacity: 1; }
+.spot .spot-send { position: relative; min-height: 62px; border: 0; border-radius: 22px; background: #fff; color: #0a0a14; box-shadow: 0 16px 36px -14px #ffffff80; font-size: 19px; font-weight: 800; }
+.spot-privacy { margin-top: auto; padding-top: 8px; color: #b9bccf; font-size: 13px; }
+.spot-done { margin: auto 0; display: grid; justify-items: center; gap: 16px; }
+.spot-done > span { margin-bottom: 18px; width: 128px; height: 128px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #22c55e, #0f8a42); box-shadow: 0 0 0 14px #22c55e2b, 0 0 60px #22c55e80; animation: spot-pop .5s cubic-bezier(.3, 1.6, .5, 1); }
+.spot-done svg { width: 74px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; animation: spot-check .5s .25s ease-out backwards; }
+@keyframes spot-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes spot-check { from { stroke-dashoffset: 24; } }
+.spot .spot-again { min-height: 50px; padding: 0 22px; border: 1px solid #ffffff4d; border-radius: 999px; background: #ffffff1a; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .spot *, .spot-beacon i { animation: none; } }
 @media (max-width: 640px) {
   .route-order, .route-stops li { align-items: flex-start; }
   .route-order { flex-direction: column; }

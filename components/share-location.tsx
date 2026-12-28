@@ -69,32 +69,60 @@ export default function ShareLocation({ token }: { token: string }) {
   const open = request && request !== "failed" ? request : null;
   const area = open && placeOf({ ...open, latitude: null, longitude: null });
 
+  const back = () => { setChoosing(false); setPoint(null); setVague(false); setErrorMessage(""); };
+
   return (
-    <main className="share-location">
-      <Link className="share-logo" href="/" aria-label={t("Winkel, inicio")}><Image src="/winkel-logo.svg" alt="Winkel" width={680} height={220} priority /></Link>
-      {request === undefined && <p role="status">{t("Cargando…")}</p>}
-      {request === "failed" && <><h1>{t("No se pudo abrir")}</h1><p>{t("Comprueba tu conexión e inténtalo otra vez.")}</p><button type="button" onClick={() => window.location.reload()}>{t("Reintentar")}</button></>}
-      {request === null && <><h1>{t("Este enlace ya no está activo")}</h1><p>{t("El pedido ya se entregó o cambió. Si todavía lo esperas, escríbenos por WhatsApp.")}</p></>}
-      {open && sent && <><h1>{t("¡Listo, gracias!")}</h1><p role="status">{t("Ya tenemos tu ubicación para el pedido N.º {number}. El delivery te llamará al llegar.", { number: open.number })}</p><button className="is-light" type="button" onClick={() => setSent(false)}>{t("Corregir la ubicación")}</button></>}
-      {open && !sent && (
+    <main className="spot">
+      <Link className="spot-logo" href="/" aria-label={t("Winkel, inicio")}><Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority /></Link>
+      {request === undefined && <><Beacon busy /><p className="spot-lead" role="status">{t("Cargando…")}</p></>}
+      {request === "failed" && <><Beacon /><h1>{t("No se pudo abrir")}</h1><p className="spot-lead">{t("Comprueba tu conexión e inténtalo otra vez.")}</p><button className="spot-send" type="button" onClick={() => window.location.reload()}>{t("Reintentar")}</button></>}
+      {request === null && <><Beacon /><h1>{t("Este enlace ya no está activo")}</h1><p className="spot-lead">{t("El pedido ya se entregó o cambió. Si todavía lo esperas, escríbenos por WhatsApp.")}</p></>}
+      {open && sent && (
+        <section className="spot-done">
+          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
+          <h1>{t("¡Listo, gracias!")}</h1>
+          <p className="spot-lead" role="status">{t("Ya tenemos tu ubicación para el pedido N.º {number}. El delivery te llamará al llegar.", { number: open.number })}</p>
+          <button className="spot-again" type="button" onClick={() => { setSent(false); back(); }}>{t("Corregir la ubicación")}</button>
+        </section>
+      )}
+      {open && !sent && !choosing && (
         <>
-          <h1>{t("Hola, {name}", { name: open.name })}</h1>
-          <p>{t("¿Dónde vas a recibir tu pedido N.º {number}?", { number: open.number })}</p>
-          {open.sent && !choosing && <p className="share-note">{t("Ya tenemos una ubicación tuya. Envía otra solo si cambió.")}</p>}
-          {!point && <button type="button" disabled={locating} onClick={locate}>{t(locating ? "Buscando tu ubicación…" : "Estoy ahí ahora: usar mi ubicación")}</button>}
-          {!choosing && <button className="is-light" type="button" onClick={() => setChoosing(true)}>{t("No estoy ahí: marcarla en el mapa")}</button>}
-          {choosing && (
-            <>
-              <p className="share-note">{t(point ? vague ? "La señal no es exacta. Toca el mapa justo donde vas a recibir." : "¿El punto está bien? Si no, toca el mapa en el lugar correcto." : "Acerca el mapa y toca el lugar donde vas a recibir.")}</p>
-              <LocationMap pins={point ? [{ ...point, label: "●" }] : []} center={area ?? { lat: 18.8, lng: -70.2 }} zoom={area ? 13 : 8} onPick={(picked) => { setPoint(picked); setVague(false); setErrorMessage(""); }} />
-              <button type="button" disabled={!point || busy} onClick={() => void send()}>{t(busy ? "Enviando…" : "Enviar esta ubicación")}</button>
-              {point && <button className="is-light" type="button" disabled={locating} onClick={locate}>{t("Volver a leer mi ubicación")}</button>}
-            </>
-          )}
-          <small>{t("Winkel la usa solo para entregarte tus pedidos.")}</small>
+          <Beacon busy={locating} />
+          <p className="spot-hello">{t("Hola, {name}", { name: open.name })}</p>
+          <h1>{t("Enviar ubicación donde vas a recibir tu pedido N.º {number}", { number: open.number })}</h1>
+          {open.sent && <p className="spot-note">{t("Ya tenemos una ubicación tuya. Envía otra solo si cambió.")}</p>}
+          <div className="spot-options">
+            <button type="button" disabled={locating} onClick={locate}>
+              <span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" /><circle className="is-full" cx="12" cy="12" r="2.6" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg></span>
+              <span><b>{t(locating ? "Buscando tu ubicación…" : "Enviar ubicación en tiempo actual")}</b><small>{t("Si ya estás en el lugar de la entrega")}</small></span>
+            </button>
+            <button type="button" disabled={locating} onClick={() => { setErrorMessage(""); setChoosing(true); }}>
+              <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.5s7-6.4 7-11.7a7 7 0 1 0-14 0c0 5.3 7 11.7 7 11.7Z" /><circle className="is-full" cx="12" cy="9.8" r="2.5" /></svg></span>
+              <span><b>{t("Fijar ubicación en el mapa con el pin")}</b><small>{t("Si lo vas a recibir en otro lugar")}</small></span>
+            </button>
+          </div>
         </>
       )}
-      {errorMessage && <p className="share-error" role="alert">{errorMessage}</p>}
+      {open && !sent && choosing && (
+        <>
+          <button className="spot-back" type="button" onClick={back}>← {t("Volver")}</button>
+          <h1 className="is-small">{t(point ? "¿Es aquí?" : "Toca el mapa para poner el pin")}</h1>
+          <p className="spot-lead">{t(point ? vague ? "La señal no es exacta. Mueve el pin justo donde vas a recibir." : "Si no, arrastra el pin o toca el lugar correcto." : "Acerca el mapa y toca el lugar donde vas a recibir.")}</p>
+          {errorMessage && <p className="spot-error" role="alert">{errorMessage}</p>}
+          <div className="spot-map">
+            <LocationMap pins={point ? [{ ...point, label: "", title: t("Lugar de la entrega"), kind: "drop" }] : []} center={area ?? { lat: 18.8, lng: -70.2 }} zoom={area ? 13 : 8} onPick={(picked) => { setPoint(picked); setVague(false); setErrorMessage(""); }} />
+            <button type="button" disabled={locating} onClick={locate}>{t(locating ? "Buscando tu ubicación…" : "Mi ubicación actual")}</button>
+          </div>
+          <button className="spot-send" type="button" disabled={!point || busy} onClick={() => void send()}>{t(busy ? "Enviando…" : "Enviar esta ubicación")}</button>
+        </>
+      )}
+      {open && !sent && !choosing && errorMessage && <p className="spot-error" role="alert">{errorMessage}</p>}
+      {open && !sent && <small className="spot-privacy">{t("Winkel la usa solo para entregarte tus pedidos.")}</small>}
     </main>
   );
+}
+
+/** El pin con ondas de radar; con "busy" busca más rápido. */
+function Beacon({ busy = false }: { busy?: boolean }) {
+  return <div className={`spot-beacon${busy ? " is-busy" : ""}`} aria-hidden="true"><i /><i /><i /><span className="drop-pin"><span /></span></div>;
 }
