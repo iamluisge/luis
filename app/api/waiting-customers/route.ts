@@ -13,6 +13,8 @@ export async function GET(request: Request) {
   const client = token ? getSupabaseClient(token) : null;
   if (!token || !client) return jsonError("Inicia sesión.", 401);
   const { data: auth, error: authError } = await client.auth.getUser(token);
+  // Si no se pudo ni preguntar, la sesión no tiene la culpa.
+  if (authError && (!authError.status || authError.status >= 500)) return jsonError("No se pudo validar tu cuenta. Inténtalo otra vez en un momento.", 503);
   if (authError || !auth.user) return jsonError("Inicia sesión.", 401);
   const { data: profile, error } = await client.from("profiles").select("role").eq("id", auth.user.id).maybeSingle();
   if (error) {

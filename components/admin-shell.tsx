@@ -54,6 +54,12 @@ const menu: MenuItem[] = [
 const welcomeKey = "winkel-avisos-vistos";
 const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
 
+/** Quién entró, para dibujar el panel al momento al recargar. Lo que se puede ver o hacer lo decide siempre la base de datos. */
+const staffKey = (id: string) => `winkel-panel-${id}`;
+function savedStaff(id: string): Staff | null {
+  try { return JSON.parse(window.sessionStorage.getItem(staffKey(id)) ?? "null") as Staff | null; } catch { return null; }
+}
+
 const StaffContext = createContext<Staff | null>(null);
 
 export function useStaff() {
@@ -153,28 +159,34 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         return;
       }
       const { user } = data.session;
-      const { data: profile, error: profileError } = await client
-        .from("profiles")
-        .select("full_name, role, is_owner")
-        .eq("id", user.id)
-        .maybeSingle();
+      const saved = savedStaff(user.id);
+      if (saved) {
+        setEmail(user.email ?? "");
+        setStaff(saved);
+        setStatus("ready");
+      }
+      const [{ data: profile, error: profileError }, { error: installError }] = await Promise.all([
+        client.from("profiles").select("full_name, role, is_owner").eq("id", user.id).maybeSingle(),
+        client.from("staff_news_seen").select("kind").limit(1),
+      ]);
       if (!active) return;
       if (profileError) {
         console.error("No se pudo comprobar el rol del sistema interno.", profileError);
-        setStatus("unavailable");
+        if (!saved) setStatus("unavailable");
         return;
       }
       if (!isStaffRole(profile?.role)) {
+        window.sessionStorage.removeItem(staffKey(user.id));
         markStaffDevice(false);
         setStatus("forbidden");
         return;
       }
       markStaffDevice(true);
-      const { error: installError } = await client.from("staff_news_seen").select("kind").limit(1);
-      if (!active) return;
       setMissingFile(installError?.code === "PGRST205" ? "supabase/migrations/20261226200000_news_center.sql" : "");
       setEmail(user.email ?? "");
-      setStaff({ id: user.id, name: profile.full_name || user.email || "", role: profile.role, isOwner: profile.is_owner === true });
+      const now: Staff = { id: user.id, name: profile.full_name || user.email || "", role: profile.role, isOwner: profile.is_owner === true };
+      window.sessionStorage.setItem(staffKey(user.id), JSON.stringify(now));
+      setStaff((current) => current && JSON.stringify(current) === JSON.stringify(now) ? current : now);
       setStatus("ready");
     }
     void loadStaff(supabase);
@@ -237,7 +249,9 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     const refresh = () => void loadReminders().then((next) => {
       if (!active) return;
       setReminders(next);
-      setWelcomed(window.sessionStorage.getItem(welcomeKey) === storeDay());
+      // Si hay una pregunta abierta, espera a la próxima vuelta: no le sale encima.
+      const seen = window.sessionStorage.getItem(welcomeKey) === storeDay();
+      setWelcomed((hidden) => seen || (hidden && document.querySelector(".staff-dialog") !== null));
     }, (error) => reportBackground("No se pudieron cargar los avisos de hoy.", error));
     refresh();
     const timer = window.setInterval(refresh, 60_000);
@@ -258,7 +272,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const [{ data: messages, error }, topics] = await Promise.all([
         supabase.from("staff_messages").select("id, sender_name, body, inventory_variants(stock, inventory_products(name)), customers(first_name, last_name)").eq("recipient_id", staffId).is("done_at", null).order("created_at", { ascending: false }).limit(500)
           .returns<{ id: string; sender_name: string | null; body: string | null; inventory_variants: { stock: number; inventory_products: { name: string } } | null; customers: { first_name: string; last_name: string | null } | null }[]>(),
-        loadNews().catch((cause) => { reportBackground("No se pudieron cargar las noticias.", cause); return []; }),
+        loadNews(true).catch((cause) => { reportBackground("No se pudieron cargar las noticias.", cause); return []; }),
       ]);
       if (error) reportBackground("No se pudieron contar las novedades.", error);
       else if (active) {

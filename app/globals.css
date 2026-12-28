@@ -3373,3 +3373,10 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .staff-account-panel .face-access summary .face-icon { width: 21px; height: 21px; }
 .staff-account-panel .face-access > div { padding: 6px 14px 14px; }
 .staff-account-panel .face-access ul { padding: 0; }
+
+/* El vidrio borroso hace lentos a los teléfonos: ahí van con color liso. */
+@media (max-width: 900px), (pointer: coarse) {
+  .staff-topbar { background: #fffffff5; backdrop-filter: none; }
+  .staff-app .staff-dialog { background: #07070ccc; backdrop-filter: none; }
+  .trip-stats span { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
+import { reportBackground } from "@/lib/background-error";
 import { loadWaiting } from "@/lib/staff-news";
 import type { WaitingCustomer } from "@/lib/waiting";
 
@@ -36,7 +37,7 @@ export default function AdminWaiting() {
       setCustomers(await loadWaiting(fresh));
       setErrorMessage("");
     } catch (error) {
-      console.error("No se pudieron cargar los clientes que esperan.", error);
+      reportBackground("No se pudieron cargar los clientes que esperan.", error);
       setErrorMessage(error instanceof Error ? error.message : "No se pudieron cargar los clientes. Inténtalo otra vez.");
     }
     setBusy(false);

@@ -1,4 +1,4 @@
-import { reportBackground } from "@/lib/background-error";
+import { reportBackground, TemporaryError } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import type { WaitingCustomer } from "@/lib/waiting";
 
@@ -32,15 +32,28 @@ let waiting: { at: number; list: Promise<WaitingCustomer[]> } | null = null;
 export function loadWaiting(fresh = false) {
   if (!waiting || fresh || Date.now() - waiting.at > 180_000) {
     const list = (async () => {
-      const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const response = await fetch(`/api/waiting-customers${fresh ? "?fresh" : ""}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" })
-        .catch(() => { throw new Error("No hay conexión con la tienda en este momento. Se intentará otra vez solo."); });
+      const { auth } = getSupabaseBrowserClient()!;
+      const ask = (token: string) => fetch(`/api/waiting-customers${fresh ? "?fresh" : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
+        .catch(() => { throw new TemporaryError("No hay conexión con la tienda en este momento. Se intentará otra vez solo."); });
+      const renewing = "Se está renovando tu sesión. Se intentará otra vez solo.";
+      const { data } = await auth.getSession();
+      // Sin sesión a mano, casi siempre es que la computadora acaba de despertar.
+      if (!data.session) throw new TemporaryError(renewing);
+      let response = await ask(data.session.access_token);
+      if (response.status === 401) {
+        const { data: renewed } = await auth.refreshSession();
+        if (!renewed.session) throw new TemporaryError(renewing);
+        response = await ask(renewed.session.access_token);
+        if (response.status === 401) throw new TemporaryError(renewing);
+      }
       const result = await response.json().catch(() => ({})) as { customers?: WaitingCustomer[]; error?: string };
-      if (!result.customers) throw new Error(result.error ?? "No se pudieron leer las conversaciones. Inténtalo otra vez.");
+      if (!result.customers) throw new (response.status >= 500 ? TemporaryError : Error)(result.error ?? "No se pudieron leer las conversaciones. Inténtalo otra vez.");
       return result.customers;
     })();
-    waiting = { at: Date.now(), list };
-    list.catch(() => {});
+    const asked = { at: Date.now(), list };
+    waiting = asked;
+    // Una falla no se guarda los 3 minutos: se pregunta otra vez a los 30 segundos.
+    list.catch(() => { asked.at = Date.now() - 150_000; });
   }
   return waiting.list;
 }
@@ -51,8 +64,17 @@ async function topicOf(kind: string, items: NewsTopic["items"]): Promise<NewsTop
   if (error) throw error;
   return { kind, items, unseen: items.filter((item) => !seen?.keys?.includes(item.key)).length, seen_at: seen?.seen_at ?? null };
 }
-async function waitingTopic(): Promise<NewsTopic> {
-  const items = (await loadWaiting()).map((customer) => ({ key: `${customer.id}:${customer.since}`, label: customer.name }));
+/** Lo último que se supo de WhatsApp. */
+let lastWaiting: WaitingCustomer[] | null = null;
+/** WhaTicket puede tardar un minuto: las demás noticias no lo esperan. Sale lo último que se supo, y al llegar lo nuevo se avisa para ponerlo. */
+async function waitingTopic(): Promise<NewsTopic | null> {
+  const before = lastWaiting;
+  const asked = loadWaiting().then((list) => { lastWaiting = list; return list; });
+  const now = await Promise.race([asked, new Promise<null>((resolve) => window.setTimeout(resolve, 300, null))]);
+  if (!now) void asked.then((list) => { if (JSON.stringify(list) !== JSON.stringify(before)) window.dispatchEvent(new Event("winkel-news")); }, (error: unknown) => reportBackground("No se pudieron leer los clientes que esperan.", error));
+  const list = now ?? before;
+  if (!list) return null;
+  const items = list.map((customer) => ({ key: `${customer.id}:${customer.since}`, label: customer.name }));
   return { kind: "waiting", items, unseen: items.length, seen_at: null };
 }
 /** Los cambios que el cliente pidió solo, sin una vendedora. */
@@ -87,8 +109,31 @@ async function excusesTopic(): Promise<NewsTopic> {
   return { kind: "excuses", items, unseen: items.length, seen_at: null };
 }
 
-export async function loadNews(): Promise<NewsTopic[]> {
-  const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_news");
+/** Quién es el administrador principal no cambia mientras se trabaja: se pregunta una vez por persona. */
+let owner: { id: string; is: Promise<boolean> } | null = null;
+async function isOwner() {
+  const supabase = getSupabaseBrowserClient()!;
+  const { data: auth } = await supabase.auth.getSession();
+  const id = auth.session?.user.id ?? "";
+  if (owner?.id !== id) {
+    owner = { id, is: (async () => {
+      const { data, error } = await supabase.from("profiles").select("is_owner").eq("id", id).maybeSingle<{ is_owner: boolean }>();
+      if (error) owner = null;
+      return data?.is_owner === true;
+    })() };
+  }
+  return owner.is;
+}
+
+/** El panel y Novedades la piden casi a la vez: se comparte la misma respuesta. */
+let latest: { at: number; news: Promise<NewsTopic[]> } | null = null;
+export function loadNews(shared = false): Promise<NewsTopic[]> {
+  if (!shared || !latest || Date.now() - latest.at > 1000) latest = { at: Date.now(), news: readNews() };
+  return latest.news;
+}
+
+async function readNews(): Promise<NewsTopic[]> {
+  const [{ data, error }, owns] = await Promise.all([getSupabaseBrowserClient()!.rpc("staff_news"), isOwner()]);
   if (error) throw error;
   const all = data as NewsTopic[];
   // «dispatch» solo les llega a quienes empacan: a los demás no se les avisa de un pedido confirmado.
@@ -97,12 +142,11 @@ export async function loadNews(): Promise<NewsTopic[]> {
   const topics = all.filter((topic) => topic.kind !== "dispatch" && (packs || topic.kind !== "confirmed"));
   const has = (kind: string) => topics.some((topic) => topic.kind === kind);
   // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
-  const { data: auth } = await getSupabaseBrowserClient()!.auth.getSession();
-  const { data: me } = await getSupabaseBrowserClient()!.from("profiles").select("is_owner").eq("id", auth.session?.user.id ?? "").maybeSingle<{ is_owner: boolean }>();
-  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : []), ...(me?.is_owner ? [excusesTopic()] : [])]);
+  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : []), ...(owns ? [excusesTopic()] : [])]);
   for (const result of extra) {
-    if (result.status === "fulfilled") topics.push(result.value);
-    else reportBackground("No se pudo cargar una de las noticias.", result.reason);
+    if (result.status === "fulfilled") {
+      if (result.value) topics.push(result.value);
+    } else reportBackground("No se pudo cargar una de las noticias.", result.reason);
   }
   const order = Object.keys(newsTopics);
   return topics.filter((topic) => topic.kind in newsTopics).sort((first, second) => order.indexOf(first.kind) - order.indexOf(second.kind));

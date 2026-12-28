@@ -52,6 +52,8 @@ export default function ChangeStatus({ orders, onClose, onDone }: { orders: Orde
   const [info, setInfo] = useState("");
   const [done, setDone] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** Anular, cancelar y eliminar se preguntan otra vez antes de hacerlo. */
+  const [sure, setSure] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
   const status = orders[0].status;
   const several = left.length > 1;
@@ -79,6 +81,7 @@ export default function ChangeStatus({ orders, onClose, onDone }: { orders: Orde
 
   async function save() {
     if (!supabase || !next) return;
+    setSure(false);
     setBusy(true);
     setFailures([]);
     const failed: Order[] = [];
@@ -105,6 +108,24 @@ export default function ChangeStatus({ orders, onClose, onDone }: { orders: Orde
     setFailures(texts);
   }
 
+  if (sure && next) {
+    const verb = next === "cancelled" ? "cancelar" : status === "reserved" ? "eliminar" : "anular";
+    return (
+      <div className="staff-dialog" onKeyDown={(event) => { if (event.key === "Escape") setSure(false); }}>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="sure-title">
+          <h2 id="sure-title">¿Seguro que deseas {verb} {several ? <>estos {left.length} pedidos</> : <>el pedido N.º {left[0].number}</>}?</h2>
+          {several && <p>{left.map((order) => `N.º ${order.number}`).join(", ")}</p>}
+          <p>{status === "reserved" ? "Los artículos vuelven a las existencias. No se puede deshacer." : explains[next]}</p>
+          {refund > 0 && <p className="order-due">Ya hay {money(refund)} pagados: coordina la devolución.</p>}
+          <div className="staff-form-buttons">
+            <button className="staff-button" type="button" onClick={() => void save()}>Aceptar</button>
+            <button className="staff-button is-light" type="button" autoFocus onClick={() => setSure(false)}>Cancelar</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="staff-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="status-title">
@@ -121,7 +142,7 @@ export default function ChangeStatus({ orders, onClose, onDone }: { orders: Orde
         {next === "shipped" && <label className="staff-field">Agencia y número de guía<input maxLength={200} disabled={busy} value={info} onChange={(event) => setInfo(event.target.value)} /></label>}
         {failures.length > 0 && <div className="staff-error" role="alert">{done > 0 && <p>{done === 1 ? "Se cambió 1 pedido." : `Se cambiaron ${done} pedidos.`} Estos no:</p>}{failures.map((text) => <p key={text}>{text}</p>)}</div>}
         <div className="staff-form-buttons">
-          <button className="staff-button" type="button" disabled={busy || !next || (asksPackages && !(Number(packages) >= 1 && Number(packages) <= 200))} onClick={() => void save()}>{busy ? "Un momento…" : "Aceptar"}</button>
+          <button className="staff-button" type="button" disabled={busy || !next || (asksPackages && !(Number(packages) >= 1 && Number(packages) <= 200))} onClick={() => removes ? setSure(true) : void save()}>{busy ? "Un momento…" : "Aceptar"}</button>
           <button className="staff-button is-light" type="button" autoFocus disabled={busy} onClick={onClose}>Cancelar</button>
         </div>
       </div>

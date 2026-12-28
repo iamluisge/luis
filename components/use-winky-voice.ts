@@ -131,6 +131,8 @@ export async function arrive({ arrival, active, audible, say, show }: { arrival:
   const loading = loadArrival(arrival).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
   await Promise.all([afterGreeting(active), drawingReady()]);
   await whenVisible();
+  // Con una pregunta abierta espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.
+  while (arrival !== "policia" && active() && document.querySelector(".staff-dialog")) await wait(500);
   if (!active()) return;
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(5000).then(() => null)]), Promise.race([audible().then(() => true), wait(600).then(() => false)])]);
   if (!active()) return;

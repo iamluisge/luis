@@ -23,12 +23,14 @@ export default function NewsCenter() {
     setErrorMessage("No se pudieron cargar las noticias. Recarga la página.");
   }), []);
   useEffect(() => {
-    void load();
+    void loadNews(true).then(setTopics, () => load());
     const timer = window.setInterval(load, 60_000);
     window.addEventListener("focus", load);
+    window.addEventListener("winkel-news", load);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", load);
+      window.removeEventListener("winkel-news", load);
     };
   }, [load]);
 
@@ -41,7 +43,7 @@ export default function NewsCenter() {
       console.error("No se pudo marcar la noticia.", error);
       return setErrorMessage("No se pudo marcar como vista. Inténtalo otra vez.");
     }
-    await load();
+    // Con esto se ponen al día esta lista y el aviso de arriba.
     window.dispatchEvent(new Event("winkel-news"));
   }
 
@@ -85,7 +87,7 @@ export default function NewsCenter() {
       <ul>{open.map(row)}</ul>
       {seen.length > 0 && <><h3>Ya visto</h3><ul>{seen.map(row)}</ul></>}
       {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": seenColor } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} seen /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
-      {judging && <ExcusesDialog onClose={() => setJudging(false)} onChanged={() => { void load(); window.dispatchEvent(new Event("winkel-news")); }} />}
+      {judging && <ExcusesDialog onClose={() => setJudging(false)} onChanged={() => window.dispatchEvent(new Event("winkel-news"))} />}
     </section>
   );
 }

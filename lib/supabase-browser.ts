@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { limitedFetch } from "@/lib/limited-fetch";
 
 const rememberKey = "winkel-remember-session";
 const accountsKey = "winkel-saved-accounts";
@@ -106,6 +107,7 @@ export function getSupabaseBrowserClient() {
 
   client = url && key
     ? createClient(url, key, {
+        global: { fetch: limitedFetch },
         auth: {
           autoRefreshToken: true,
           detectSessionInUrl: true,

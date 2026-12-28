@@ -157,6 +157,8 @@ export default function AdminSettlements() {
     if (error) {
       console.error("No se pudo recibir el pedido.", error);
       setErrorMessage(error.message.includes("WRONG_STATUS") ? "Algún pedido cambió. Pulsa Actualizar y revísalo otra vez." : "No se pudo guardar. Inténtalo otra vez.");
+      // El aviso sale arriba y el botón está abajo: sin esto parece que no pasó nada.
+      window.scrollTo({ top: 0 });
     } else setNotice(`${receiving.length === 1 ? `Pedido ${receiving[0].number} recibido` : `${receiving.length} pedidos recibidos`} en la tienda. Ya no ${receiving.length === 1 ? "está" : "están"} en la lista del delivery: decide en Pedidos si ${receiving.length === 1 ? "sale" : "salen"} otra vez o ${receiving.length === 1 ? "se cancela" : "se cancelan"}.`);
     setReceiving(null);
     window.dispatchEvent(new Event("winkel-orders"));
