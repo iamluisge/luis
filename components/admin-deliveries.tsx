@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useStaff } from "@/components/admin-shell";
 import LocationRequests from "@/components/location-requests";
 import { OffWayDialog, OnWayDialog, OnWayStrip } from "@/components/on-way";
+import { loadRevoked, type Revoked } from "@/components/revoke-collection";
 import RoutePlan from "@/components/route-plan";
 import RoutesToValidate from "@/components/routes-to-validate";
 import DangerNote from "@/components/danger-note";
@@ -36,6 +37,8 @@ export default function AdminDeliveries() {
   /** Lo que el cliente le dio en efectivo. */
   const [given, setGiven] = useState("");
   const [delivered, setDelivered] = useState<Delivered[]>([]);
+  /** Facturas que administración revocó y falta decir qué pasó. */
+  const [revoked, setRevoked] = useState<Revoked[]>([]);
   /** El que se acaba de entregar: se pregunta si le manda otra vez la factura. */
   const [finished, setFinished] = useState<{ id: string; number: number; invoice: number; customer: string; change: number; phone: string | null } | null>(null);
   const [sending, setSending] = useState("");
@@ -65,6 +68,7 @@ export default function AdminDeliveries() {
       setDeliveries(tripOrder((data as Delivery[]).filter((delivery) => delivery.dispatched !== false)));
       setErrorMessage((current) => current === loadFailed ? "" : current);
     }
+    setRevoked(await loadRevoked());
     const { data: done, error: doneError } = await supabase.rpc("my_delivered_today");
     if (doneError) reportBackground("No se pudieron cargar los pedidos entregados hoy.", doneError);
     else setDelivered(done as Delivered[]);
@@ -215,6 +219,20 @@ export default function AdminDeliveries() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !open && !finished && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!deliveries && !errorMessage && <p>Cargando…</p>}
+      {revoked.map((item) => {
+        const delivery = deliveries?.find(({ id }) => id === item.order_id);
+        return delivery && (
+          <section className="staff-card trip-revoked" key={item.order_id} aria-label={`Factura revocada del pedido ${item.number}`}>
+            <h2>¿Qué pasó con el pedido de {delivery.customer}?</h2>
+            <p>Administración revocó la factura {invoiceName(item.invoice_number)} del pedido N.º {item.number}{Number(item.cash) > 0 && <> y quitó {money(Number(item.cash))} de tu cuadre</>}. Motivo: {item.reason}</p>
+            <div>
+              <button type="button" disabled={busy} onClick={() => start(delivery, "failed")}>No se entregó</button>
+              <button type="button" disabled={busy} onClick={() => void defer(delivery, true)}>Lo entrego al retorno</button>
+              <button type="button" disabled={busy} onClick={() => start(delivery, "cash")}>Sí lo entregué</button>
+            </div>
+          </section>
+        );
+      })}
       <OnWayStrip deliveries={deliveries} driver={staff.name} onChange={load} />
       <RoutesToValidate staffId={staff.id} refresh={deliveries} />
       {deliveries && <RoutePlan deliveries={deliveries} onChange={load} />}

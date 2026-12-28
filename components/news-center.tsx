@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import ExcusesDialog from "@/components/excuses-dialog";
 import NewsIcon from "@/components/news-icon";
 import { reportBackground } from "@/lib/background-error";
 import { lookOf, seenColor } from "@/lib/news-looks";
@@ -13,6 +14,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 export default function NewsCenter() {
   const [topics, setTopics] = useState<NewsTopic[] | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Viendo las justificaciones por inactividad. */
+  const [judging, setJudging] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   const load = useCallback(() => loadNews().then((next) => { setTopics(next); setErrorMessage(""); }, (error) => {
@@ -50,19 +53,23 @@ export default function NewsCenter() {
   function row(topic: NewsTopic) {
     const info = newsTopics[topic.kind];
     const isNew = topic.unseen > 0;
-    const names = topic.items.slice(0, 3).map((item) => item.label).join(", ");
+    // Alguien puede tener varias: su nombre sale una sola vez.
+    const labels = topic.kind === "excuses" ? [...new Set(topic.items.map((item) => item.label))] : topic.items.map((item) => item.label);
+    const names = labels.slice(0, 3).join(", ");
     return (
       <li key={topic.kind} className={isNew ? "is-new" : undefined} style={{ "--look": isNew ? lookOf(topic.kind).color : seenColor } as CSSProperties}>
         <NewsIcon kind={topic.kind} seen={!isNew} />
         <span className="news-text">
           <Link href={info.href}><strong>{info.title(topic.items.length)}</strong></Link>
           {isNew && topic.unseen < topic.items.length && <> <span className="staff-pill is-out">{topic.unseen === 1 ? "1 nuevo" : `${topic.unseen} nuevos`}</span></>}
-          <small>{names}{topic.items.length > 3 && ` y ${topic.items.length - 3} más`}</small>
+          <small>{names}{labels.length > 3 && ` y ${labels.length - 3} más`}</small>
           {info.stays && <small>{info.stays}</small>}
           {!isNew && topic.seen_at && <small>Lo viste el {shortDate(topic.seen_at)}. Sigue pendiente.</small>}
         </span>
         <span className="payment-actions">
-          <Link className={`staff-button${isNew ? "" : " is-light"}`} href={info.href}>{info.action}</Link>
+          {topic.kind === "excuses"
+            ? <button className="staff-button" type="button" onClick={() => setJudging(true)}>{topic.items.length === 1 ? info.action : "Ver justificaciones"}</button>
+            : <Link className={`staff-button${isNew ? "" : " is-light"}`} href={info.href}>{info.action}</Link>}
           {!info.stays && <button className="staff-button is-light" type="button" disabled={busy} aria-label={`${isNew ? "Marcar como visto" : "Marcar sin leer"}: ${info.clear}`} onClick={() => void mark([topic], isNew)}>{isNew ? "Marcar como visto" : "Marcar sin leer"}</button>}
         </span>
       </li>
@@ -78,6 +85,7 @@ export default function NewsCenter() {
       <ul>{open.map(row)}</ul>
       {seen.length > 0 && <><h3>Ya visto</h3><ul>{seen.map(row)}</ul></>}
       {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": seenColor } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} seen /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
+      {judging && <ExcusesDialog onClose={() => setJudging(false)} onChanged={() => { void load(); window.dispatchEvent(new Event("winkel-news")); }} />}
     </section>
   );
 }

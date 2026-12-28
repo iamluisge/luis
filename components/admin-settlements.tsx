@@ -6,6 +6,7 @@ import { ReturnRow } from "@/components/admin-returns";
 import { DeliveryExpenseList, NewDeliveryExpense, type DeliveryExpense } from "@/components/delivery-expenses";
 import { DeliveryDepositList, NewDeliveryDeposit, type DeliveryDeposit } from "@/components/delivery-deposits";
 import ProofPhoto from "@/components/proof-photo";
+import RevokeCollection, { loadRevoked, type Revoked } from "@/components/revoke-collection";
 import { attemptText, type Attempt } from "@/lib/deliveries";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import type { ReturnRequest } from "@/lib/returns";
@@ -23,11 +24,11 @@ const sum = (rows: Row[], key: "cash" | "transfer" | "deposit" | "total") => Mat
 // El día en República Dominicana, como "2026-12-26".
 const dayOf = (date: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date(date));
 
-function Invoices({ rows }: { rows: Row[] }) {
+function Invoices({ rows, onRevoke }: { rows: Row[]; onRevoke?: (row: Row) => void }) {
   return (
     <div className="settlement-table">
       <table>
-        <thead><tr><th>Factura</th><th>Cobrado</th><th>Cliente</th><th>Pago</th><th>Efectivo</th><th>Transferencia</th><th>Abonos antes</th><th>Total</th></tr></thead>
+        <thead><tr><th>Factura</th><th>Cobrado</th><th>Cliente</th><th>Pago</th><th>Efectivo</th><th>Transferencia</th><th>Abonos antes</th><th>Total</th>{onRevoke && <th aria-label="Revocar" />}</tr></thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
@@ -39,10 +40,11 @@ function Invoices({ rows }: { rows: Row[] }) {
               <td data-label="Transferencia">{money(Number(row.transfer))}</td>
               <td data-label="Abonos antes">{money(Number(row.deposit))}</td>
               <td data-label="Total">{money(Number(row.total))}</td>
+              {onRevoke && <td className="settlement-revoke" data-label=""><button type="button" aria-label={`Revocar la factura ${invoiceName(row.invoice_number)} de ${row.customer}`} onClick={() => onRevoke(row)}>Revocar</button></td>}
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><td data-label="">Total · {rows.length} {rows.length === 1 ? "factura" : "facturas"}</td><td /><td /><td /><td data-label="Efectivo">{money(sum(rows, "cash"))}</td><td data-label="Transferencia">{money(sum(rows, "transfer"))}</td><td data-label="Abonos antes">{money(sum(rows, "deposit"))}</td><td data-label="Total">{money(sum(rows, "total"))}</td></tr></tfoot>
+        <tfoot><tr><td data-label="">Total · {rows.length} {rows.length === 1 ? "factura" : "facturas"}</td><td /><td /><td /><td data-label="Efectivo">{money(sum(rows, "cash"))}</td><td data-label="Transferencia">{money(sum(rows, "transfer"))}</td><td data-label="Abonos antes">{money(sum(rows, "deposit"))}</td><td data-label="Total">{money(sum(rows, "total"))}</td>{onRevoke && <td />}</tr></tfoot>
       </table>
     </div>
   );
@@ -62,6 +64,9 @@ export default function AdminSettlements() {
   /** Si el delivery está entregando efectivo. Nulo hasta que se elige. */
   const [givesCash, setGivesCash] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
+  const [revoking, setRevoking] = useState<Row | null>(null);
+  /** Facturas revocadas que el delivery todavía no ha explicado. */
+  const [revoked, setRevoked] = useState<Revoked[]>([]);
   const [seen, setSeen] = useState<Undelivered | null>(null);
   /** Pedidos que el delivery está devolviendo, por confirmar. */
   const [receiving, setReceiving] = useState<Undelivered[] | null>(null);
@@ -95,17 +100,28 @@ export default function AdminSettlements() {
   const load = useCallback(async () => {
     if (!supabase || (isAdmin && !driver)) return;
     const request = ++lastRequest.current;
-    const { data, error } = await supabase.rpc("delivery_report", { p_driver: driver || null });
+    const [{ data, error }, unexplained] = await Promise.all([supabase.rpc("delivery_report", { p_driver: driver || null }), loadRevoked(driver)]);
     if (request !== lastRequest.current) return;
     if (error) {
       console.error("No se pudo cargar el cuadre.", error);
       setErrorMessage("No se pudo cargar el cuadre. Recarga la página.");
-    } else setReport(data as Report);
+    } else {
+      setReport(data as Report);
+      setRevoked(unexplained);
+    }
   }, [driver, isAdmin, supabase]);
 
   useEffect(() => {
     if (canUse) void load();
   }, [canUse, load]);
+
+  // Mientras el delivery no diga qué pasó con lo revocado, mira cada poco si ya lo marcó.
+  const waiting = revoked.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [load, waiting]);
 
   if (!canUse) return <p>Tu puesto no tiene acceso a los cuadres.</p>;
 
@@ -182,7 +198,7 @@ export default function AdminSettlements() {
       )}
       {isAdmin && (
         <section className="staff-card settlement-filters">
-          <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setReport(null); setNotice(""); setErrorMessage(""); setReceived(""); setGivesCash(null); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
+          <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setReport(null); setRevoked([]); setNotice(""); setErrorMessage(""); setReceived(""); setGivesCash(null); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
           <label className="staff-field">Cobrado hasta (opcional)<input type="date" value={until} onChange={(event) => setUntil(event.target.value)} /></label>
         </section>
       )}
@@ -199,7 +215,8 @@ export default function AdminSettlements() {
               <span>Sin entregar<strong>{report.undelivered.length}</strong></span>
             </div>
             {balance < 0 && <p className="voucher-warning">Los gastos y depósitos confirmados pasan de lo cobrado: {isAdmin ? "la tienda le debe al delivery" : "la tienda te debe"} <strong>{money(-balance)}</strong>.</p>}
-            {pending.length === 0 ? <p>No hay pedidos cobrados por entregar a la tienda.</p> : <Invoices rows={pending} />}
+            {pending.length === 0 ? <p>No hay pedidos cobrados por entregar a la tienda.</p> : <Invoices rows={pending} onRevoke={isAdmin ? (row) => { setNotice(""); setErrorMessage(""); setRevoking(row); } : undefined} />}
+            {waiting && <p className="voucher-warning" role="status">{isAdmin ? "Falta que el delivery marque en Mis entregas qué pasó con" : "Marca en Mis entregas qué pasó con"} {revoked.length === 1 ? "el pedido" : "los pedidos"} {revoked.map(({ number }) => `N.º ${number}`).join(", ")}: {revoked.length === 1 ? "su factura se revocó" : "sus facturas se revocaron"}.</p>}
           </section>
           {(!isAdmin || receipts.length + unreviewed.length > 0) && (
             <section className="staff-card">
@@ -230,7 +247,7 @@ export default function AdminSettlements() {
               <h2>Pedidos sin entregar</h2>
               {report.undelivered.some((order) => !order.attempt) && <p className="voucher-warning">{isAdmin ? "Hay pedidos sin reportar por qué no se entregaron." : "Si no pudiste entregar alguno, márcalo como No entregado en Mis entregas."}</p>}
               <ul className="staff-list">
-                {report.undelivered.map((order) => <li key={order.id}><span><strong>N.º {order.number} · {order.customer}</strong><small>{order.attempt ? `${attemptText(order.attempt)} · ${shortDate(order.attempt.created_at)}` : order.dispatched === false ? "Todavía en la tienda" : "Sin reportar"}</small></span><span className="staff-row-buttons">{order.attempt?.photo_path && <button className="staff-button is-light" type="button" onClick={() => setSeen(order)}>Ver captura</button>}{isAdmin && (order.attempt || order.dispatched) && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setReceiving([order]); }}>Recibido en la tienda</button>}</span></li>)}
+                {report.undelivered.map((order) => <li key={order.id}><span><strong>N.º {order.number} · {order.customer}</strong><small>{order.attempt ? `${attemptText(order.attempt)} · ${shortDate(order.attempt.created_at)}` : order.dispatched === false ? "Todavía en la tienda" : revoked.some((item) => item.order_id === order.id) ? "Factura revocada: falta que el delivery marque qué pasó" : "Sin reportar"}</small></span><span className="staff-row-buttons">{order.attempt?.photo_path && <button className="staff-button is-light" type="button" onClick={() => setSeen(order)}>Ver captura</button>}{isAdmin && (order.attempt || order.dispatched) && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setReceiving([order]); }}>Recibido en la tienda</button>}</span></li>)}
               </ul>
               {isAdmin && toReturn.length > 1 && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setReceiving(toReturn); }}>Recibir los {toReturn.length} no entregados</button>}
             </section>
@@ -253,8 +270,9 @@ export default function AdminSettlements() {
               {balance < 0 && <p className="voucher-warning">No entrega nada: hay que darle <strong>{money(-balance)}</strong>.</p>}
               {difference !== 0 && <p className="order-due" role="status">{difference < 0 ? `Faltan ${money(-difference)}.` : `Sobran ${money(difference)}.`} Quedará anotado en el cuadre.</p>}
               {toReturn.length > 0 && <p className="voucher-warning">Antes de cerrar, confirma arriba que devolvió {toReturn.length === 1 ? "el pedido no entregado" : `los ${toReturn.length} pedidos no entregados`}.</p>}
+              {waiting && <p className="voucher-warning">Antes de cerrar, el delivery debe marcar qué pasó con {revoked.length === 1 ? "el pedido revocado" : `los ${revoked.length} pedidos revocados`}. Si ya lo devolvió, pulsa arriba «Recibido en la tienda».</p>}
               {unconfirmed.length > 0 && <p className="voucher-warning">Antes de cerrar, confirma o rechaza arriba {unconfirmed.length === 1 ? "el depósito" : `los ${unconfirmed.length} depósitos`} del delivery.</p>}
-              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || cashNow === null || toReturn.length > 0 || unconfirmed.length > 0}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
+              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || cashNow === null || waiting || toReturn.length > 0 || unconfirmed.length > 0}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
             </form>
           )}
           {report.settlements.length > 0 && (
@@ -276,6 +294,7 @@ export default function AdminSettlements() {
           )}
         </>
       )}
+      {revoking && <RevokeCollection row={revoking} driver={drivers.find((item) => item.id === driver)?.full_name ?? "el delivery"} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); refresh(text); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {receiving && (
         <div className="staff-dialog">
           <div role="alertdialog" aria-modal="true" aria-labelledby="receive-title">
