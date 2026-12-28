@@ -117,17 +117,19 @@ const es = {
   same: "Así mismo está su apartado ahora, no hubo que tocarle nada 😉.",
   deposit: "Usted ya abonó a ese apartado, así que ese cambio lo hace una representante. Ya le avisé 👍.",
   helpNew: `¿En qué puedo servirle? 😊\n\nVeo que todavía no está registrado con nosotros. Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
+  /** Lo reconoce desde el saludo. */
+  known: (name: string) => `¡Qué bueno saber de usted, ${name}! Ya le tengo en nuestro sistema 😊`,
   askKind: `Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
   forSale: `¡Perfecto! 🙌 Para que la mercancía le salga al por mayor, su primera compra tiene que ser de 6 artículos: pueden ser variados o del mismo. ${wholesaleMark}\n\nDespués de esa primera compra, hasta un solo artículo le sale al por mayor.`,
   forSelf: "¡Perfecto! 🙌 Con mucho gusto le atiendo.",
   askData: (isNew: boolean, fields: DataField[], again: boolean) => again
     ? `¡Gracias! Ya casi terminamos. ${dataMark} Solo me falta:\n${list(fields.map(spanishField))}`
     : `${isNew ? "Le voy a registrar yo misma, es rápido y gratis" : "Para poder apartarle, me falta completar sus datos"}. ${dataMark} Mándeme por aquí, por escrito:\n${list(fields.map(spanishField))}\n\nMe lo puede mandar todo en un solo mensaje 😊`,
-  registered: (name: string, code: string, details: string[]) => `✅ ¡Listo, ${name}! Ya le registré en el sistema 🎉\n\nSu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo no está bien, avíseme por aquí.`,
+  registered: (name: string, code: string, details: string[], isNew: boolean) => `✅ ¡Listo, ${name}! Ya ${isNew ? "le registré" : "actualicé sus datos"} en el sistema 🎉\n\nSu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo no está bien, avíseme por aquí.`,
   howItWorks: (days: number) => `Así trabajamos los apartados por WhatsApp conmigo:\n\n1️⃣ Mándeme la foto del artículo que le interesa, o escríbame qué busca.\n2️⃣ Debajo de la foto, escriba la cantidad y el color, el diseño o la talla. Por ejemplo: «3 rojos».\n3️⃣ Yo se lo aparto y le digo cuánto lleva. Se lo guardamos hasta ${days} días.\n4️⃣ Cuando lo quiera recibir, escriba «finalizar pedido».\n\n✍️ Todo es por escrito: las notas de voz no las puedo oír.\n\nSi prefiere que no le haga yo los apartados, escriba «representante» y una representante se comunicará con usted lo antes posible.`,
   whatInterests: "¿Qué artículo le interesa? Mándemelo y empezamos 😍",
   alreadyLikes: (names: string[]) => `Ya tengo anotado lo que le gustó 😍:\n${list(names)}\n\nDígame cuántas unidades quiere${names.length > 1 ? " de cada uno" : ""} y de qué color o diseño, y se lo aparto.`,
-  firstRegister: (names: string[]) => `¡Qué buen ojo! 😍 Ya anoté que le interesa ${names.join(", ")}. Para apartárselo, primero le registro.`,
+  firstRegister: (names: string[], isNew: boolean) => `¡Qué buen ojo! 😍 Ya anoté que le interesa ${names.join(", ")}. ${isNew ? "Para apartárselo, primero le registro" : "Se lo aparto en cuanto complete sus datos"}.`,
   refused: "¡No hay problema! 😊 Escriba «representante» y una representante se comunicará con usted lo antes posible para atenderle.\n\nY si cambia de idea, aquí estoy para ayudarle.",
 };
 
@@ -205,17 +207,18 @@ const ht: typeof es = {
   same: "Se konsa rezèvasyon ou ye deja 😉.",
   deposit: "Ou te deja peye yon avans, kidonk se yon reprezantan k ap fè chanjman sa a. Mwen deja avize l 👍.",
   helpNew: `Kijan m ka ede ou? 😊\n\nMwen wè ou poko anrejistre avèk nou. Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
+  known: (name) => `Kontan pale avèk ou, ${name}! Ou deja nan sistèm nou an 😊`,
   askKind: `Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
   forSale: `Pafè! 🙌 Pou ou jwenn pri an gwo, premye acha ou dwe gen 6 atik: yo ka diferan oswa menm bagay. ${wholesaleMark}\n\nApre premye acha sa a, menm yon sèl atik ap soti nan pri an gwo pou ou.`,
   forSelf: "Pafè! 🙌 M ap ede ou ak anpil plezi.",
   askData: (isNew, fields, again) => again
     ? `Mèsi! Nou prèske fini. ${dataMark} Se sèlman sa ki manke:\n${list(fields.map((field) => creoleFields[field]))}`
     : `${isNew ? "Se mwen k ap anrejistre ou, li rapid epi li gratis" : "Pou m ka rezève pou ou, fòk mwen konplete enfòmasyon ou yo"}. ${dataMark} Ekri m isit la:\n${list(fields.map((field) => creoleFields[field]))}\n\nOu ka voye tout nan yon sèl mesaj 😊`,
-  registered: (name, code, details) => `✅ Sa fèt, ${name}! Mwen anrejistre ou nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon, di m isit la.`,
+  registered: (name, code, details, isNew) => `✅ Sa fèt, ${name}! Mwen ${isNew ? "anrejistre ou" : "mete enfòmasyon ou yo ajou"} nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon, di m isit la.`,
   howItWorks: (days) => `Men kijan nou fè rezèvasyon sou WhatsApp avèk mwen:\n\n1️⃣ Voye foto atik ki enterese ou a, oswa ekri sa w ap chèche.\n2️⃣ Anba foto a, ekri kantite a ak koulè a, desen an oswa gwosè a. Pa egzanp: «3 wouj».\n3️⃣ M ap rezève l pou ou epi di ou konbyen li fè. Nou sere l jiska ${days} jou.\n4️⃣ Lè ou vle resevwa l, ekri «fini kòmand».\n\n✍️ Tout bagay fèt alekri: mwen pa ka tande mesaj vwa.\n\nSi ou pito se pa mwen ki fè rezèvasyon yo, ekri «reprezantan» epi yon reprezantan ap kontakte ou pi vit posib.`,
   whatInterests: "Ki atik ki enterese ou? Voye l epi n ap kòmanse 😍",
   alreadyLikes: (names) => `Mwen deja note sa ou te renmen 😍:\n${list(names)}\n\nDi m konbyen ou vle${names.length > 1 ? " nan chak" : ""} ak ki koulè oswa desen, epi m ap rezève l pou ou.`,
-  firstRegister: (names) => `Ou gen bon je! 😍 Mwen note ou enterese nan ${names.join(", ")}. Pou m rezève l, fòk mwen anrejistre ou anvan.`,
+  firstRegister: (names, isNew) => `Ou gen bon je! 😍 Mwen note ou enterese nan ${names.join(", ")}. ${isNew ? "Pou m rezève l, fòk mwen anrejistre ou anvan" : "M ap rezève l depi enfòmasyon ou yo konplè"}.`,
   refused: "Pa gen pwoblèm! 😊 Ekri «reprezantan» epi yon reprezantan ap kontakte ou pi vit posib pou ede ou.\n\nSi ou chanje lide, mwen la pou ede ou.",
 };
 

@@ -6,9 +6,9 @@ import { useStaff } from "@/components/admin-shell";
 import DangerNote from "@/components/danger-note";
 import LocationMap from "@/components/location-map";
 import RouteWatch from "@/components/route-watch";
+import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
 import { cleanDay, hereName, inCountry, locationText, longestDay, mapsLink, orderStops, outsideRoute, palace, parsePoint, placeOf, roadKm, routeLinks, savedStart, startKey, stopsPerLink, type Delivery, type Start } from "@/lib/deliveries";
-import { formatPhone } from "@/lib/dominican-republic";
 import { dueOf, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -385,7 +385,7 @@ export default function AdminDayRoute() {
               <li key={delivery.id}>
                 <b className={`stop-number${places[index]?.exact ? "" : " is-approximate"}`}>{index + 1}</b>
                 <span><strong>{delivery.customer} · N.º {delivery.number}</strong><small>{delivery.address}</small><small>{dueOf(delivery) === 0 ? "Ya está pagado" : `Cobrar ${money(dueOf(delivery))}`}{legs[index] >= 1 && ` · a unos ${Math.round(legs[index])} km de la anterior`}{!places[index]?.exact && " · ubicación aproximada"}</small></span>
-                <span className="staff-form-buttons"><a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Llevarme</a>{delivery.phone && <a className="staff-button is-light" href={`tel:+1${delivery.phone}`} aria-label={`Llamar a ${delivery.customer}: ${formatPhone(delivery.phone)}`}>Llamar</a>}</span>
+                <span className="staff-form-buttons"><a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Llevarme</a><WriteCustomer delivery={delivery} /></span>
               </li>
             ))}
           </ol>

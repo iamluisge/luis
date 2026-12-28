@@ -24,7 +24,9 @@ type Item = { product_id: string; variant_ids: string[]; since: string; asked: n
 /** Lo que se le enseña con una foto cuando busca por texto: un producto, o un color o diseño si solo hay un producto. */
 type Card = { product_id: string; variant_ids: string[] };
 type DataState = "asked" | "answered" | "person" | null;
-type Buyer = { state: "ok" | "new" | "incomplete" | "blocked"; missing?: string[] };
+type Buyer = { state: "ok" | "new" | "incomplete" | "blocked"; name?: string; missing?: string[] };
+/** Lo que le falta para estar registrado completo. */
+const missingFields = (buyer: Buyer) => (buyer.missing ?? []).map((field) => field.split(" (")[0] as DataField);
 type Chat = { handled_at: string | null; items: Item[]; data_state: DataState };
 type LogEntry = { phone: string | null; kind: "reserved" | "asked" | "seller"; detail: string; order_id?: string };
 type Reserved = {
@@ -595,7 +597,9 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   /** A quien no está registrado se le pregunta de una vez si es vendedor o si es para él. */
   const welcome = (language: Language) => {
     const texts = assistantTexts(language);
-    const ask = buyer.state === "new" ? texts.helpNew : anyOf(texts.help);
+    const known = buyer.name && (buyer.state === "incomplete" || !introduced) ? texts.known(buyer.name) : "";
+    // A quien está registrado a medias se le pide enseguida lo que falta: sin eso no se le puede apartar.
+    const ask = buyer.state === "new" ? texts.helpNew : [known, buyer.state === "incomplete" ? texts.askData(false, missingFields(buyer), false) : anyOf(texts.help)].filter(Boolean).join("\n\n");
     return send([{ body: introduced ? `${called ? anyOf(texts.back) : texts.greet} ${ask}` : `${language === "ht" ? creoleGreeting : greeting}\n\n${ask}\n\n${texts.offerPerson}`, exact: true }]);
   };
   const lines = messages.slice(-40).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) }));
@@ -615,7 +619,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (!signingUp) {
       // Con solo un punto, el idioma sale de lo que escribió antes.
       await welcome(isGreeting(written) ? languageOfGreeting(written) : await readLanguage(apiKey, hasWords(written) ? fresh : messages));
-      return quiet(last, [], buyer.state === "new" ? "asked" : null);
+      return quiet(last, [], buyer.state === "new" || buyer.state === "incomplete" ? "asked" : null);
     }
   }
 
@@ -751,7 +755,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       if (instant) await say(texts.unknownPhoto);
       else if (cold) await welcome(language);
       log.push({ phone, kind: "seller", detail: "Mandó una foto que no es de un artículo. Mírala." });
-      return quiet(last, chat.items, cold && buyer.state === "new" ? "asked" : chat.data_state);
+      return quiet(last, chat.items, cold ? "asked" : chat.data_state);
     }
 
     // Lo que le gustó se guarda, para apartárselo cuando quede registrado.
@@ -771,7 +775,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const { kind, data } = signup;
     const said = (mark: string) => messages.filter((message) => message.fromMe && message.body?.includes(mark)).length;
     const given: Record<DataField, string> = { Nombre: data.firstName, Apellido: data.lastName, Provincia: data.province, Municipio: data.municipality, Sector: data.sector, Dirección: data.address };
-    const wanted = buyer.state === "new" ? dataFields : (buyer.missing ?? []).map((field) => field.split(" (")[0] as DataField);
+    const wanted = buyer.state === "new" ? dataFields : missingFields(buyer);
     const missing = wanted.filter((field) => !given[field]);
     // Si ya dio datos y no contestó si es vendedor, no se le insiste.
     const needsKind = buyer.state === "new" && !kind && !(said(kindMark) > 0 && missing.length < wanted.length);
@@ -794,7 +798,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       const reply = signup.asks ? await askSystem(catalog, language, chosen) : null;
       await send([
         ...opening,
-        { body: texts.registered(customer.name, customer.code, wanted.map((field) => `${field}: ${given[field]}`)), exact: true },
+        { body: texts.registered(customer.name, customer.code, wanted.map((field) => `${field}: ${given[field]}`), buyer.state === "new"), exact: true },
         { body: `${texts.howItWorks(reservedDays)}\n\n${chosen.length > 0 ? texts.alreadyLikes(chosen) : texts.whatInterests}`, exact: true },
         ...(reply ? [reply] : []),
       ]);
@@ -803,7 +807,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     }
 
     const intro = !kind ? "" : kind === "wholesale" && said(wholesaleMark) === 0 ? texts.forSale : said(dataMark) === 0 ? texts.forSelf : "";
-    const step: Outgoing = { body: needsKind ? texts.askKind : [intro, texts.askData(buyer.state === "new", missing, said(dataMark) > 0)].filter(Boolean).join("\n\n"), exact: true };
+    const step: Outgoing = { body: needsKind ? texts.askKind : [intro, texts.askData(buyer.state === "new", missing, said(dataMark) > 0 && missing.length < wanted.length)].filter(Boolean).join("\n\n"), exact: true };
     /** Lo próximo que hace falta ya se le pidió: no se le repite en cada mensaje. */
     const alreadyAsked = said(needsKind ? kindMark : dataMark) > 0;
     const stepOnce = signup.gives || !alreadyAsked ? [step] : [];
@@ -812,7 +816,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     else if (signup.refuses && !signup.gives) await send([...opening, { body: texts.refused, exact: true }]);
     else if (photos.length > 0) {
       const reply = signup.asks ? await askSystem(catalog, language, names, step.body) : null;
-      await send([...opening, ...notice, ...(reply ? [reply] : []), ...(names.length > 0 ? [{ body: texts.firstRegister([...new Set(names)]) }] : []), step]);
+      await send([...opening, ...notice, ...(reply ? [reply] : []), ...(names.length > 0 ? [{ body: texts.firstRegister([...new Set(names)], buyer.state === "new") }] : []), step]);
       log.push({ phone, kind: "asked", detail: `No está registrado: lo estoy registrando. ${names.length ? `Le interesa: ${[...new Set(names)].join(", ")}.` : absent.length ? noticeLog : "Mandó una foto con varios artículos."}${spoken}` });
     } else if (nextPage || (heard?.wish === "search" || heard?.wish === "more") && (!signup.gives || signup.wants)) {
       const { parts, items } = nextPage || heard?.wish === "more" && (waiting || pending.length > 0) ? showNext() : await lookUp();
@@ -827,7 +831,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       log.push({ phone, kind: "seller", detail: "Mandó una nota de voz. Escúchala." });
     } else if (signup.gives || !alreadyAsked) {
       const refers = heard && seen.length > 0 && !heard.cancelled && (heard.about_items || heard.mentioned.length > 0 || heard.lines.some(({ quantity }) => quantity > 0));
-      await send([...opening, ...(refers && !signup.gives ? [{ body: texts.firstRegister([...new Set((heard.mentioned.length > 0 ? heard.mentioned.flatMap((number) => seen[number - 1] ?? []) : seen).map(({ product }) => product.name))].slice(0, 5)) }] : []), step]);
+      await send([...opening, ...(refers && !signup.gives ? [{ body: texts.firstRegister([...new Set((heard.mentioned.length > 0 ? heard.mentioned.flatMap((number) => seen[number - 1] ?? []) : seen).map(({ product }) => product.name))].slice(0, 5), buyer.state === "new") }] : []), step]);
     } else if (heard && waiting && asksMore(lastWords) && saysNo(written)) await say(texts.noMore);
     else await send([...opening, await askSystem(catalog, language, [], step.body) ?? step]);
     return quiet(last, keepSeen(liked), "asked");

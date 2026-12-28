@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import DangerNote from "@/components/danger-note";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
+import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
 import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, type AttemptReason, type Delivery } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -197,8 +198,8 @@ export default function AdminDeliveries() {
               </>}
               {delivery.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(delivery)}>{sending === delivery.id ? "Enviando…" : "Enviar factura"}</button>}
               <a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Cómo llegar</a>
-              {delivery.phone && <a className="staff-button is-light" href={`tel:+1${delivery.phone}`}>Llamar {formatPhone(delivery.phone)}</a>}
-              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="order-cancel" type="button" onClick={() => start(delivery, "failed")}>No entregado</button>}
+              <WriteCustomer delivery={delivery} />
+              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="staff-button is-failed" type="button" onClick={() => start(delivery, "failed")}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" /></svg>No entregado</button>}
             </div>
           </section>
         );

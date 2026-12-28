@@ -2934,3 +2934,10 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .staff-app .route-order small.is-outside { width: fit-content; padding: 2px 9px; border-radius: 20px; background: #e5001f; color: #fff; font-weight: 700; }
 @keyframes danger-beat { 50% { transform: scale(1.09); } }
 @media (prefers-reduced-motion: reduce) { .danger-note > i { animation: none; } }
+
+/* Escribirle al cliente, y reportar que no se entregó */
+.staff-app .staff-button:is(.is-whatsapp, .is-failed) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 0; color: #fff; font-weight: 700; }
+.staff-app .staff-button.is-whatsapp { background: linear-gradient(120deg, #0b7a3e, #12a150); box-shadow: 0 8px 20px #0b7a3e45; }
+.staff-app .staff-button.is-failed { background: linear-gradient(120deg, #e5001f, #ff2d3f); box-shadow: 0 0 0 3px #ff2d3f33, 0 10px 26px #e5001f70, inset 0 1px 0 #ffffff66; letter-spacing: .02em; }
+.staff-app .staff-button.is-failed:active { transform: scale(.97); }
+.staff-button svg { flex: none; }
