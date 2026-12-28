@@ -68,6 +68,8 @@ export function takeWelcome(language: Language) {
   return { turn, next: rest[0] };
 }
 
+export const welcomesOf = (language: Language) => greetings[language].welcomes;
+
 /** Cada vez Winky recibe con una frase distinta. */
 export function greetingOf(part: DayPart, name: string, language: Language, turn: number) {
   const hello = `${greetings[language][part]}${name && `, ${name}`}!`;

@@ -6,11 +6,11 @@ import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type State = { is_on: boolean; link: string; from_hour: number; to_hour: number; sundays: boolean; stopped_by_failures: boolean; total: number; waiting: number; sent: number; failed: number; skipped: number; last_sent: string | null };
-const perHour = 25;
+const perHour = 10;
 const hourName = (hour: number) => `${hour % 12 || 12}:00 ${hour < 12 ? "a. m." : "p. m."}`;
 const count = (value: number) => value.toLocaleString("es-DO");
 
-/** El mensaje a los clientes del sistema anterior que no han vuelto: 25 por hora. Solo lo maneja el dueño. */
+/** El mensaje a los clientes del sistema anterior que no han vuelto: 10 por hora. Solo lo maneja el dueño. */
 export default function WinBack() {
   const [state, setState] = useState<State | null>(null);
   const [link, setLink] = useState("");
@@ -21,6 +21,7 @@ export default function WinBack() {
   const [example, setExample] = useState(0);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -44,8 +45,9 @@ export default function WinBack() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function run(work: () => Promise<string>) {
+  async function run(work: () => Promise<string>, isTest = false) {
     setBusy(true);
+    setTesting(isTest);
     setNotice("");
     setErrorMessage("");
     try {
@@ -75,8 +77,8 @@ export default function WinBack() {
     const response = await fetch("/api/win-back", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify({ phone: phone.replace(/\D/g, "").slice(-10), name: "Luis", link, turn: example }) });
     const result = await response.json().catch(() => null) as { error?: string } | null;
     if (!response.ok) throw new Error(result?.error ?? "No se pudo enviar la prueba.");
-    return "Prueba enviada. Mírala en ese WhatsApp.";
-  });
+    return "✓ WhaTicket aceptó la prueba. Mira ese WhatsApp; puede tardar un minuto.";
+  }, true);
   const turnOn = (on: boolean) => run(async () => {
     const { error } = await getSupabaseBrowserClient()!.rpc("win_back_set", { p_on: on, p_link: cleanLink(link), p_from: from, p_to: to, p_sundays: sundays });
     if (error) throw error;
@@ -85,16 +87,16 @@ export default function WinBack() {
   });
 
   const days = state ? Math.ceil(state.waiting / ((to - from) * perHour)) : 0;
+  const feedback = errorMessage ? <p className="staff-error" role="alert">{errorMessage}</p> : notice ? <p role="status"><strong>{notice}</strong></p> : null;
   return (
     <section className="staff-card win-back">
       <h2>Clientes que dejaron de comprar</h2>
-      <p>Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 2 minutos y 24 segundos, 25 por hora.</p>
-      {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-      {notice && <p role="status"><strong>{notice}</strong></p>}
+      <p>Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 6 minutos, 10 por hora. Cada mensaje gasta un crédito de WhaTicket.</p>
+      {!testing && feedback}
       {state && (
         <>
           <p><span className={`staff-pill${state.is_on ? " is-done" : " is-out"}`}>{state.is_on ? "Enviando" : "Apagado"}</span> {state.total === 0 ? "Todavía no hay una lista." : `${count(state.sent)} enviados · ${count(state.waiting)} por enviar${state.failed ? ` · ${count(state.failed)} no salieron` : ""}${state.skipped ? ` · ${count(state.skipped)} ya volvieron a comprar` : ""}`}{state.last_sent && ` · último: ${shortDate(state.last_sent)}`}</p>
-          {state.stopped_by_failures && <p className="voucher-warning">Se detuvo solo porque fallaron 5 seguidos. Mira si WhatsApp sigue conectado en WhaTicket antes de encenderlo otra vez.</p>}
+          {state.stopped_by_failures && <p className="voucher-warning">Se detuvo solo porque fallaron 5 seguidos. Casi siempre es porque WhaTicket no tiene créditos o se desconectó. Revísalo antes de encenderlo otra vez.</p>}
           {state.is_on ? <button className="staff-button" type="button" disabled={busy} onClick={() => void turnOn(false)}>Detener</button> : (
             <>
               <label className="staff-field">{state.total === 0 ? "1. Sube la lista: está en Descargas, «Clientes sin comprar desde octubre»" : "Agregar otra lista"}<input type="file" accept=".csv" disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void importList(file); }} /></label>
@@ -108,10 +110,11 @@ export default function WinBack() {
               <button className="staff-button is-light" type="button" onClick={() => setExample((current) => (current + 1) % 4)}>Ver otra versión</button>
               <div className="win-back-hours">
                 <label className="staff-field">Mándame una prueba a este WhatsApp<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-                <button className="staff-button is-light" type="button" disabled={busy || phone.replace(/\D/g, "").length < 10} onClick={() => void test()}>Enviar prueba</button>
+                <button className="staff-button is-light" type="button" disabled={busy || phone.replace(/\D/g, "").length < 10} onClick={() => void test()}>{busy && testing ? "Enviando…" : "Enviar prueba"}</button>
               </div>
+              {testing && feedback}
               {state.waiting > 0 && (asking
-                ? <div className="voucher-warning"><p><strong>Se les va a escribir a {count(state.waiting)} clientes</strong>, unos {count((to - from) * perHour)} al día, durante {days === 1 ? "1 día" : `unos ${count(days)} días`}. Aunque vayan despacio, WhatsApp puede bloquear el número que los manda.</p><div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy} onClick={() => void turnOn(true)}>Sí, empezar a enviar</button><button className="staff-button is-light" type="button" onClick={() => setAsking(false)}>Todavía no</button></div></div>
+                ? <div className="voucher-warning"><p><strong>Se les va a escribir a {count(state.waiting)} clientes</strong>, unos {count((to - from) * perHour)} al día, durante {days === 1 ? "1 día" : `unos ${count(days)} días`}. Aunque vayan despacio, WhatsApp puede bloquear el número que los manda. Hacen falta {count(state.waiting)} créditos en WhaTicket.</p><div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy} onClick={() => void turnOn(true)}>Sí, empezar a enviar</button><button className="staff-button is-light" type="button" onClick={() => setAsking(false)}>Todavía no</button></div></div>
                 : <button className="staff-button" type="button" disabled={busy} onClick={() => setAsking(true)}>Encender</button>)}
             </>
           )}

@@ -1,6 +1,6 @@
 /** Solo en el servidor. Guía: help.whaticket.com, "API de Whaticket". */
 export type WhatsAppMessage = { phone: string; name: string; body: string; variables: string[]; /** Foto ya subida con "uploadPhoto". */ photo?: string };
-export type SendFailure = "not_configured" | "no_answer" | "unauthorized" | "rejected";
+export type SendFailure = "not_configured" | "no_answer" | "unauthorized" | "rejected" | "no_credits";
 
 /** Solo para la conexión oficial de WhatsApp: las plantillas aprobadas por Meta y la variable de Vercel con el identificador de cada una. Los textos: docs/plantillas-whatsapp.md. */
 const templates = {
@@ -23,6 +23,7 @@ export const sendFailures: Record<SendFailure, { message: string; status: number
   no_answer: { message: "WhaTicket no respondió. Mira en WhaTicket si los mensajes salieron antes de intentarlo otra vez.", status: 504 },
   unauthorized: { message: "WhaTicket no aceptó el token. Revisa el token y sus permisos de Campañas.", status: 502 },
   rejected: { message: "WhaTicket rechazó el envío. Revisa la conexión, los créditos y la plantilla.", status: 502 },
+  no_credits: { message: "WhaTicket no tiene créditos: aceptó el mensaje, pero no lo entrega hasta que recargues en Campañas > Añadir créditos de campaña.", status: 402 },
 };
 
 export const hasWhaticket = () => Boolean(process.env.WHATICKET_TOKEN && process.env.WHATICKET_CONNECTION_ID);
@@ -60,7 +61,7 @@ export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "imag
  * Con la conexión por código QR se envía "body". Con la oficial hace falta una plantilla aprobada, y entonces
  * cuentan "variables": {{1}}, {{2}}… en orden, sin saltos de línea. Si falta, WhaTicket rechaza el envío.
  */
-export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean; /** Otro número conectado en WhaTicket, en lugar del de la tienda. */ connectionId?: string }): Promise<SendFailure | null> {
+export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean; /** Otro número conectado en WhaTicket, en lugar del de la tienda. */ connectionId?: string; /** Va a quien no ha escrito hoy: sin créditos no llega, y eso cuenta como fallo. */ needsCredits?: boolean }): Promise<SendFailure | null> {
   const key = process.env.WHATICKET_TOKEN;
   const connectionId = options.connectionId || process.env.WHATICKET_CONNECTION_ID;
   if (!key || !connectionId) return "not_configured";
@@ -87,7 +88,13 @@ export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campa
     console.error("WhaTicket no respondió.", cause);
     return "no_answer";
   }
-  if (response.ok) return null;
+  if (response.ok) {
+    // Contesta 200 aunque no queden créditos. A quien escribió en las últimas 24 horas le llega igual, y por eso no siempre es un fallo.
+    const answer = await response.json().catch(() => null) as { message?: string } | null;
+    if (!/\b0 credits\b/i.test(answer?.message ?? "")) return null;
+    if (options.template !== "system") await (await import("@/lib/whaticket-credit")).warnNoCredits();
+    return options.needsCredits ? "no_credits" : null;
+  }
   // El detalle puede traer teléfonos: solo se guarda el código.
   console.error(`WhaTicket HTTP ${response.status}`);
   // Un 400 o 422 no envió nada: puede ser la foto, así que se intenta solo con el texto y su enlace.

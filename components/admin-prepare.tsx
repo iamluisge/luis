@@ -115,8 +115,13 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
         if (known) mark(known, (scanned) => Math.max(0, scanned - 1));
         const reason = Object.keys(scanErrors).find((name) => error.message.includes(name));
         if (!reason) console.error("No se pudo registrar la lectura.", error);
-        // Si pasó aquí el código máster, no se escribe en la pantalla.
-        if (reason === "NOT_IN_ORDER" && /^\d{6,10}$/.test(barcode)) return setResult({ good: false, text: `${scanErrors[reason]} Si es el código máster, pulsa primero «Empacar sin pasar los artículos».` });
+        // Puede ser el código máster: si no es de una mercancía, se prueba enseguida, sin escribirlo en la pantalla.
+        if (reason === "NOT_IN_ORDER" && /^\d{6,10}$/.test(barcode)) {
+          const { data: product, error: productError } = await supabase.from("inventory_variants").select("barcode").eq("barcode", barcode);
+          if (productError || product.some((variant) => variant.barcode === barcode)) return setResult({ good: false, text: scanErrors[reason] });
+          setResult(null);
+          return completeWithMaster(barcode);
+        }
         setResult({ good: false, text: `${reason ? scanErrors[reason] : "No se pudo registrar. Pásalo otra vez."} (${barcode})` });
         return;
       }

@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /** Puede salir por otro número, para no arriesgar el de la tienda. */
-const send = (phone: string, name: string, body: string) => sendWhatsApp([{ phone, name: name || phone, body, variables: [] }], { campaign: "Clientes anteriores", template: "winBack", urgent: true, connectionId: process.env.WHATICKET_WINBACK_CONNECTION_ID });
+const send = (phone: string, name: string, body: string) => sendWhatsApp([{ phone, name: name || phone, body, variables: [] }], { campaign: "Clientes anteriores", template: "winBack", urgent: true, needsCredits: true, connectionId: process.env.WHATICKET_WINBACK_CONNECTION_ID });
 
 /** Con el número de un solo uso de la base de datos manda el próximo de la lista. Con la sesión del dueño manda una prueba al teléfono que él escriba. */
 export async function POST(request: Request) {
