@@ -7,6 +7,7 @@ import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
+import FaceAccess, { FaceIcon } from "@/components/face-access";
 import CustomerFields, { Must } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
@@ -14,6 +15,7 @@ import ProfilePhoto from "@/components/profile-photo";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
+import { faceError, faceLoginReady } from "@/lib/passkeys";
 import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
@@ -106,6 +108,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Este dispositivo puede reconocer a su dueño. */
+  const [canUseFace, setCanUseFace] = useState(false);
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
 
@@ -222,6 +226,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       setNotice("Correo verificado. Ya puedes continuar en Winkel.");
     }
   }, [open, user]);
+
+  useEffect(() => {
+    if (open) void faceLoginReady().then(setCanUseFace);
+  }, [open]);
 
   const isStaff = user !== null && isStaffRole(profile?.role);
   const choosingPassword = mode === "new-password";
@@ -539,6 +547,28 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     }
   }
 
+  /** El dispositivo reconoce a la persona y dice qué cuenta es. Según la cuenta, sigue en la tienda o pasa al sistema interno. */
+  async function enterWithFace() {
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    try {
+      setRememberSession(remember);
+      const { data, error } = await supabase.auth.signInWithPasskey();
+      if (error) throw error;
+      const entered = data.user?.email;
+      if (entered) setAccounts(remember ? saveAccount({ email: entered, name: "", token: "" }) : forgetAccount(entered));
+      setPassword("");
+      setNotice("Sesión iniciada.");
+    } catch (error) {
+      console.warn("No se entró con reconocimiento facial.", error);
+      showError(faceError(error, true));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     if (!supabase) return;
     try {
@@ -620,6 +650,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                   </form>
                 </details>
               )}
+              {user.email && <FaceAccess email={user.email} t={t} />}
               <ProblemReport t={t} />
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
@@ -632,6 +663,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
+            {mode === "login" && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={() => void enterWithFace()}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Con tu cara o tu huella, sin contraseña")}</small></span></button>}
             {mode === "login" && accounts.length > 0 && (
               <section className="account-saved" aria-labelledby="account-saved-title">
                 <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>

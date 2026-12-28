@@ -1,26 +1,16 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import FaceAccess, { isMyPassword } from "@/components/face-access";
 import { ProfilePhotoButton, useProfilePhoto } from "@/components/profile-photo";
 import { translate } from "@/lib/i18n";
 import { staffRoleNames, usernameOf, type StaffRole } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-const t = (text: string) => translate("es", text);
+const t = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
 const Icon = ({ path }: { path: string }) => <svg className="staff-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
-
-/** Comprueba la contraseña aparte, sin tocar la sesión abierta. */
-async function isMyPassword(email: string, password: string) {
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const checker = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key!, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "winkel-comprobar" } });
-  const { error } = await checker.auth.signInWithPassword({ email, password });
-  if (!error) await checker.auth.signOut({ scope: "local" });
-  else if (error.code !== "invalid_credentials") throw error;
-  return !error;
-}
 
 /** Mi usuario: la foto, la contraseña, la voz de Winky y salir. */
 export default function StaffAccount({ staff, email, onSignOut }: { staff: { id: string; name: string; role: StaffRole }; email: string; onSignOut: () => void }) {
@@ -112,6 +102,7 @@ export default function StaffAccount({ staff, email, onSignOut }: { staff: { id:
           ) : (
             <ul>
               <li><button type="button" onClick={() => { setNotice(""); setChanging(true); }}><Icon path="M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3M12 15v2" />Cambiar contraseña</button></li>
+              <li><FaceAccess email={email} t={t} /></li>
               <li><Link href="/admin/novedades" onClick={() => setOpen(false)}><Icon path="M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4" />Mis novedades</Link></li>
               {staff.role !== "delivery" && <li><Link href="/admin/asistencia" onClick={() => setOpen(false)}><Icon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2" />{staff.role === "admin" ? "Asistencia del equipo" : "Mi asistencia"}</Link></li>}
               <li className="is-exit"><button type="button" onClick={onSignOut}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" />Cerrar sesión</button></li>
