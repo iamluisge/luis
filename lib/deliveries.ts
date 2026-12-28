@@ -277,5 +277,8 @@ export function onWayText(name: string, driver: string, number: number, eta: str
   return `Hola, ${name}. Soy ${driver}, del delivery de Winkel. Ya voy de camino a llevarle su pedido N.º ${number}.${minutes && eta ? ` Tiempo estimado de llegada: ${minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} minutos`}, cerca de las ${clockTime(eta)}` : ""} Por favor, esté pendiente.`;
 }
 
+/** Por si ya le había avisado y marcó a ese cliente por error. */
+export const offWayText = (name: string, driver: string, number: number) => `Hola, ${name}. Soy ${driver}, del delivery de Winkel. Disculpe: le avisé por error que iba de camino con su pedido N.º ${number}. Le escribo cuando salga hacia allá.`;
+
 /** Para que WhatsApp no bloquee el número, la ubicación se pide a pocos clientes cada vez. */
 export const maxLocationAsk = 5;

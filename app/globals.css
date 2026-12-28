@@ -3160,7 +3160,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .ask-list input { flex: none; width: 24px; height: 24px; accent-color: #8f0a1c; }
 .ask-list small { margin-top: 2px; display: block; color: #63636b; font-size: 13px; }
 .ask-list.is-done li { padding: 11px 0; display: flex; gap: 12px; color: #17603a; }
-.ask-send { width: 100%; margin-top: 16px; }
+.ask-send { width: 100%; margin-top: 16px; justify-content: center; text-align: center; }
 
 /* Confirmar cuando se piden más de 3 hojas */
 .sure-sheets { margin: 14px 0 20px; padding: 0; display: grid; gap: 10px; list-style: none; }
@@ -3180,3 +3180,75 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .cash-question legend { margin-bottom: 10px; font-size: 17px; font-weight: 700; }
 .cash-question button { min-width: 96px; min-height: 52px; border: 2px solid #dcdce0; border-radius: 16px; background: #fff; color: #111; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
 .cash-question button[aria-pressed="true"] { border-color: #8f0a1c; background: #8f0a1c; color: #fff; }
+
+/* Quién mandó la ubicación y a quién le falta */
+.location-count { margin: 12px 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.location-count span { padding: 14px 16px; border-radius: 18px; background: #f4f4f6; font-size: 14px; font-weight: 600; }
+.location-count strong { display: block; font-size: 34px; line-height: 1.1; }
+.location-count .is-in { background: #e4f5ea; color: #17603a; }
+.location-count .is-missing { background: #fbe5e7; color: #8f0a1c; }
+.location-state { width: fit-content; display: inline-block; }
+.ask-list li > a { padding: 0 0 12px 38px; display: inline-block; color: #8f0a1c; font-size: 13px; font-weight: 600; }
+
+/* El orden de las entregas: 1, 2, 3… */
+.stop-number.is-big { width: 46px; height: 46px; font-size: 23px; font-weight: 800; }
+.route-plan ol { margin: 14px 0 18px; padding: 0; display: grid; gap: 8px; list-style: none; }
+.route-plan li button { width: 100%; padding: 10px 14px 10px 10px; display: flex; align-items: center; gap: 14px; border: 0; border-radius: 18px; background: #f4f4f6; color: #111; font: inherit; text-align: left; cursor: pointer; }
+.route-plan li b { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #111; color: #fff; font-size: 23px; }
+.route-plan li button > span:nth-child(2) { min-width: 0; flex: 1; }
+.route-plan li small { margin-top: 2px; display: block; color: #63636b; font-size: 13px; }
+.route-plan li.is-next button { background: #fbe5e7; }
+.route-plan li.is-next b { background: #8f0a1c; }
+.route-plan .cash-question button { min-width: 0; flex: 1; min-height: 48px; padding: 6px 10px; font-size: 15px; }
+
+/* Mis entregas: tablero oscuro y tarjetas azul y roja, una y una */
+.staff-app .trip-hero { position: relative; margin-bottom: 20px; padding: 24px; overflow: hidden; border-radius: 30px; background: radial-gradient(90% 130% at 0 0, #1d4ed8 0, transparent 60%), radial-gradient(90% 130% at 100% 100%, #e11d48 0, transparent 60%), #0a0a14; color: #fff; box-shadow: 0 24px 50px -24px #0a0a14; }
+.staff-app .trip-hero h1 { margin: 0 0 18px; color: #fff; font-size: clamp(30px, 7vw, 44px); letter-spacing: -.03em; }
+.trip-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trip-stats span { padding: 14px 16px; border: 1px solid #ffffff2e; border-radius: 20px; background: #ffffff17; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #ffffffd9; font-size: 13px; font-weight: 600; }
+.trip-stats strong { display: block; color: #fff; font-size: 32px; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.trip-stats .is-wide { grid-column: 1 / -1; }
+.trip-progress { height: 8px; margin-top: 16px; overflow: hidden; border-radius: 99px; background: #ffffff26; }
+.trip-progress i { height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, #60a5fa, #fff); box-shadow: 0 0 14px #60a5fa; transition: width .6s; }
+.trip-hero nav { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
+.trip-hero nav > * { min-height: 46px; padding: 0 18px; display: inline-flex; align-items: center; border: 1px solid #ffffff3d; border-radius: 999px; background: #ffffff1a; color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.trip-hero nav > :first-child { border-color: #fff; background: #fff; color: #0a0a14; }
+.trip-card { --tone: #1d4ed8; --deep: #0b1f6b; --soft: #eef3ff; --glow: #1d4ed866; margin-bottom: 24px; overflow: hidden; border-radius: 30px; background: #fff; box-shadow: 0 0 0 1.5px var(--glow), 0 26px 50px -26px var(--deep); scroll-margin-top: 90px; }
+.trip-card.is-red { --tone: #e11d48; --deep: #6d0719; --soft: #fff0f2; --glow: #e11d4866; }
+.trip-card > header { position: relative; padding: 20px; display: flex; align-items: center; gap: 16px; background: radial-gradient(120% 160% at 100% 0, #ffffff4d 0, transparent 45%), linear-gradient(125deg, var(--tone), var(--deep)); color: #fff; }
+.trip-card > header > div { min-width: 0; flex: 1; }
+.staff-app .trip-card > header :is(h2, p) { margin: 0; color: #fff; overflow-wrap: anywhere; }
+.staff-app .trip-card > header h2 { font-size: 23px; line-height: 1.15; letter-spacing: -.02em; }
+.staff-app .trip-card > header p { margin-top: 5px; color: #ffffffd9; font-size: 14px; font-weight: 600; }
+.trip-number { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 22px; background: #fff; color: var(--tone); font-size: 36px; font-weight: 800; letter-spacing: -.04em; box-shadow: 0 0 0 6px #ffffff33, 0 12px 26px -8px #00000080; }
+.trip-number.is-plain { background: #ffffff2e; color: #fff; }
+.trip-next { padding: 7px 14px; align-self: flex-start; border-radius: 99px; background: #fff; color: var(--tone); font-size: 13px; font-weight: 800; }
+.trip-body { padding: 20px; }
+.trip-money { margin-bottom: 16px; padding: 16px 18px; display: flex; justify-content: space-between; gap: 16px; border-radius: 22px; background: var(--soft); }
+.trip-money span { color: #55555f; font-size: 13px; font-weight: 600; }
+.trip-money span + span { text-align: right; }
+.trip-money strong { margin-top: 2px; display: block; color: var(--deep); font-size: 27px; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.staff-app .trip-place { margin: 0 0 12px; display: flex; align-items: flex-start; gap: 10px; color: #14142b; font-size: 16px; line-height: 1.4; }
+.trip-place .trip-icon { flex: none; color: var(--tone); }
+.staff-app .trip-pay { margin: 12px 0 0; }
+.trip-body details { margin: 14px 0; }
+.trip-body summary { min-height: 44px; display: flex; align-items: center; color: var(--tone); font-weight: 700; cursor: pointer; }
+.trip-body summary::after { content: ""; width: 8px; height: 8px; margin: -4px 0 0 11px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.trip-main { margin-top: 18px; display: grid; gap: 10px; }
+.trip-main > :is(a, button) { min-height: 60px; padding: 0 20px; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; border-radius: 20px; background: linear-gradient(120deg, var(--tone), var(--deep)); color: #fff; font: inherit; font-size: 18px; font-weight: 800; text-decoration: none; cursor: pointer; box-shadow: 0 16px 28px -16px var(--tone), inset 0 1px 0 #ffffff59; transition: transform .15s, filter .15s; }
+.trip-main > .is-dark { background: #0a0a14; box-shadow: inset 0 1px 0 #ffffff40; }
+.trip-main > .is-light { background: var(--soft); color: var(--deep); box-shadow: none; }
+.trip-tiles { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); gap: 10px; }
+.staff-app .trip-tiles > :is(a, button) { min-height: 88px; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 20px; background: var(--soft); color: var(--deep); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; box-shadow: none; cursor: pointer; transition: transform .15s; }
+.trip-tiles .trip-icon { color: var(--tone); }
+.staff-app .trip-tiles > .is-whatsapp { background: linear-gradient(135deg, #12a150, #0b6b36); color: #fff; }
+.staff-app .trip-tiles > .is-no { background: #14142b; color: #fff; }
+.trip-tiles > .is-no .trip-icon { color: #ff6b7f; }
+:is(.trip-main, .trip-tiles, .trip-hero nav) > :is(a, button):active { transform: scale(.97); }
+:is(.trip-main, .trip-tiles) button:disabled { opacity: .5; cursor: default; }
+.route-plan li:nth-child(odd) b { background: #1d4ed8; }
+.route-plan li:nth-child(even) b { background: #e11d48; }
+.route-plan li.is-next button { background: #eef3ff; }
+@media (min-width: 760px) { .trip-stats { grid-template-columns: repeat(3, 1fr); } .trip-stats .is-wide { grid-column: auto; } .trip-main { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .trip-progress i, .trip-main > *, .trip-tiles > * { transition: none; } }
+@media (min-width: 1000px) { .trip-tiles { grid-template-columns: repeat(6, 1fr); } }

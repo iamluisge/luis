@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { OnWayDialog, OnWayStrip } from "@/components/on-way";
+import LocationRequests from "@/components/location-requests";
+import { OffWayDialog, OnWayDialog, OnWayStrip } from "@/components/on-way";
+import RoutePlan from "@/components/route-plan";
 import RoutesToValidate from "@/components/routes-to-validate";
 import DangerNote from "@/components/danger-note";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
+import TripIcon from "@/components/trip-icon";
 import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
 import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, tripOrder, type AttemptReason, type Delivery } from "@/lib/deliveries";
@@ -38,6 +41,8 @@ export default function AdminDeliveries() {
   const [sending, setSending] = useState("");
   /** A quién le va a avisar que sale de camino. */
   const [leaving, setLeaving] = useState<string | null>(null);
+  /** Al que marcó por error. */
+  const [mistaken, setMistaken] = useState<Delivery | null>(null);
   const [voucher, setVoucher] = useState<File | null>(null);
   const [signature, setSignature] = useState<File | null>(null);
   const [reason, setReason] = useState<AttemptReason | "">("");
@@ -70,8 +75,8 @@ export default function AdminDeliveries() {
   useEffect(() => {
     if (!canUse) return;
     void load();
-    if (!waiting) return;
-    const timer = window.setInterval(() => void load(), 15_000);
+    // Las ubicaciones de los clientes también van llegando solas.
+    const timer = window.setInterval(() => void load(), waiting ? 15_000 : 30_000);
     return () => window.clearInterval(timer);
   }, [canUse, load, waiting]);
 
@@ -86,6 +91,8 @@ export default function AdminDeliveries() {
   if (!canUse) return <p>Esta pantalla es para los delivery.</p>;
 
   const canLeave = (delivery: Delivery) => delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt;
+  const going = deliveries?.filter((delivery) => !delivery.attempt) ?? [];
+  const toCollect = Math.round(going.reduce((total, delivery) => total + dueOf(delivery) * 100, 0)) / 100;
   const leavingTo = deliveries?.find((delivery) => delivery.id === leaving);
   /** El que toca ahora: ya vienen en el orden de la ruta. */
   const next = deliveries?.find(canLeave);
@@ -195,24 +202,41 @@ export default function AdminDeliveries() {
 
   return (
     <>
-      <div className="staff-heading"><h1>Mis entregas</h1><span className="staff-form-buttons"><Link className="staff-button" href="/admin/ruta">Organizar ruta</Link><Link className="staff-button is-light" href="/admin/cuadres">Mi cuadre</Link><button className="staff-button is-light" type="button" onClick={() => void load()}>Actualizar</button></span></div>
+      <header className="trip-hero">
+        <h1>Mis entregas</h1>
+        <div className="trip-stats">
+          <span><strong>{going.length}</strong>Por entregar</span>
+          <span><strong>{delivered.length}</strong>Entregados hoy</span>
+          <span className="is-wide"><strong>{money(toCollect)}</strong>Por cobrar</span>
+        </div>
+        {going.length + delivered.length > 0 && <div className="trip-progress" role="progressbar" aria-label="Entregas terminadas hoy" aria-valuemin={0} aria-valuemax={going.length + delivered.length} aria-valuenow={delivered.length}><i style={{ width: `${Math.round(delivered.length / (going.length + delivered.length) * 100)}%` }} /></div>}
+        <nav aria-label="Mis entregas"><Link href="/admin/ruta">Organizar ruta</Link><Link href="/admin/cuadres">Mi cuadre</Link><button type="button" onClick={() => void load()}>Actualizar</button></nav>
+      </header>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !open && !finished && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!deliveries && !errorMessage && <p>Cargando…</p>}
       <OnWayStrip deliveries={deliveries} driver={staff.name} onChange={load} />
       <RoutesToValidate staffId={staff.id} refresh={deliveries} />
+      {deliveries && <RoutePlan deliveries={deliveries} onChange={load} />}
+      {deliveries && deliveries.length > 0 && <LocationRequests title="Ubicación de los clientes" deliveries={deliveries} onChange={load} />}
       {deliveries?.length === 0 && <p className="staff-card">No tienes pedidos firmados por entregar.</p>}
       {deliveries?.map((delivery, index) => {
         const due = dueOf(delivery);
         return (
-          <section className="staff-card delivery-card" id={delivery.id} key={delivery.id}>
-            <header><h2>{delivery.position !== null && !delivery.attempt && <b className="stop-number">{index + 1}</b>}N.º {delivery.number} · {delivery.customer}</h2><span className="staff-pill is-route">{delivery.route}</span></header>
-            <p>{delivery.address}{delivery.note && <><br /><strong>Nota:</strong> {delivery.note}</>}</p>
-            <p>
-              {due === 0 ? <strong>Ya está pagado: no cobres nada</strong> : <><strong>Cobrar {money(due)}</strong> · {plans[delivery.payment_method]}</>}
-              {Number(delivery.paid) > 0 && <><br />Total {money(Number(delivery.total))} · {depositText(delivery)}</>}
-              {delivery.packages && <><br />{delivery.packages} {delivery.packages === 1 ? "paquete" : "paquetes"}</>}
-            </p>
+          <section className={`trip-card ${index % 2 === 0 ? "is-blue" : "is-red"}`} id={delivery.id} key={delivery.id}>
+            <header>
+              <b className={`trip-number${delivery.position === null || delivery.attempt ? " is-plain" : ""}`} aria-label={delivery.position === null || delivery.attempt ? undefined : `Entrega número ${index + 1}`}>{delivery.position === null || delivery.attempt ? <TripIcon name="box" /> : index + 1}</b>
+              <div><h2>{delivery.customer}</h2><p>N.º {delivery.number} · {delivery.route}</p></div>
+              {index === 0 && delivery.position !== null && !delivery.attempt && <span className="trip-next">Sigue</span>}
+            </header>
+            <div className="trip-body">
+            <div className="trip-money">
+              <span>{due === 0 ? "Ya está pagado" : "Cobrar"}<strong>{due === 0 ? "No cobres nada" : money(due)}</strong></span>
+              {delivery.packages && <span>{delivery.packages === 1 ? "Paquete" : "Paquetes"}<strong>{delivery.packages}</strong></span>}
+            </div>
+            <p className="trip-place"><TripIcon name="map" /><span>{delivery.address}{delivery.note && <><br /><strong>Nota:</strong> {delivery.note}</>}</span></p>
+            {delivery.latitude !== null ? <span className="staff-pill is-done location-state">✓ Ubicación en el sistema</span> : <span className="staff-pill is-out location-state">Falta la ubicación{delivery.requested_at && ` · pedida el ${shortDate(delivery.requested_at)}`}</span>}
+            {(due > 0 || Number(delivery.paid) > 0) && <p className="trip-pay">{due > 0 && `El cliente ${plans[delivery.payment_method]}.`}{Number(delivery.paid) > 0 && <> Total {money(Number(delivery.total))} · {depositText(delivery)}</>}</p>}
             <details>
               <summary>{delivery.units} {delivery.units === 1 ? "artículo" : "artículos"}</summary>
               <ul className="staff-list">
@@ -224,20 +248,24 @@ export default function AdminDeliveries() {
             {delivery.returns.length > 0 && <div className="voucher-warning"><strong>Recoge esto al entregar:</strong><ul>{delivery.returns.flatMap((request) => request.items.map((item) => <li key={`${request.id}${item.variant_id}`}>{item.quantity} × <ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto> · {returnKinds[request.kind].toLowerCase()} de la {invoiceName(request.invoice_number)}</li>))}</ul></div>}
             {delivery.pending_transfer !== null && <p className="voucher-warning" role="status">Transferencia de {money(Number(delivery.pending_transfer))} en revisión. No entregues hasta que administración la confirme.</p>}
             {delivery.rejected_reason !== null && delivery.pending_transfer === null && due > 0 && <p className="voucher-alert" role="alert"><strong>Administración rechazó la transferencia.</strong>{delivery.rejected_reason && ` Motivo: ${delivery.rejected_reason}.`} Sube otro comprobante o cobra en efectivo.</p>}
-            {index === 0 && delivery.position !== null && !delivery.attempt && <p className="voucher-good" role="status"><strong>Esta es la entrega que sigue.</strong></p>}
+
             {delivery.deferred_at && !delivery.attempt && <p className="voucher-warning" role="status"><strong>Entregar al retorno.</strong> No pudo recibir cuando le tocaba: entrégale cuando vuelvas a pasar.</p>}
             {delivery.attempt && <p className="voucher-warning" role="status"><strong>No entregado: devuélvelo a la tienda</strong>. Lo reportaste el {shortDate(delivery.attempt.created_at)}. {attemptText(delivery.attempt)}. Saldrá de tu lista cuando la tienda confirme que lo recibió. Si el cliente aparece antes, todavía puedes entregarlo.</p>}
-            <div className="staff-form-buttons">
-              {canLeave(delivery) && !delivery.on_way_at && <button className={`staff-button${index === 0 ? "" : " is-light"}`} type="button" onClick={() => setLeaving(delivery.id)}>🚚 Salir de camino</button>}
-              {delivery.status !== "packed" ? <span className="staff-pill">Todavía se está preparando</span> : delivery.dispatched === false ? <Link className="staff-button" href="/admin/despacho">Valida y firma para recibirlo</Link> : delivery.pending_transfer === null && <>
-                <button className="staff-button" type="button" onClick={() => start(delivery, "cash")}>{due === 0 ? "Entregar pedido" : "Cobrar y entregar"}</button>
-                {due > 0 && <button className="staff-button is-light" type="button" onClick={() => start(delivery, "transfer")}>Pagó por transferencia</button>}
-              </>}
-              {delivery.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(delivery)}>{sending === delivery.id ? "Enviando…" : "Enviar factura"}</button>}
-              <a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Cómo llegar</a>
+            <div className="trip-main">
+              {canLeave(delivery) && (delivery.on_way_at
+                ? <button className="is-light" type="button" onClick={() => setMistaken(delivery)}><TripIcon name="back" />Me equivoqué, cancelar la salida</button>
+                : <button type="button" onClick={() => setLeaving(delivery.id)}><TripIcon name="truck" />Salir de camino</button>)}
+              {delivery.status !== "packed" ? <span className="staff-pill">Todavía se está preparando</span> : delivery.dispatched === false ? <Link href="/admin/despacho">Valida y firma para recibirlo</Link> : delivery.pending_transfer === null &&
+                <button className="is-dark" type="button" onClick={() => start(delivery, "cash")}><TripIcon name="cash" />{due === 0 ? "Entregar pedido" : "Cobrar y entregar"}</button>}
+            </div>
+            <div className="trip-tiles">
+              <a href={mapsLink(delivery)} target="_blank" rel="noreferrer"><TripIcon name="map" />Cómo llegar</a>
               <WriteCustomer delivery={delivery} />
-              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void defer(delivery, !delivery.deferred_at)}>{delivery.deferred_at ? "Volver a su turno" : "Entregar al retorno"}</button>}
-              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="staff-button is-failed" type="button" onClick={() => start(delivery, "failed")}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" /></svg>No entregado</button>}
+              {canLeave(delivery) && delivery.pending_transfer === null && due > 0 && <button type="button" onClick={() => start(delivery, "transfer")}><TripIcon name="bank" />Pagó por transferencia</button>}
+              {delivery.phone && <button type="button" disabled={sending !== ""} onClick={() => void sendInvoice(delivery)}><TripIcon name="invoice" />{sending === delivery.id ? "Enviando…" : "Enviar factura"}</button>}
+              {canLeave(delivery) && <button type="button" disabled={busy} onClick={() => void defer(delivery, !delivery.deferred_at)}><TripIcon name="back" />{delivery.deferred_at ? "Volver a su turno" : "Entregar al retorno"}</button>}
+              {canLeave(delivery) && <button className="is-no" type="button" onClick={() => start(delivery, "failed")}><TripIcon name="failed" />No entregado</button>}
+            </div>
             </div>
           </section>
         );
@@ -258,6 +286,7 @@ export default function AdminDeliveries() {
         </section>
       )}
 
+      {mistaken && <OffWayDialog delivery={mistaken} driver={staff.name} onClose={() => setMistaken(null)} onChange={load} />}
       {leavingTo && !open && <OnWayDialog key={leavingTo.id} delivery={leavingTo} driver={staff.name} onClose={() => setLeaving(null)} onChange={load} />}
 
       {finished && !open && !leavingTo && (
