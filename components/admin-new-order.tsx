@@ -6,6 +6,7 @@ import { CustomerReturns } from "@/components/admin-returns";
 import { useStaff } from "@/components/admin-shell";
 import CartBenefits from "@/components/cart-benefits";
 import CodeCancelled from "@/components/code-cancelled";
+import CompleteData from "@/components/complete-data";
 import ItemPhoto from "@/components/item-photo";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
 import MasterCodeField from "@/components/master-code-field";
@@ -446,7 +447,7 @@ export default function AdminNewOrder() {
             {customers.map((item) => (
               <li key={item.id}>
                 <span><strong>{nameOf(item)}</strong><br />{item.code} · {item.phone ? formatPhone(item.phone) : "Sin teléfono"}</span>
-                {item.is_active && item.needs_data ? <Link className="staff-pill" href="/admin/clientes">Datos por completar</Link>
+                {item.is_active && item.needs_data ? <CompleteData customerId={item.id} name={nameOf(item)} />
                   : <span className="staff-row-buttons">{!item.is_active && <span className="staff-pill is-out">Código cancelado</span>}<button className="staff-button" type="button" disabled={busy} onClick={() => void choose(item)}>Elegir</button></span>}
               </li>
             ))}

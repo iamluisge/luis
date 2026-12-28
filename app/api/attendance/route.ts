@@ -16,7 +16,7 @@ const errors: Record<string, string> = {
   NOT_STAFF: "Esta cuenta no marca asistencia.",
   DAY_DONE: "Ya tienes todos tus registros de hoy. ¡Hasta mañana!",
 };
-const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+const fail = (error: string, status: number, already = false) => NextResponse.json({ error, already }, { status });
 
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -125,7 +125,8 @@ export async function POST(request: Request) {
   if (error) {
     const known = Object.keys(errors).find((code) => error.message.includes(code));
     if (!known) console.error("No se pudo marcar la asistencia.", error);
-    return fail(known ? errors[known] : "No se pudo marcar. Inténtalo otra vez.", known ? 422 : 500);
+    // Lo suyo ya estaba marcado: no hay nada que volver a pedirle.
+    return fail(known ? errors[known] : "No se pudo marcar. Inténtalo otra vez.", known ? 422 : 500, known === "TOO_SOON" || known === "DAY_DONE");
   }
   return NextResponse.json(result);
 }

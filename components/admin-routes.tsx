@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import SearchPicker from "@/components/search-picker";
 import { weekdays, weekOrder, type DeliveryDay } from "@/lib/calendar";
 import { provinces, zones } from "@/lib/dominican-republic";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -176,12 +177,9 @@ export default function AdminRoutes() {
             <h2>Zonas, rutas, costo de envío y días de entrega</h2>
             <p>Los clientes reciben su ruta y su costo de envío según lo que elijas aquí. Si cambias una zona, sus clientes cambian de ruta solos. El envío es gratis desde RD$10,000 en productos sin oferta.</p>
             {rateField("", "", "Costo de envío general, para todo lo que no tenga el suyo (RD$)")}
-            <label className="staff-field">Provincia
-              <select value={province} onChange={(event) => setProvince(event.target.value)}>
-                <option value="" disabled>Elige la provincia</option>
-                {provinces.map((name) => <option key={name}>{name}</option>)}
-              </select>
-            </label>
+            <div className="staff-field">
+              <SearchPicker label="Provincia" name="Provincia" required={false} options={provinces.map((name) => ({ id: name, name }))} value={province} placeholder="Elige la provincia" searching="Escribe para buscar" empty="No hay ninguna zona con ese nombre." onChange={setProvince} />
+            </div>
             {province && <div className="staff-areas">{["", ...zones[province]].map(areaSelect)}</div>}
           </section>
           <div className="staff-toolbar">

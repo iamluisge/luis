@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Greeting from "@/components/greeting";
+import { PanelLanguage, PanelTranslation } from "@/components/panel-language";
 import StaffAccount from "@/components/staff-account";
 import IdleWatch from "@/components/idle-watch";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
@@ -12,6 +13,7 @@ import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import CreditAlerts, { type CreditMessage } from "@/components/credit-alerts";
 import { isCreditAlert, messageKind } from "@/lib/news-looks";
+import { playNotice, prepareNotice } from "@/lib/notice-sound";
 import { loadNews } from "@/lib/staff-news";
 import { closeSession, getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
@@ -94,6 +96,13 @@ function normalize(text: string) {
 /** Al cambiar de pantalla no se vuelve a contar lo que se contó hace un momento: esas consultas atrasaban a la pantalla nueva. */
 const freshMs = 20_000;
 
+/** Suena una vez cuando entran pedidos confirmados, sean uno o diez. Lo ya sonado se guarda: no se repite al recargar ni en otra pestaña. */
+function ringFor(staffId: string, orders: string[]) {
+  const key = `winkel-pedidos-sonaron-${staffId}`;
+  const rung = (window.localStorage.getItem(key) ?? "").split(",");
+  if (orders.every((order) => rung.includes(order)) || playNotice()) window.localStorage.setItem(key, orders.join());
+}
+
 export default function AdminShell({ children }: { children: ReactNode }) {
   const supabase = getSupabaseBrowserClient();
   const pathname = usePathname();
@@ -106,6 +115,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [pendingOrders, setPendingOrders] = useState(0);
   const [dueOrders, setDueOrders] = useState(0);
   const [news, setNews] = useState(0);
+  /** Los pedidos confirmados suman en el menú, pero no en el aviso de arriba: solo suenan. */
+  const [quiet, setQuiet] = useState(0);
   const [credits, setCredits] = useState<CreditMessage[]>([]);
   const [pending, setPending] = useState<StaffPending | null>(null);
   /** Winky le está preguntando por qué no trabaja: lo demás espera. */
@@ -253,6 +264,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       else if (active) {
         const open = topics.filter((topic) => topic.unseen > 0);
         setNews(messages.filter(({ body }) => !isCreditAlert(body)).length + open.length);
+        setQuiet(open.some(({ kind }) => kind === "confirmed") ? 1 : 0);
+        ringFor(staffId, open.find(({ kind }) => kind === "confirmed")?.items.map(({ key }) => key) ?? []);
         setCredits(messages.flatMap(({ id, body }) => body && isCreditAlert(body) ? [{ id, body }] : []));
         // Sin texto es un artículo que volvió: cuenta como novedad, no como mensaje de alguien.
         setPending({
@@ -264,6 +277,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         });
       }
     };
+    const forget = prepareNotice();
     void refresh();
     newsAgain.current = () => void refresh();
     const timer = window.setInterval(refresh, 60_000);
@@ -271,6 +285,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       window.clearInterval(timer);
+      forget();
       window.removeEventListener("winkel-news", refresh);
     };
   }, [seesNews, staffId, supabase]);
@@ -371,6 +386,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <StaffContext.Provider value={staff}>
+      <PanelTranslation />
       <div className={`staff-app${menuOpen ? " menu-open" : ""}${collapsed ? " menu-collapsed" : ""}`}>
         <aside className="staff-sidebar" id="staff-menu">
           <Link className="staff-logo-link" href="/admin" aria-label="Winkel, ir al inicio"><Logo /></Link>
@@ -410,10 +426,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <button className="staff-icon-button staff-collapse" type="button" aria-label={collapsed ? "Ampliar menú" : "Reducir menú"} aria-expanded={!collapsed} aria-controls="staff-menu" onClick={toggleCollapsed}><Icon path="M4 5h16v14H4ZM10 5v14" /></button>
             <strong className="staff-page-name">{pageName}</strong>
             <Link className="staff-icon-button" href="/?ver=tienda" target="_blank" aria-label="Ver la tienda web" title="Ver la tienda web"><Icon path="M4 10v10h16V10M3 10l2-6h14l2 6ZM10 20v-6h4v6" /></Link>
+            <PanelLanguage />
             <StaffAccount staff={staff} email={email} onSignOut={() => void signOut()} />
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>
-          <main className="staff-content"><CreditAlerts messages={credits} />{news > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
+          <main className="staff-content"><CreditAlerts messages={credits} />{news - quiet > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news - quiet === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news - quiet} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
         <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={questioned ? null : pending} />
         {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} />}

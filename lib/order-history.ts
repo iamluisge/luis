@@ -47,7 +47,7 @@ function entryText(entry: HistoryEntry): string {
     }
     case "price": return `Cambió el precio de ${text(detail.name)}: de ${amount(detail.from)} a ${amount(detail.to)}`;
     case "scanned": return `Verificó ${detail.units} × ${itemOf(detail)}`;
-    case "master": return `Usó el código máster${text(detail.text) && `. ${text(detail.text)}`}`;
+    case "master": return text(detail.text).startsWith("Sin código,") ? text(detail.text) : `Usó el código máster${text(detail.text) && `. ${text(detail.text)}`}`;
     case "printed": return prints[text(detail.what)] ?? "Imprimió";
     case "assigned": return detail.to ? `Asignó el pedido a ${text(detail.to)}${detail.from ? `; antes lo tenía ${text(detail.from)}` : ""}` : `Le quitó el pedido a ${text(detail.from) || "el delivery"}`;
     case "package": return `Validó el paquete ${detail.position}`;

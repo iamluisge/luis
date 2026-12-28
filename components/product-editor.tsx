@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { departments } from "@/app/data/products";
 import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
-import SupplierPicker from "@/components/supplier-picker";
+import SearchPicker from "@/components/search-picker";
 import { seasons, type Season } from "@/lib/seasons";
 import { genders, isGender } from "@/lib/store-sections";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -125,7 +125,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
         <label className="staff-field">Nombre<input maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <div className="product-editor-row">
           <label className="staff-field">Costo (RD$)<input type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></label>
-          <SupplierPicker label={product.supplier && !supplierId ? `Suplidor (ahora: ${product.supplier})` : "Suplidor"} suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
+          <SearchPicker name="Suplidor" label={product.supplier && !supplierId ? `Suplidor (ahora: ${product.supplier})` : "Suplidor"} options={suppliers} placeholder="Escribe para buscar el suplidor" empty="No hay ningún suplidor con ese nombre." value={supplierId} onChange={setSupplierId} />
         </div>
         <fieldset>
           <legend>Precios de venta (RD$)</legend>

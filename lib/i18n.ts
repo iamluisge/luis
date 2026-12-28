@@ -502,6 +502,8 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Elige": ["Choose", "Chwazi"],
   "Escribe los 7 dígitos del teléfono.": ["Enter the 7 digits of the phone number.", "Ekri 7 chif telefòn nan."],
   "Provincia": ["Province", "Pwovens"],
+  "Escribe para buscar": ["Type to search", "Ekri pou chèche"],
+  "No hay ninguna zona con ese nombre.": ["There is no area with that name.", "Pa gen okenn zòn ki gen non sa a."],
   "Elige la provincia": ["Choose the province", "Chwazi pwovens lan"],
   "Correo electrónico o usuario": ["Email or username", "Imèl oswa non itilizatè"],
   "Usuario (opcional)": ["Username (optional)", "Non itilizatè (pa obligatwa)"],

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import WinkyStage from "@/components/winky-stage";
 import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { OutsideRoute } from "@/lib/deliveries";
+import { chosenLanguage } from "@/lib/language";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
@@ -25,7 +26,7 @@ export default function RouteWatch({ found, busy, onRemove, onKeep }: { found: O
     setHeard(false);
     async function speak() {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const voice = fetchVoice({ outside: spoken.current }, data.session?.access_token);
+      const voice = fetchVoice({ outside: spoken.current, language: chosenLanguage() }, data.session?.access_token);
       voice.catch(() => {});
       if (!active) return;
       const coming = nextArrival();

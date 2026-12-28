@@ -123,7 +123,7 @@ export default function AdminAttendance() {
 
       {mine?.works && (
         <section className="staff-card">
-          <a className="staff-button" href="/marcar" target="_blank">Registrar mi asistencia</a>
+          <a className="staff-button" href="/marcar">Registrar mi asistencia</a>
           {network === "other" && <p className="voucher-warning">Ahora no estás en el Wi-Fi de la tienda. Conéctate a él para poder marcar.</p>}
           <p>Son cuatro registros al día: llegada, salida a almorzar, regreso del almuerzo y salida.</p>
           {!mine.has_face && <p className="voucher-warning">Tu rostro todavía no está registrado. Lo registra el administrador principal en Empleados.</p>}

@@ -2,16 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import { fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import { clock, dayMarks, hoursText, type DayMark, type StoreNetwork } from "@/lib/attendance";
 import { beep } from "@/lib/beep";
+import { chosenLanguage } from "@/lib/language";
 import { prepareFaceReader } from "@/lib/face-reader";
 import { deviceId, signWithDevice } from "@/lib/store-device";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { wait } from "@/lib/winky-turn";
 
 type Status = "loading" | "ready" | "forbidden" | "faceless" | "away" | "unset" | "unavailable";
-type Result = { good: boolean; text: string; detail?: string; photo?: string };
+type Result = { good: boolean; text: string; /** Qué se marcó. */ mark?: string; over?: number; detail?: string; photo?: string; /** Ya terminó: va camino a Inicio. */ leaving?: boolean };
+const home = "/admin";
 
 async function askServer(device: string) {
   const response = await fetch(`/api/attendance?device=${encodeURIComponent(device)}`, { cache: "no-store" });
@@ -30,6 +35,16 @@ async function myAccount() {
   return works ? { token: session.access_token, hasFace: has_face } : null;
 }
 
+/** En el dispositivo de todos: si quien marcó es quien tiene la sesión abierta, también entra a Inicio. */
+async function isMySession(name: string | undefined) {
+  const supabase = getSupabaseBrowserClient();
+  const session = (await supabase?.auth.getSession())?.data.session;
+  if (!supabase || !session || !name) return false;
+  const { data, error } = await supabase.from("profiles").select("full_name").eq("id", session.user.id).maybeSingle<{ full_name: string | null }>();
+  if (error) console.warn("No se pudo saber de quién es la sesión.", error);
+  return data?.full_name === name;
+}
+
 /** La pestaña donde marca el personal, solo con el Wi-Fi de la tienda: cada quien desde su cuenta, o todos en un dispositivo que autorizó el administrador principal. */
 export default function PunchClock() {
   const [status, setStatus] = useState<Status>("loading");
@@ -44,6 +59,10 @@ export default function PunchClock() {
   // La hora del servidor cuando se abrió la cámara, para no preguntarla otra vez al final.
   const server = useRef<Promise<number> | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const router = useRouter();
+  const { say } = useWinkyVoice();
+  /** Lo que dirá si sale bien y si no, listo desde que se abre la cámara: suena al momento, y también si se cae la conexión. */
+  const voices = useRef<Record<"good" | "bad", Promise<Blob>> | null>(null);
 
   const check = useCallback(async () => {
     setStatus("loading");
@@ -77,8 +96,8 @@ export default function PunchClock() {
 
   // El aviso se quita solo para la siguiente persona.
   useEffect(() => {
-    if (!result) return;
-    const timer = window.setTimeout(() => setResult(null), result.good ? 8_000 : 20_000);
+    if (!result || result.leaving) return;
+    const timer = window.setTimeout(() => setResult(null), result.good ? 7_000 : 20_000);
     return () => window.clearTimeout(timer);
   }, [result]);
 
@@ -88,12 +107,22 @@ export default function PunchClock() {
     const opened = performance.now();
     server.current = deviceId().then(askServer).then(({ now }) => now - opened);
     server.current.catch(() => {});
+    const prepare = (punched: "good" | "bad") => {
+      const voice = fetchVoice({ punched, language: chosenLanguage() });
+      voice.catch((error) => console.warn("No se pudo preparar la voz.", error));
+      return voice;
+    };
+    voices.current = { good: prepare("good"), bad: prepare("bad") };
     setMarking(true);
   }
 
   function show(next: Result) {
     if (sound.current) beep(sound.current, next.good);
     setResult(next);
+    // Si ya estaba marcada no es un error: no se dice nada.
+    const said = voices.current && (next.good || !next.leaving) ? say([{ source: voices.current[next.good ? "good" : "bad"] }]).catch((error) => console.warn("No se pudo oír el registro.", error)) : null;
+    // Desde su cuenta ya terminó: entra a Inicio cuando acaba de oírlo. En el dispositivo de todos, le toca al siguiente.
+    if (next.leaving) void Promise.all([wait(3_400), Promise.race([said, wait(7_000)])]).then(() => router.replace(home));
   }
 
   async function mark(capture: FaceCapture) {
@@ -109,13 +138,13 @@ export default function PunchClock() {
         headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
         body: JSON.stringify(own ? { payload } : { payload, signature: await signWithDevice(payload) }),
       });
-      const answer = await response.json().catch(() => null) as { name?: string; kind?: DayMark; over?: number; at?: string; error?: string } | null;
+      const answer = await response.json().catch(() => null) as { name?: string; kind?: DayMark; over?: number; at?: string; error?: string; already?: boolean } | null;
       if (response.ok && answer?.at && answer.kind) {
         const at = clock(answer.at);
         const { kind, name: person, over = 0 } = answer;
         const greeting = { came: `¡Hola, ${person}!`, lunch_out: `¡Buen provecho, ${person}!`, lunch_in: `¡Qué bueno que volviste, ${person}!`, left: `¡Hasta luego, ${person}!` }[kind];
-        show({ good: true, photo: capture.photo, detail: at, text: `${greeting} ${dayMarks[kind]}${over > 0 ? `. Te pasaste ${hoursText(over)} del almuerzo` : ""}` });
-      } else show({ good: false, text: answer?.error ?? "No se pudo marcar. Inténtalo otra vez." });
+        show({ good: true, photo: capture.photo, detail: at, text: greeting, mark: dayMarks[kind], over, leaving: own || await isMySession(person) });
+      } else show({ good: false, text: answer?.error ?? "No se pudo marcar. Inténtalo otra vez.", leaving: own && answer?.already });
       if (response.status === 403) void check();
     } catch (error) {
       console.error("No se pudo marcar la asistencia.", error);
@@ -137,20 +166,37 @@ export default function PunchClock() {
         <>
           <p className="punch-time">{time}</p>
           {marking
-            ? <><FaceCamera onCapture={(capture) => void mark(capture)} /><button className="staff-button is-light" type="button" onClick={() => setMarking(false)}>Volver</button></>
+            ? <><FaceCamera onCapture={(capture) => void mark(capture)} onProblem={(text) => { setMarking(false); show({ good: false, text }); }} /><button className="staff-button is-light" type="button" onClick={() => setMarking(false)}>Volver</button></>
             : sending ? <p className="punch-wait" role="status">Guardando…</p>
             : (
               <>
-                {result && (
-                  <div className={`punch-result ${result.good ? "is-good" : "is-bad"}`} role="alert">
-                    {result.photo && <Image src={result.photo} alt="" width={120} height={120} unoptimized />}
-                    <strong>{result.good && "✓ "}{result.text}</strong>
-                    {result.detail && <span>{result.detail}</span>}
+                {result && (result.good ? (
+                  <div className="punch-done" role="alert">
+                    <div className="punch-done-face">
+                      {result.photo && <Image src={result.photo} alt="" width={150} height={150} unoptimized />}
+                      <svg className="punch-done-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="94" /></svg>
+                      <svg className="punch-done-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                    </div>
+                    <strong>Registro exitoso</strong>
+                    <p>{result.text}</p>
+                    <div className="punch-done-mark"><span>{result.mark}</span><b>{result.detail}</b></div>
+                    {Boolean(result.over) && <p className="punch-done-over">Te pasaste {hoursText(result.over!)} del almuerzo</p>}
+                    {result.leaving && <small>Entrando a Inicio…</small>}
                   </div>
-                )}
-                <button className="staff-button" type="button" onClick={start}>Registrar mi asistencia</button>
+                ) : (
+                  <div className={`punch-done ${result.leaving ? "is-known" : "is-bad"}`} role="alert">
+                    <div className="punch-done-face">
+                      <svg className="punch-done-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="94" /></svg>
+                      <svg className="punch-done-sign" viewBox="0 0 24 24" aria-hidden="true"><path d={result.leaving ? "m5 12.5 4.5 4.5L19 7.5" : "M6 6l12 12M18 6 6 18"} /></svg>
+                    </div>
+                    <strong>{result.leaving ? "Ya estabas registrado" : "No se registró tu asistencia"}</strong>
+                    <p>{result.text}</p>
+                    {result.leaving && <small>Entrando a Inicio…</small>}
+                  </div>
+                ))}
+                {!result?.leaving && <><button className="staff-button" type="button" onClick={start}>{result && !result.good ? "Intentar otra vez" : "Registrar mi asistencia"}</button>
                 <ol className="punch-steps">{Object.values(dayMarks).map((step) => <li key={step}>{step}</li>)}</ol>
-                {preparing && <small>Preparando el lector de rostros…</small>}
+                {preparing && <small>Preparando el lector de rostros…</small>}</>}
               </>
             )}
           <small>{name}</small>

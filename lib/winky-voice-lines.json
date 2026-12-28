@@ -1,0 +1,374 @@
+{
+ "es": {
+  "topics": {
+   "problems": "un problema de la página que reportó un cliente",
+   "quota": "un aviso de que los correos de la tienda se están acabando",
+   "ai": "un aviso de que se acabaron los créditos de la inteligencia artificial",
+   "excuses": "una justificación de un empleado que estuvo sin trabajar",
+   "payments": "un pago por confirmar",
+   "waiting": "clientes esperando que les contesten",
+   "undelivered": "un pedido que no se pudo entregar",
+   "deliveries": "pedidos por entregar",
+   "replies": "un cliente que quiere su pedido de hoy",
+   "routes": "rutas que se confirman hoy",
+   "due": "pedidos próximos a vencer",
+   "confirmed": "un pedido confirmado por preparar",
+   "dispatch": "paquetes esperando la firma del delivery",
+   "settlements": "pedidos cobrados sin cuadrar",
+   "asked": "un cliente que pidió un cambio",
+   "returns": "un cambio por recibir en la tienda",
+   "fast": "mercancía que se está agotando rápido",
+   "low": "artículos con poca existencia",
+   "idle": "mercancía que lleva un mes o más sin venderse",
+   "hot": "un producto pegado, entre los más vendidos"
+  },
+  "endings": [
+   "Écheme un ojito ahí, por favor, que yo no tengo dedos para tocar la pantalla.",
+   "Revíselo cuando pueda, por favor. Yo lo olfateé primero.",
+   "Por favor, revíselo. Mi colita no para de moverse.",
+   "Pase por Novedades cuando tenga un chance, por favor. Yo le cuido la silla.",
+   "Se lo dejo ahí calentito. Revíselo, por favor.",
+   "Lo traje corriendo y casi me llevo una mesa por el medio. Mírelo, por favor.",
+   "Si lo revisa, le muevo la cola el día entero. ¡Palabra de perrita!",
+   "Yo lo leería por usted, pero me distraigo con las mariposas. Revíselo, por favor.",
+   "Déle un vistazo, por favor, que mi nariz dice que es importante.",
+   "Es un minutito. ¡Más rápido que yo detrás de una galletita!",
+   "Por favor, mírelo antes de que me ponga a perseguirme la cola."
+  ],
+  "many": [
+   "¡Llegaron varias novedades! Revíselas, por favor, antes de que me las coma.",
+   "¡Tenemos varias novedades frescas! Écheles un ojito, por favor.",
+   "¡Atención, equipo! Hay varias novedades. Yo ladro y usted revisa, ¿trato hecho?",
+   "¡Última hora! Mi antena detectó varias novedades. Páseles revista, por favor.",
+   "¡Se nos llenó el buzón! Hay varias novedades para usted. Véalas, por favor.",
+   "¡Guau, qué movimiento! Hay varias novedades haciendo fila. Atiéndalas, por favor.",
+   "¡Traigo varias novedades y solo tengo cuatro patas! Ayúdeme a revisarlas, por favor.",
+   "¡Esto está más movido que mi rabito! Hay varias novedades por ver.",
+   "¡Paren las rotativas! Hay varias novedades y yo no sé guardar secretos. Véalas, por favor.",
+   "¡Olfateé varias novedades juntas! Huelen a trabajo bien hecho. Revíselas, por favor.",
+   "¡Varias novedades listas para servir! Buen provecho, y revíselas, por favor."
+  ],
+  "messageEndings": [
+   "¡Corra a leerlo, que me muero de la curiosidad!",
+   "Léalo, por favor. Yo no lo abrí… bueno, lo olfateé un poquito.",
+   "Écheme un ojito ahí, por favor, que suena importante.",
+   "Se lo traje en la boca, sin babearlo. Léalo, por favor.",
+   "¡Correo recién llegado! Ábralo cuando pueda, por favor.",
+   "Vine tan rápido que se me quedaron las patas atrás. Léalo, por favor.",
+   "Prometí no contarlo, así que léalo usted, por favor, antes de que se me salga.",
+   "Me lo dio en la patita y no lo solté en todo el camino. Léalo, por favor.",
+   "¡Servicio de cartera perruna! La propina es que lo lea.",
+   "Mis orejitas se pararon solas. Eso es señal de que hay que leerlo."
+  ],
+  "late": [
+   "Disculpe que le interrumpa. Hay novedades que todavía no ha visto. Por favor, entre a Novedades y revíselas.",
+   "Con permiso, le habla Winky. Sus novedades siguen esperando y aún no las ha visto. Le agradezco que pase a revisarlas ahora, por favor.",
+   "Un momentito de su atención, por favor. Tiene novedades sin ver. ¿Me hace el favor de ir a revisarlas?",
+   "Sé que está trabajando duro, y se le agradece. Pero hay novedades que no ha visto todavía. Por favor, vaya a revisarlas, que pueden ser importantes.",
+   "Permiso, vengo en misión oficial. Tiene novedades sin ver. Por favor, pase a revisarlas y yo descanso mis patitas.",
+   "Con todo respeto, sus novedades ya están criando polvo. ¿Me haría el favor de ir a verlas? Yo le espero sentadita."
+  ],
+  "lateMessage": [
+   "Disculpe que le interrumpa. {names} le escribió y todavía no ha visto el mensaje. Por favor, entre a Novedades y léalo.",
+   "Con permiso, le habla Winky. El mensaje de {names} sigue esperando por usted. Le agradezco que pase a leerlo ahora, por favor.",
+   "Un momentito de su atención, por favor. Aún no ha visto lo que le escribió {names}. ¿Me hace el favor de ir a revisarlo?"
+  ],
+  "lateMessages": [
+   "Disculpe que le interrumpa. {names} le escribieron y todavía no ha visto el mensaje. Por favor, entre a Novedades y léalo.",
+   "Con permiso, le habla Winky. El mensaje de {names} sigue esperando por usted. Le agradezco que pase a leerlo ahora, por favor.",
+   "Un momentito de su atención, por favor. Aún no ha visto lo que le escribieron {names}. ¿Me hace el favor de ir a revisarlo?"
+  ],
+  "again": [
+   "¡Aquí estoy de nuevo! Hasta que no vea las novedades, no le voy a dejar en paz. Y seguiré viniendo, que a mí no se me gastan las patas.",
+   "¡Le habla Winky! Las novedades siguen ahí, esperando por usted. ¿Las vemos juntas?",
+   "¡Sorpresa! Bueno, ni tanto. Usted dijo que más tarde, y ya es más tarde. ¡Vamos a ver esas novedades!",
+   "Soy como el cobrador, pero más peludita. Vea las novedades y me voy contenta.",
+   "Le voy a ser sincera: no estoy tranquila hasta que vea sus novedades. ¿Las vemos ahora?",
+   "¡Toc, toc! ¿Quién es? Winky. ¿Cuál Winky? La que no se va hasta que usted vea las novedades.",
+   "Ya di tres vueltas a la tienda, me tomé mi agüita y las novedades siguen sin ver. ¡Ay, mi corazoncito de robot!",
+   "Dicen que la perrita insistente consigue que le revisen las novedades. Bueno, lo digo yo, pero suena bonito.",
+   "Hice una apuesta con mi rabito a que esta vez sí las ve. ¡No me haga perder!",
+   "Si me dieran una galletita por cada vez que vengo, ya estaría rodando. Vea las novedades, por favor, por mi figura.",
+   "Estoy considerando mudarme aquí, al medio de su pantalla. Traigo mi camita y todo. ¿O mejor vemos las novedades?",
+   "Las novedades me preguntaron por usted. Les dije que ya venía. ¡No me deje mal!",
+   "Uno, dos, tres… ¿ya fue? No, ¿verdad? Pues aquí me tiene otra vez, más fresca que una lechuga.",
+   "Mi batería dura más que su «más tarde». Se lo digo con cariño: vaya a ver esas novedades."
+  ],
+  "againMessages": [
+   "¡Aquí estoy de nuevo! El mensaje de {names} sigue sin leer, y yo no le dejo en paz hasta que lo vea.",
+   "El mensaje de {names} me tiene sin dormir, y eso que soy robot. Léalo, por favor.",
+   "Usted dijo que más tarde, y ya es más tarde. ¡Vamos a leer el mensaje de {names}!",
+   "¡Toc, toc! Soy yo otra vez, con el mensaje de {names} en la boca. Ya me duele la quijada.",
+   "Le puse una alfombrita roja al mensaje de {names}, a ver si así va a leerlo.",
+   "Si no lee el mensaje de {names}, me pongo a ladrar cantando. ¡Y desafino!",
+   "Yo no soy chismosa, pero el mensaje de {names} se ve interesante. ¡Léalo para que me cuente!",
+   "Otra vez Winky por aquí. El mensaje de {names} se siente solito. ¡Vaya a hacerle compañía!"
+  ],
+  "police": [
+   "¡Alto ahí! Le habla la oficial Winky. ¿Qué está pasando, que no te veo trabajando? Ya tienes bastante tiempo sin hacer nada en el sistema. Cuéntame, ¿qué estabas haciendo?",
+   "¡Policía Winky! Me reportaron un caso de brazos cruzados. ¿Qué pasa, que no te veo trabajando? Llevas un buen rato sin moverte. Dime qué estabas haciendo.",
+   "¡Oríllese a la derecha! Aquí la oficial Winky. No te veo trabajando, y ya va bastante tiempo. ¿Qué está pasando? Escríbeme aquí lo que estabas haciendo.",
+   "¡Atención, atención! Patrulla Winky en la escena. ¿Qué está pasando por aquí, que nadie trabaja? Ya tienes mucho rato tranquilito. Explícame qué hacías.",
+   "¡Documentos y explicación, por favor! Soy la oficial Winky. Tienes bastante tiempo sin trabajar en el sistema. ¿Qué estabas haciendo? Y no vale decir que nada."
+  ],
+  "one": {
+   "admin": "la administración",
+   "customer": "un cliente",
+   "message": "¡Tiene un nuevo mensaje de {names}! {ending}",
+   "messages": "¡Tiene nuevos mensajes de {names}! {ending}",
+   "topic": "¡Hay una novedad! Tenemos {topic}. {ending}",
+   "back": "¡Buenas noticias! {product} está disponible otra vez, y {customer} lo quería. Avísele antes de que se agote.",
+   "more": " Y hay {count} más en Novedades.",
+   "outside": "¡Atención, atención! Hay un cliente fuera de ruta. Usted va para {main}, y ese está en {places}. Recuerde que andamos en vehículo, no en avión. ¿Lo quitamos de la ruta?",
+   "outsides": "¡Atención, atención! Hay {count} clientes fuera de ruta. Usted va para {main}, y esos están en {places}. Recuerde que andamos en vehículo, no en avión. ¿Los quitamos de la ruta?"
+  }
+ },
+ "en": {
+  "topics": {
+   "problems": "a website issue reported by a customer",
+   "quota": "a warning that the store is running low on email credits",
+   "ai": "a notice that the store has run out of AI credits",
+   "excuses": "an employee's explanation for being away from work",
+   "payments": "a payment that needs confirming",
+   "waiting": "customers waiting for a reply",
+   "undelivered": "an order that couldn't be delivered",
+   "deliveries": "orders waiting to be delivered",
+   "replies": "a customer asking about today's order",
+   "routes": "routes to confirm today",
+   "due": "orders coming due soon",
+   "confirmed": "a confirmed order to prepare",
+   "dispatch": "packages waiting for the driver's signature",
+   "settlements": "paid orders that haven't been reconciled",
+   "asked": "a customer asking to make a change",
+   "returns": "an exchange to receive at the store",
+   "fast": "merchandise that's selling out fast",
+   "low": "items running low on stock",
+   "idle": "merchandise that hasn't sold in a month or more",
+   "hot": "a hot product that's one of the top sellers"
+  },
+  "endings": [
+   "Take a peek when you can, please. I don't have fingers to tap the screen.",
+   "Please check it when you can. My nose caught it first.",
+   "Please take a look. My tail won't stop wagging.",
+   "Stop by News when you get a chance, please. I'll save your seat.",
+   "I'll leave it here, nice and fresh. Please check it out.",
+   "I ran it over and almost knocked over a table on the way. Please take a look.",
+   "If you check it, I'll wag my tail all day. Scout's honor!",
+   "I'd read it for you, but butterflies distract me. Please check it out.",
+   "Take a look, please. My nose says it's important.",
+   "It'll only take a minute. Faster than me chasing a cookie!",
+   "Please check it before I start chasing my tail."
+  ],
+  "many": [
+   "Some news just came in! Please check it out before I gobble it up.",
+   "We've got some fresh news! Take a peek, please.",
+   "Attention, team! There's news to check out. I'll bark, you read. Deal?",
+   "Breaking news! My antenna picked up a few things. Please check them out.",
+   "Our inbox is overflowing! There's news for you. Please take a look.",
+   "Wow, things are busy! The news is lining up. Please take care of it.",
+   "I've got a bunch of news and only four paws! Please help me check it out.",
+   "It's busier than my wagging tail! There's lots of news to see.",
+   "Stop the presses! There's news, and I can't keep a secret. Please check it out.",
+   "I sniffed out a bunch of news. It smells like a job well done. Please check it out.",
+   "Fresh news, ready to serve! Enjoy, and please check it out."
+  ],
+  "messageEndings": [
+   "Go read it! I'm dying to know what's in there!",
+   "Please read it. I didn't open it... okay, I sniffed it a little.",
+   "Take a peek, please. It sounds important.",
+   "I brought it in my mouth without slobbering on it. Please read it.",
+   "Fresh mail just arrived! Open it when you can, please.",
+   "I ran over so fast my paws got left behind. Please read it.",
+   "I promised not to tell, so please read it before it slips out.",
+   "They gave it to me, and I held on tight the whole way. Please read it.",
+   "Puppy mail delivery! My tip is you reading it.",
+   "My ears perked right up. That's a sign you should read it."
+  ],
+  "late": [
+   "Sorry to interrupt. There's news you haven't seen yet. Please go to News and check it out.",
+   "Excuse me, Winky here. Your news is still waiting, and you haven't seen it yet. Please go check it out now.",
+   "May I have your attention for a moment, please? You've got unread news. Would you please go check it out?",
+   "I know you're working hard, and I appreciate it. But there's news you haven't seen yet. Please go check it out. It could be important.",
+   "Excuse me, I'm on an official mission. You've got unread news. Please go check it out, and I'll rest my paws.",
+   "With all due respect, your news is getting dusty. Would you please go take a look? I'll wait right here."
+  ],
+  "lateMessage": [
+   "Sorry to interrupt. {names} sent you a message, and you haven't seen it yet. Please go to News and read it.",
+   "Excuse me, Winky here. A message from {names} is waiting for you. Please go read it now.",
+   "May I have your attention for a moment, please? You haven't seen what {names} sent you. Would you please go check it out?"
+  ],
+  "lateMessages": [
+   "Sorry to interrupt. {names} sent you a message, and you haven't seen it yet. Please go to News and read it.",
+   "Excuse me, Winky here. A message from {names} is waiting for you. Please go read it now.",
+   "May I have your attention for a moment, please? You haven't seen what {names} sent you. Would you please go check it out?"
+  ],
+  "again": [
+   "I'm back! I won't leave you alone until you check the news. And I'll keep coming back. My paws never get tired.",
+   "Winky here! The news is still waiting for you. Shall we check it out together?",
+   "Surprise! Well, not really. You said later, and now it's later. Let's check out that news!",
+   "I'm like a bill collector, but fluffier. Check the news and I'll be one happy pup.",
+   "I'll be honest: I can't relax until you check your news. Shall we do it now?",
+   "Knock, knock! Who's there? Winky. Which Winky? The one who won't leave until you check the news.",
+   "I've circled the store three times and had a drink of water, but the news is still unread. Oh, my little robot heart!",
+   "They say a persistent pup gets the news checked. Well, I say that, but it sounds nice.",
+   "I made a bet with my tail that you'd check it this time. Don't let me down!",
+   "If I got a cookie every time I came by, I'd be rolling by now. Please check the news, for my figure.",
+   "I'm thinking of moving in right here, in the middle of your screen. I'll bring my bed and everything. Or should we just check the news?",
+   "The news asked about you. I said you were on your way. Don't make me look bad!",
+   "One, two, three... did you check it yet? No, right? Well, here I am again, fresh as a daisy.",
+   "My battery lasts longer than your later. I say this with love: go check that news."
+  ],
+  "againMessages": [
+   "I'm back! The message from {names} is still unread, and I won't leave you alone until you check it.",
+   "The message from {names} is keeping me up at night, and I'm a robot. Please read it.",
+   "You said later, and now it's later. Let's read the message from {names}!",
+   "Knock, knock! It's me again, with the message from {names} in my mouth. My jaw's getting tired.",
+   "I rolled out a red carpet for the message from {names}. Maybe now you'll read it.",
+   "If you don't read the message from {names}, I'll start singing while I bark. And I'm off-key!",
+   "I'm not nosy, but the message from {names} looks interesting. Read it and tell me about it!",
+   "Winky's back again. The message from {names} is feeling lonely. Go keep it company!"
+  ],
+  "police": [
+   "Freeze! Officer Winky here. What's going on? I haven't seen you working. It's been quite a while since you did anything in the system. Tell me, what were you up to?",
+   "Winky Police! We got a report of someone sitting on their hands. What's going on? I haven't seen you working. You've been still for a while. Tell me what you were doing.",
+   "Pull over to the right! Officer Winky here. I haven't seen you working, and it's been quite a while. What's going on? Type here and tell me what you were up to.",
+   "Attention, attention! Winky patrol is on the scene. What's going on here? Nobody's working! You've been taking it easy for a long time. Explain yourself!",
+   "Papers and an explanation, please! I'm Officer Winky. You haven't worked in the system for quite a while. What were you doing? And don't say nothing."
+  ],
+  "one": {
+   "admin": "the admin",
+   "customer": "a customer",
+   "message": "You have a new message from {names}! {ending}",
+   "messages": "You have new messages from {names}! {ending}",
+   "topic": "There's news! We have {topic}. {ending}",
+   "back": "Good news! {product} is available again, and {customer} wanted it. Let them know before it sells out.",
+   "more": " And there's {count} more in News.",
+   "outside": "Attention, attention! We have a customer off-route. You're headed to {main}, and they're at {places}. Remember, we're driving, not flying. Should we take them off the route?",
+   "outsides": "Attention, attention! We have {count} customers off-route. You're headed to {main}, and they're at {places}. Remember, we're driving, not flying. Should we take them off the route?"
+  }
+ },
+ "ht": {
+  "topics": {
+   "problems": "yon pwoblèm nan paj la yon kliyan rapòte",
+   "quota": "yon avètisman ki di imel magazen an prèske fini",
+   "ai": "yon avètisman ki di kredi entèlijans atifisyèl la fini",
+   "excuses": "yon eksplikasyon yon anplwaye bay pou tan li pa t travay la",
+   "payments": "yon peman pou konfime",
+   "waiting": "kliyan k ap tann repons",
+   "undelivered": "yon kòmand yo pa t ka livre",
+   "deliveries": "kòmand pou livre",
+   "replies": "yon kliyan ki vle kòmand li pou jodi a",
+   "routes": "wout pou konfime jodi a",
+   "due": "kòmand ki pral ekspire talè",
+   "confirmed": "yon kòmand konfime pou prepare",
+   "dispatch": "pakè k ap tann siyati livrè a",
+   "settlements": "kòmand yo peye men ki poko rekonsilye",
+   "asked": "yon kliyan ki mande yon chanjman",
+   "returns": "yon chanjman pou resevwa nan magazen an",
+   "fast": "machandiz k ap fini byen vit",
+   "low": "atik ki pa rete anpil ladan yo",
+   "idle": "machandiz ki gen yon mwa oswa plis depi yo pa vann",
+   "hot": "yon pwodwi ki vann tankou pen cho, pami sa yo vann plis yo"
+  },
+  "endings": [
+   "Tanpri, voye yon ti je sou sa. Mwen pa gen dwèt pou m manyen ekran an.",
+   "Tanpri, gade sa lè ou kapab. Se mwen ki te pran sant li an premye.",
+   "Tanpri, gade sa. Ke mwen pa sispann souke.",
+   "Tanpri, pase nan Nouvèl lè ou gen yon ti moman. M ap veye chèz ou.",
+   "Mwen kite sa la pou ou. Tanpri, gade l.",
+   "Mwen pote sa ba ou an kouri, epi m prèske frape yon tab. Tanpri, gade l.",
+   "Si ou gade l, m ap souke ke m tout lajounen. Pawòl ti chyen!",
+   "Mwen ta li l pou ou, men papiyon toujou distrè m. Tanpri, gade l.",
+   "Tanpri, voye yon ti je sou sa. Nen m di m li enpòtan.",
+   "Se yon ti minit sèlman. Pi vit pase lè m dèyè yon ti biskwit!",
+   "Tanpri, gade l anvan m kòmanse kouri dèyè ke m."
+  ],
+  "many": [
+   "Gen plizyè nouvèl! Tanpri, gade yo anvan m manje yo.",
+   "Gen plizyè nouvèl tou nèf! Tanpri, voye yon ti je sou yo.",
+   "Atansyon, ekip! Gen plizyè nouvèl. M ap jape, ou menm w ap gade. Dakò?",
+   "Dènye nouvèl! Antèn mwen detekte plizyè nouvèl. Tanpri, pase yo an revi.",
+   "Bwat mesaj la debòde! Gen plizyè nouvèl pou ou. Tanpri, gade yo.",
+   "Waw, gen anpil mouvman! Plizyè nouvèl ap fè liy. Tanpri, okipe yo.",
+   "Mwen pote plizyè nouvèl, men mwen gen kat pat sèlman! Tanpri, ede m gade yo.",
+   "Sa pi chaje pase ke m k ap souke! Gen plizyè nouvèl pou gade.",
+   "Kanpe laprès la! Gen plizyè nouvèl, epi mwen pa konn kenbe sekrè. Tanpri, gade yo.",
+   "Mwen pran sant plizyè nouvèl ansanm! Yo pran bon sant travay byen fèt. Tanpri, gade yo.",
+   "Gen plizyè nouvèl ki pare pou sèvi! Bon apeti, epi tanpri, gade yo."
+  ],
+  "messageEndings": [
+   "Kouri al li l, m ap mouri kiryozite!",
+   "Tanpri, li l. Mwen pa t louvri l... bon, mwen te pran yon ti sant ladan l.",
+   "Tanpri, voye yon ti je sou sa. Li sanble enpòtan.",
+   "Mwen pote l nan bouch mwen san m pa sal li ak bave. Tanpri, li l.",
+   "Yon mesaj fèk rive! Tanpri, ouvri l lè ou kapab.",
+   "Mwen te kouri tèlman vit, pat mwen yo rete dèyè. Tanpri, li l.",
+   "Mwen te pwomèt mwen pa t ap rakonte sa, donk tanpri, li l anvan m pale san m pa vle.",
+   "Yo ban m li nan ti pat mwen, epi mwen pa t lage l sou tout wout la. Tanpri, li l.",
+   "Sèvis lapòs ti chen! Kado w se pou ou li l.",
+   "Ti zòrèy mwen yo kanpe poukont yo. Sa vle di fòk ou li l."
+  ],
+  "late": [
+   "Eskize m dèske m entèwonp ou. Gen nouvèl ou poko wè. Tanpri, antre nan Nouvèl pou w gade yo.",
+   "Eskize m, se Winky k ap pale. Nouvèl ou yo toujou ap tann ou, epi ou poko wè yo. Tanpri, pase gade yo kounye a.",
+   "Tanpri, ban m yon ti moman. Gen nouvèl ou poko wè. Èske ou ta ka al gade yo pou mwen?",
+   "Mwen konnen w ap travay di, e nou apresye sa. Men gen nouvèl ou poko wè. Tanpri, al gade yo. Yo ka enpòtan.",
+   "Eskize m, mwen vin nan yon misyon ofisyèl. Gen nouvèl ou poko wè. Tanpri, pase gade yo, epi m ap fè pat mwen yo poze.",
+   "Avèk tout respè, nouvèl ou yo deja pran pousyè. Èske ou ta ka al gade yo pou mwen? M ap tann ou chita."
+  ],
+  "lateMessage": [
+   "Eskize m dèske m entèwonp ou. {names} voye yon mesaj pou ou, epi ou poko wè l. Tanpri, antre nan Nouvèl pou w li l.",
+   "Eskize m, se Winky k ap pale. Mesaj {names} lan toujou ap tann ou. Tanpri, pase li l kounye a.",
+   "Tanpri, ban m yon ti moman. Ou poko wè sa {names} ekri w la. Èske ou ta ka al gade l pou mwen?"
+  ],
+  "lateMessages": [
+   "Eskize m dèske m entèwonp ou. {names} voye mesaj pou ou, epi ou poko wè yo. Tanpri, antre nan Nouvèl pou w li yo.",
+   "Eskize m, se Winky k ap pale. Mesaj {names} yo toujou ap tann ou. Tanpri, pase li yo kounye a.",
+   "Tanpri, ban m yon ti moman. Ou poko wè sa {names} ekri w yo. Èske ou ta ka al gade yo pou mwen?"
+  ],
+  "again": [
+   "Men m ankò! Toutotan ou poko gade nouvèl yo, m ap kontinye vin deranje w. M ap kontinye vini, paske pat mwen pa janm bouke.",
+   "Se Winky k ap pale! Nouvèl yo toujou la ap tann ou. Ann gade yo ansanm?",
+   "Sipriz! Bon, pa twòp. Ou te di pita, epi kounye a se pita. Ann al gade nouvèl yo!",
+   "Mwen tankou moun k ap vin reklame lajan, men mwen pi an gonfle. Gade nouvèl yo, epi m ap kontan ale.",
+   "M ap di w laverite: mwen pa poze toutotan ou poko gade nouvèl yo. Ann gade yo kounye a?",
+   "Tòk, tòk! Kiyès ki la? Winky. Ki Winky? Sila a ki pap ale toutotan ou pa gade nouvèl yo.",
+   "Mwen fè twa tou nan magazen an, mwen bwè ti dlo m, epi nouvèl yo toujou poko wè. Ay, ti kè robo mwen!",
+   "Yo di ti chen ki pèsistan an rive fè moun gade nouvèl yo. Bon, se mwen ki di sa, men sa sonnen byen.",
+   "Mwen fè yon paryaj ak ke m pou m di fwa sa a ou pral gade yo. Pa fè m pèdi!",
+   "Si yo te ban m yon ti biskwit chak fwa mwen vini, m ta gentan ap woule. Tanpri, gade nouvèl yo, fè sa pou fòm mwen.",
+   "M ap panse vin rete la, nan mitan ekran ou. M ap pote ti kabann mwen tou. Oswa, pito nou gade nouvèl yo?",
+   "Nouvèl yo mande m kote ou ye. Mwen di yo ou t ap vini. Pa fè m pase manti!",
+   "Youn, de, twa... Ou deja gade yo? Non, hein? Men m ankò, fre tankou leti.",
+   "Batri m dire pi lontan pase pita pa w la. M ap di w sa avèk afeksyon: al gade nouvèl yo."
+  ],
+  "againMessages": [
+   "Men m ankò! Mesaj {names} lan poko li, epi m pap kite w an repo toutotan ou pa gade l.",
+   "Mesaj {names} lan fè m pa ka dòmi, malgre mwen se yon robo. Tanpri, li l.",
+   "Ou te di pita, epi kounye a se pita. Ann li mesaj {names} lan!",
+   "Tòk, tòk! Se mwen ankò, m ap pote mesaj {names} lan nan bouch mwen. Machwè m gentan fè m mal.",
+   "Mwen mete yon tapi wouj devan mesaj {names} lan, pou wè si sa ap fè w li l.",
+   "Si ou pa li mesaj {names} lan, m ap kòmanse jape chante. E m ap chante fo nèt!",
+   "Mwen pa fouyapòt, men mesaj {names} lan sanble enteresan. Li l pou w ka rakonte m sa!",
+   "Winky tounen ankò. Mesaj {names} lan sanble santi l poukont li. Al fè l konpayi!"
+  ],
+  "police": [
+   "Kanpe la! Se ajan Winky k ap pale. Sa k ap pase, mwen pa wè w ap travay? Sa fè lontan depi ou pa fè anyen nan sistèm nan. Di m, kisa w t ap fè?",
+   "Lapolis Winky! Yo rapòte m yon ka bra kwaze. Sa k ap pase, mwen pa wè w ap travay? Sa fè yon bon ti tan depi w pa bouje. Di m sa w t ap fè.",
+   "Rale sou kote adwat! Men ajan Winky. Mwen pa wè w ap travay, epi sa fè lontan deja. Sa k ap pase? Ekri m la kisa w t ap fè.",
+   "Atansyon, atansyon! Patwouy Winky sou plas. Sa k ap pase la, pèsonn pa travay? Sa fè lontan ou poze konsa. Eksplike m sa w t ap fè.",
+   "Papye ak eksplikasyon, tanpri! Mwen se ajan Winky. Sa fè lontan ou pa travay nan sistèm nan. Kisa w t ap fè? E pa di m ou pa t ap fè anyen."
+  ],
+  "one": {
+   "admin": "administrasyon an",
+   "customer": "yon kliyan",
+   "message": "Ou gen yon nouvo mesaj nan men {names}! {ending}",
+   "messages": "Ou gen nouvo mesaj nan men {names}! {ending}",
+   "topic": "Gen yon nouvèl! Nou gen {topic}. {ending}",
+   "back": "Bon nouvèl! {product} disponib ankò, epi {customer} te vle l. Fè l konnen anvan li fini.",
+   "more": " Gen {count} lòt nan Nouvèl.",
+   "outside": "Atansyon, atansyon! Gen yon kliyan ki pa sou wout la. Ou prale {main}, epi kliyan sa a nan {places}. Sonje, se machin n ap kondwi, se pa avyon n ap pran. N ap retire l nan wout la?",
+   "outsides": "Atansyon, atansyon! Gen {count} kliyan ki pa sou wout la. Ou prale {main}, epi kliyan sa yo nan {places}. Sonje, se machin n ap kondwi, se pa avyon n ap pran. N ap retire yo nan wout la?"
+  }
+ }
+}

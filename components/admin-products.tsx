@@ -9,7 +9,7 @@ import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } f
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
 import ProductEditor from "@/components/product-editor";
 import ProductPrices, { noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
-import SupplierPicker from "@/components/supplier-picker";
+import SearchPicker from "@/components/search-picker";
 import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
 import { colorSamples } from "@/lib/colors";
@@ -488,7 +488,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             </div>
             <p className="inventory-price-hint">Todo es obligatorio, menos los precios de venta: el producto no se guarda si falta algo.</p>
             <div {...part("nombre")}><label>Nombre del producto (obligatorio)<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label>{repeated && missingPart !== "nombre" && <p className="inventory-message inventory-error" role="alert">{repeated}</p>}</div>
-            <div {...part("suplidor")}><SupplierPicker label="Suplidor (obligatorio)" suppliers={suppliers} value={supplierId} onChange={setSupplierId} /></div>
+            <div {...part("suplidor")}><SearchPicker name="Suplidor" label="Suplidor (obligatorio)" options={suppliers} placeholder="Escribe para buscar el suplidor" empty="No hay ningún suplidor con ese nombre." value={supplierId} onChange={setSupplierId} /></div>
             <p className="inventory-price-hint">¿No está en la lista? Agrégalo en <Link href="/admin/suplidores">Suplidores</Link>.</p>
             <div className="inventory-field-row">
               <div {...part("costo")}><label>Costo del artículo en DOP (obligatorio)<input required type="number" min="0.01" step="0.01" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} placeholder="0.00" /></label></div>

@@ -106,7 +106,7 @@ export default function WinBack() {
                 <label className="staff-field">Hasta<select value={to} onChange={(event) => setTo(Number(event.target.value))}>{[14, 15, 16, 17, 18, 19, 20, 21].map((hour) => <option key={hour} value={hour}>{hourName(hour)}</option>)}</select></label>
                 <label className="staff-check"><input type="checkbox" checked={sundays} onChange={(event) => setSundays(event.target.checked)} /> También los domingos</label>
               </div>
-              <p className="inactive-example">{winBackText("María", cleanLink(link), example)}</p>
+              <p className="inactive-example" translate="no">{winBackText("María", cleanLink(link), example)}</p>
               <button className="staff-button is-light" type="button" onClick={() => setExample((current) => (current + 1) % 4)}>Ver otra versión</button>
               <div className="win-back-hours">
                 <label className="staff-field">Mándame una prueba a este WhatsApp<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>

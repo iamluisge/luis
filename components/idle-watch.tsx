@@ -6,6 +6,7 @@ import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-
 import IdleSign, { type Owed } from "@/components/idle-sign";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
+import { chosenLanguage, useLanguage } from "@/lib/language";
 import { policeText } from "@/lib/winky-voice";
 
 const lookEveryMs = 20_000;
@@ -31,6 +32,7 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const language = useLanguage();
   const { talking, say, hush, audible } = useWinkyVoice();
   const asking = useRef(false);
 
@@ -102,7 +104,7 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
     }
     async function speak() {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const voice = fetchVoice({ police: true, turn }, data.session?.access_token);
+      const voice = fetchVoice({ police: true, turn, language: chosenLanguage() }, data.session?.access_token);
       voice.catch(() => {});
       await arrive({ arrival: "policia", active: () => active, audible, say, show: () => { setShown(true); muted = window.setTimeout(() => void ask(), mutedMs); } });
       while (active) {
@@ -155,7 +157,7 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
 
   if (!turn || !shown) return owed && <IdleSign key={owed.id} owed={owed} onSigned={() => setOwed(null)} />;
   return (
-    <WinkyStage key={turn} arrival="policia" talking={talking} done={heard && question !== null} title="🚨 ¿Qué está pasando?" text={policeText(turn)} color="#12338f"
+    <WinkyStage key={turn} arrival="policia" talking={talking} done={heard && question !== null} title="🚨 ¿Qué está pasando?" text={policeText(turn, language)} color="#12338f"
       list={question && <p className={`idle-clock${waited > graceSeconds / 2 ? " is-late" : ""}`} role="timer">{late ? "Cerrando tu sesión…" : <>Tienes <strong>{clockText(graceSeconds - waited)}</strong> para contestar. Si no, se cierra tu sesión y se descuenta de tu sueldo todo el tiempo sin trabajar, hasta que vuelvas a entrar.</>}</p>}>
       <form className="idle-answer" onSubmit={(event) => void send(event)}>
         <div>{reasons.map((reason) => <button type="button" key={reason} aria-pressed={answer === reason} onClick={() => setAnswer(reason)}>{reason}</button>)}</div>

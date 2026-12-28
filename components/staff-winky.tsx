@@ -7,6 +7,7 @@ import NewsIcon from "@/components/news-icon";
 import WinkyStage from "@/components/winky-stage";
 import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import { lookOf, mixedLook } from "@/lib/news-looks";
+import { chosenLanguage, useLanguage } from "@/lib/language";
 import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
@@ -21,6 +22,9 @@ const waitingEveryMs = 30 * 60_000;
 /** Lo que se espera a que vaya a verlas. Después Winky sale en el centro, y otra vez cada tanto si sigue sin ir. */
 const lateMs = 15 * 60_000;
 const newsPage = "/admin/novedades";
+/** De un pedido confirmado Winky no sale al momento: entran muchos seguidos y no dejaría trabajar. Solo suena, y ella sale si pasa el rato y no los ven. */
+const quietKind = "confirmed";
+const ordersPage = "/admin/pedidos";
 
 /** Un solo tipo de aviso lleva su color y su símbolo; varios juntos, el de todos. */
 const kindsOf = (note: StaffNote) => note.senders.length > 0 ? ["message"] : note.back?.length ? ["back"] : note.topics;
@@ -46,11 +50,15 @@ function nextTurn() {
 /** Winky le avisa a cada empleado de lo nuevo: siempre llega primero, cada vez de una manera, y después da el mensaje. */
 export default function StaffWinky({ staffId, pending }: { staffId: string; pending: StaffPending | null }) {
   const [note, setNote] = useState<StaffNote & { arrival: Arrival } | null>(null);
+  const language = useLanguage();
   const { talking, say, hush, audible } = useWinkyVoice();
   const [heard, setHeard] = useState(false);
   /** Ya pasó la bienvenida: le toca salir. */
   const [ready, setReady] = useState(false);
-  const onNews = usePathname() === newsPage;
+  const pathname = usePathname();
+  const onNews = pathname === newsPage;
+  /** Quien abre los pedidos ya vio los confirmados. */
+  const onOrders = pathname.startsWith(ordersPage);
   /** Solo avisa la pestaña que se está mirando: en otra se oiría sin verse, y aquí ya no saldría. */
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -70,7 +78,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     const now = Date.now();
     const messages = pending.messages.filter(({ id }) => !known.has(id));
     const back = messages.length > 0 ? [] : pending.back.filter(({ id }) => !known.has(id));
-    const news = pending.topics.filter(({ kind, keys }) => keys.some((item) => !known.has(`${kind}:${item}`))
+    const news = pending.topics.filter(({ kind, keys }) => kind !== quietKind && keys.some((item) => !known.has(`${kind}:${item}`))
       && (kind === "problems" || now - told.topicsAt > topicsEveryMs) && (kind !== "waiting" || now - told.waitingAt > waitingEveryMs));
     // Un reporte de la página se dice solo, para que no se pierda entre las demás.
     const urgent = news.filter(({ kind }) => kind === "problems");
@@ -97,15 +105,15 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     const saved = readSaved(key, nothingUnseen);
     const now = Date.now();
     const all = [...pending.messages.map(({ id }) => id), ...pending.back.map(({ id }) => id), ...pending.topics.flatMap(({ kind, keys }) => keys.map((item) => `${kind}:${item}`))];
-    const since = Object.fromEntries(all.map((item) => [item, onNews ? 0 : saved.since[item] ?? now]));
+    const since = Object.fromEntries(all.map((item) => [item, onNews || (onOrders && item.startsWith(`${quietKind}:`)) ? 0 : saved.since[item] ?? now]));
     const isLate = (item: string) => since[item] > 0 && now - since[item] >= lateMs;
     const insist = !onNews && now - saved.insistedAt >= lateMs && all.some(isLate);
     window.localStorage.setItem(key, JSON.stringify({ since, insistedAt: insist ? now : saved.insistedAt, times: onNews || !all.some(isLate) ? 0 : saved.times + (insist ? 1 : 0) } satisfies Unseen));
-    if (onNews) setNote((current) => current?.late ? null : current);
+    if (onNews || onOrders) setNote((current) => current?.late && (onNews || (current.senders.length === 0 && current.topics.every((kind) => kind === quietKind))) ? null : current);
     if (!insist) return;
     const messages = pending.messages.filter(({ id }) => isLate(id));
     setNote((current) => current ?? { late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
-  }, [onNews, pending, staffId, visible]);
+  }, [onNews, onOrders, pending, staffId, visible]);
 
   useEffect(() => {
     setHeard(false);
@@ -115,7 +123,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     let came = false;
     const speak = async () => {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const voice = fetchVoice(note, data.session?.access_token);
+      const voice = fetchVoice({ ...note, language: chosenLanguage() }, data.session?.access_token);
       voice.catch(() => {});
       // Primero pasa la bienvenida; después llega, con su sonido, y entonces ladra y habla.
       if (!came) {
@@ -157,7 +165,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   const kinds = kindsOf(note);
   const look = kinds.length === 1 ? lookOf(kinds[0]) : mixedLook;
   return (
-    <WinkyStage key={note.turn} arrival={note.arrival} talking={talking} done={heard} title={note.late ? "Tiene novedades sin ver" : "Tiene un aviso nuevo"} text={noteText(note)} color={look.color}
+    <WinkyStage key={note.turn} arrival={note.arrival} talking={talking} done={heard} title={note.late ? "Tiene novedades sin ver" : "Tiene un aviso nuevo"} text={noteText(note, language)} color={look.color}
       list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
       <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link>
       <button type="button" onClick={later}>Más tarde</button>

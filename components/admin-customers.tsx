@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { reactivationDeposit } from "@/components/code-cancelled";
+import CompleteData from "@/components/complete-data";
 import CustomerFields from "@/components/customer-fields";
 import { customerPhone, emptyCustomer, formatPhone, type CustomerForm } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
@@ -84,9 +85,7 @@ export default function AdminCustomers() {
     return () => window.clearTimeout(timer);
   }, [canUse, load]);
 
-  if (!canUse) return <p>Tu puesto no tiene acceso a los clientes.</p>;
-
-  function openForm(customer: Customer | null) {
+  const openForm = useCallback((customer: Customer | null) => {
     setEditing(customer);
     setForm(customer ? {
       firstName: customer.first_name,
@@ -102,7 +101,24 @@ export default function AdminCustomers() {
     setErrorMessage("");
     setFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, []);
+
+  // Con «?completar=» se llegó por el botón de un cliente: su ficha se abre sola.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("completar");
+    if (!supabase || !canUse || !wanted) return;
+    let active = true;
+    void supabase.from("customers").select(columns).eq("id", wanted).maybeSingle().then(({ data, error }) => {
+      if (!active) return;
+      window.history.replaceState(null, "", window.location.pathname);
+      if (data) return openForm(data as unknown as Customer);
+      console.error("No se pudo abrir la ficha del cliente.", error);
+      setErrorMessage("No se pudo abrir la ficha de ese cliente. Búscalo aquí abajo.");
+    });
+    return () => { active = false; };
+  }, [canUse, openForm, supabase]);
+
+  if (!canUse) return <p>Tu puesto no tiene acceso a los clientes.</p>;
 
   async function saveCustomer(event: FormEvent) {
     event.preventDefault();
@@ -182,7 +198,7 @@ export default function AdminCustomers() {
   return (
     <>
       <div className="staff-heading">
-        <div><h1>Clientes</h1><p className="staff-lead">{total === null ? "Cargando…" : `${total.toLocaleString("es-DO")} ${total === 1 ? "cliente" : "clientes"}${search.trim() ? " con esa búsqueda" : ""}${onlyIncomplete ? " con datos por completar" : ""}`}</p></div>
+        <div><h1>Clientes</h1><p className="staff-lead">{total === null ? "Cargando…" : <>{total.toLocaleString("es-DO")} {total === 1 ? "cliente" : "clientes"}{search.trim() && " con esa búsqueda"}{onlyIncomplete && " con datos por completar"}</>}</p></div>
         {!formOpen && <button className="staff-button" type="button" onClick={() => openForm(null)}>Registrar cliente</button>}
       </div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
@@ -206,7 +222,7 @@ export default function AdminCustomers() {
 
       {formOpen && (
         <form className="staff-card staff-form" onSubmit={saveCustomer}>
-          <h2>{editing ? `Editar ${editing.code}` : "Registrar cliente"}</h2>
+          <h2>{editing ? `${fullName(editing)} · ${editing.code}` : "Registrar cliente"}</h2>
           {editing?.needs_data && <p className="staff-warning" role="alert"><strong>Completa los datos antes de hacerle un pedido o apartado.</strong>{editing.import_note && <><br />{editing.import_note}</>}</p>}
           <CustomerFields value={form} onChange={setForm} t={spanish} />
           <p>El código{editing ? "" : " (WIN-00001, WIN-00002…)"} y la ruta los pone el sistema.</p>
@@ -233,12 +249,12 @@ export default function AdminCustomers() {
                     {Object.entries(priceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 ) : <span className="staff-pill is-route">{priceTypes[customer.price_type ?? ""]}</span>}
-                {customer.needs_data && <><span className="staff-pill">Datos por completar</span>{customer.import_note && <small>{customer.import_note}</small>}</>}
+                {customer.needs_data && <><CompleteData customerId={customer.id} name={fullName(customer)} onOpen={() => openForm(customer)} />{customer.import_note && <small>{customer.import_note}</small>}</>}
                 {!customer.is_active && <><span className="staff-pill is-out">{customer.permanently_cancelled ? "Cancelado permanente" : "Código cancelado"}</span><small>{customer.cancel_reason}</small></>}
                 {customer.is_active && customer.reactivated_at && <><span className="staff-pill">Reactivado</span><small>Una falta más lo cancela para siempre</small></>}
               </span>
               <span className="staff-row-buttons">
-                <button type="button" aria-label={`Editar ${customer.code}`} onClick={() => openForm(customer)}>{customer.needs_data ? "Completar" : "Editar"}</button>
+                <button type="button" aria-label={`Editar ${customer.code}`} onClick={() => openForm(customer)}>Editar</button>
                 {staff.role === "admin" && !customer.permanently_cancelled && (
                   <button type="button" disabled={busy} aria-label={`${customer.is_active ? "Cancelar" : "Reactivar"} ${customer.code}`} onClick={() => setChangingStatus(customer)}>
                     {customer.is_active ? "Cancelar código" : "Reactivar"}

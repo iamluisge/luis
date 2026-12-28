@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { chosenLanguage } from "@/lib/language";
 import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
 import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
 import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
@@ -99,10 +100,13 @@ export function useWinkyVoice(canMute = false) {
 
 export const bark = { bark: true, source: barkFile };
 /** El motor, el caballo, el gallo…, y sus dibujos: se bajan antes para que empiecen juntos. */
+/** En estas llega gritando o pregonando: su sonido va en el idioma de quien la oye. */
+const spokenArrivals: Arrival[] = ["corre", "marchanta", "paila", "palito", "chatarra", "tiempo"];
 async function loadArrival(arrival: Arrival) {
+  const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"] }[arrival as string] ?? [arrival];
   const [sound] = await Promise.all([
-    fetch(`/winky/sonidos/${arrival}.wav`).then((response) => response.ok ? response.blob() : null),
+    fetch(`/winky/sonidos/${arrival}${language !== "es" && spokenArrivals.includes(arrival) ? `-${language}` : ""}.wav`).then((response) => response.ok ? response.blob() : null),
     ...drawings.map((name) => { const image = new Image(); image.src = `/winky/${name}.webp`; return image.decode(); }),
   ]);
   return sound;

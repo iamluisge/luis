@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import SearchPicker from "@/components/search-picker";
 import { areaCodes, provinces, zones, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
 
@@ -37,23 +38,19 @@ export default function CustomerFields({ value, onChange, t }: CustomerFieldsPro
   );
 }
 
+const listOf = (names: readonly string[] = []) => names.map((name) => ({ id: name, name }));
+
 export type AddressForm = Pick<CustomerForm, "province" | "municipality" | "sector" | "address">;
 
 export function AddressFields({ value, onChange: set, t }: { value: AddressForm; onChange: (change: Partial<AddressForm>) => void; t: Translate }) {
   return (
     <>
-      <label><Must>{t("Provincia")}</Must>
-        <select required autoComplete="address-level1" value={value.province} onChange={(event) => set({ province: event.target.value, municipality: "" })}>
-          <option value="" disabled>{t("Elige la provincia")}</option>
-          {provinces.map((province) => <option key={province}>{province}</option>)}
-        </select>
-      </label>
-      <label><Must>{t("Municipio o zona")}</Must>
-        <select required autoComplete="off" disabled={!value.province} value={zones[value.province]?.includes(value.municipality) ? value.municipality : ""} onChange={(event) => set({ municipality: event.target.value })}>
-          <option value="" disabled>{value.province ? t("Elige el municipio o zona") : t("Elige primero la provincia")}</option>
-          {zones[value.province]?.map((zone) => <option key={zone}>{zone}</option>)}
-        </select>
-      </label>
+      <SearchPicker label={<Must>{t("Provincia")}</Must>} name={t("Provincia")} options={listOf(provinces)} value={value.province}
+        placeholder={t("Elige la provincia")} searching={t("Escribe para buscar")} empty={t("No hay ninguna zona con ese nombre.")}
+        onChange={(province) => set({ province, municipality: "" })} />
+      <SearchPicker label={<Must>{t("Municipio o zona")}</Must>} name={t("Municipio o zona")} options={listOf(zones[value.province])} value={value.municipality} disabled={!value.province}
+        placeholder={value.province ? t("Elige el municipio o zona") : t("Elige primero la provincia")} searching={t("Escribe para buscar")} empty={t("No hay ninguna zona con ese nombre.")}
+        onChange={(municipality) => set({ municipality })} />
       <label><Must>{t("Sector o barrio")}</Must><input required minLength={2} maxLength={80} value={value.sector} onChange={(event) => set({ sector: event.target.value })} /></label>
       <label><Must>{t("Dirección de entrega")}</Must><input required minLength={5} maxLength={250} autoComplete="street-address" value={value.address} onChange={(event) => set({ address: event.target.value })} /></label>
     </>

@@ -8,7 +8,7 @@ import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import { PackageJob } from "@/components/print";
 import { beep } from "@/lib/beep";
-import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
+import { masterCodeErrors, masterCodeMissing, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -134,7 +134,7 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
 
   // Da por pasados todos los artículos y sigue con las hojas de embalaje, como siempre.
   async function completeWithMaster(masterCode: string) {
-    if (!supabase || !masterCode || busy) return;
+    if (!supabase || (!masterCode && !staff.isOwner) || busy) return;
     setBusy(true);
     setErrorMessage("");
     const { data, error } = await supabase.rpc("complete_with_master_code", { p_order: id, p_code: masterCode });
@@ -146,7 +146,7 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
     const answer = data as MasterCodeResult;
     if (answer !== "ok") {
       setMaster("");
-      return setErrorMessage(masterCodeErrors[answer]);
+      return setErrorMessage(staff.isOwner ? ownerCodeMissing : masterCodeErrors[answer]);
     }
     setMaster(null);
     setResult(null);
@@ -225,10 +225,12 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
           <form role="dialog" aria-modal="true" aria-labelledby="master-title" onSubmit={(event) => { event.preventDefault(); void completeWithMaster(master); }}>
             <h2 id="master-title">Empacar sin pasar los artículos</h2>
             <p>{pending === 1 ? "Falta 1 unidad" : `Faltan ${pending} unidades`} por pasar. Revisa a mano que todo esté en el paquete.</p>
-            <MasterCodeField autoFocus busy={busy} value={master} onChange={setMaster} onRead={(read) => void completeWithMaster(read)} />
-            <p>Lo tiene el administrador principal. Vale solo para este pedido.</p>
+            {!staff.isOwner && <>
+              <MasterCodeField autoFocus busy={busy} value={master} onChange={setMaster} onRead={(read) => void completeWithMaster(read)} />
+              <p>Lo tiene el administrador principal. Vale solo para este pedido.</p>
+            </>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || !master}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>
+            <div className="staff-form-buttons"><button className="staff-button" type="submit" autoFocus={staff.isOwner} disabled={busy || (!master && !staff.isOwner)}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>
           </form>
         </div>
       )}

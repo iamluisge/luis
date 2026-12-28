@@ -16,6 +16,30 @@ const cameraErrors: Record<string, string> = {
   NotReadableError: "Otro programa está usando la cámara. Ciérralo e inténtalo otra vez.",
 };
 
+/** Lo que se va comprobando, para verlo llenarse. */
+const stages: { step: Step; label: string }[] = [{ step: "front", label: "Rostro" }, { step: "blink", label: "Parpadeo" }, { step: "smile", label: "Sonrisa" }];
+const passed: Record<Step, number> = { front: 0, blink: 1, smile: 2, check: 3 };
+
+/** Los puntos del rostro sobre la imagen, siguiéndolo. El video se ve en un cuadro: se dibuja en el mismo recorte. */
+function drawFace(canvas: HTMLCanvasElement | null, video: HTMLVideoElement, face: { x: number; y: number }[] | null, done: boolean) {
+  const pen = canvas?.getContext("2d");
+  if (!canvas || !pen) return;
+  if (canvas.width !== 480) canvas.width = canvas.height = 480;
+  pen.clearRect(0, 0, 480, 480);
+  if (!face) return;
+  const { videoWidth: width, videoHeight: height } = video;
+  const scale = 480 / Math.min(width, height);
+  const at = (point: { x: number; y: number }) => [(point.x * width - width / 2) * scale + 240, (point.y * height - height / 2) * scale + 240] as const;
+  pen.fillStyle = done ? "#5dffa5" : "#ffffff";
+  pen.shadowColor = done ? "#22e07a" : "#ff2d4f";
+  pen.shadowBlur = 7;
+  // Uno de cada tres alcanza para dibujar el rostro sin taparlo.
+  for (let index = 0; index < face.length; index += 3) {
+    const [x, y] = at(face[index]);
+    pen.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
+  }
+}
+
 const average = (rows: number[][]) => rows[0].map((_, index) => rows.reduce((sum, row) => sum + row[index], 0) / rows.length);
 
 /** El rostro recortado, pequeño. */
@@ -33,13 +57,18 @@ function snapshot(video: HTMLVideoElement, box: { x: number; y: number; width: n
  * Lee el rostro de quien está frente a la cámara. Antes de aceptarlo pide parpadear y sonreír,
  * para que no sirva poner una foto. Todo se calcula en el dispositivo.
  */
-export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCapture) => void }) {
+export default function FaceCamera({ onCapture, onProblem }: { onCapture: (capture: FaceCapture) => void; /** Quien la usa muestra el error a su manera. */ onProblem?: (text: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState("Preparando la cámara…");
+  const meshRef = useRef<HTMLCanvasElement>(null);
+  const [stage, setStage] = useState<Step>("front");
+  const [seen, setSeen] = useState(false);
   const [problem, setProblem] = useState("");
   const [attempt, setAttempt] = useState(0);
   const finish = useRef(onCapture);
   finish.current = onCapture;
+  const failed = useRef(onProblem);
+  failed.current = onProblem;
 
   useEffect(() => {
     let active = true;
@@ -78,7 +107,11 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
         if (faces.length !== 1) setMessage(faces.length > 1 ? "Debe salir una sola persona" : "Acércate y mira a la cámara");
         else if (Math.max(...xs) - Math.min(...xs) < 0.15) setMessage("Acércate un poco más");
         else setMessage(messages[step]);
-        if (faces.length !== 1 || Math.max(...xs) - Math.min(...xs) < 0.15) {
+        const good = faces.length === 1 && Math.max(...xs) - Math.min(...xs) >= 0.15;
+        drawFace(meshRef.current, video, faces.length === 1 ? faces[0] : null, step === "check");
+        setSeen(good);
+        setStage(good ? step : "front");
+        if (!good) {
           // Si la cara se va, hay que empezar otra vez: puede haber llegado otra persona.
           step = "front";
           front.length = 0;
@@ -122,10 +155,14 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
 
     setProblem("");
     setMessage("Preparando la cámara…");
+    setStage("front");
+    setSeen(false);
     read().catch((error) => {
       if (!active) return;
       console.warn("No se pudo leer el rostro.", error);
-      setProblem(cameraErrors[error?.name] ?? (error?.constructor === Error ? error.message : "No se pudo abrir la cámara. Inténtalo otra vez."));
+      const text = cameraErrors[error?.name] ?? (error?.constructor === Error ? error.message : "No se pudo abrir la cámara. Inténtalo otra vez.");
+      if (failed.current) failed.current(text);
+      else setProblem(text);
     }).finally(() => stream?.getTracks().forEach((track) => track.stop()));
     return () => {
       active = false;
@@ -136,7 +173,13 @@ export default function FaceCamera({ onCapture }: { onCapture: (capture: FaceCap
   if (problem) return <div className="face-camera"><p className="staff-error" role="alert">{problem}</p><button className="staff-button" type="button" onClick={() => setAttempt(attempt + 1)}>Intentar otra vez</button></div>;
   return (
     <div className="face-camera">
-      <video ref={videoRef} muted playsInline aria-label="Lo que ve la cámara" />
+      <div className={`face-scan${seen ? " is-seen" : ""}${stage === "check" ? " is-done" : ""}`}>
+        <video ref={videoRef} muted playsInline aria-label="Lo que ve la cámara" />
+        <canvas ref={meshRef} aria-hidden="true" />
+        <i className="face-scan-line" aria-hidden="true" />
+        <i className="face-scan-corners" aria-hidden="true" />
+      </div>
+      <ol className="face-stages" aria-hidden="true">{stages.map(({ step, label }) => <li key={step} className={passed[stage] > passed[step] ? "is-done" : stage === step && seen ? "is-now" : undefined}>{label}</li>)}</ol>
       <p role="status">{message}</p>
     </div>
   );
