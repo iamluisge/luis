@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import InactiveCustomers from "@/components/inactive-customers";
+import WinBack from "@/components/win-back";
 import { daysText } from "@/lib/calendar";
 import { formatPhone } from "@/lib/dominican-republic";
 import { clockTime, daysSince, money, reservedDays, shortDate } from "@/lib/orders";
@@ -147,6 +148,7 @@ export default function AdminReminders() {
       <div className="staff-heading"><h1>Clientes por avisar</h1></div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {failed && <p className="staff-card staff-error" role="alert">No se pudieron cargar los clientes. Recarga la página.</p>}
+      {staff.isOwner && <WinBack />}
       {staff.role === "admin" && <InactiveCustomers />}
       {!lists && !failed && <p>Cargando…</p>}
       {lists && (

@@ -2826,6 +2826,10 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   .order-search select { flex: 1; max-width: none; }
 }
 
+.win-back .staff-field { max-width: 560px; }
+.win-back-hours { margin: 14px 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.win-back-hours .staff-field { margin: 0; }
+
 /* Buscando por foto */
 .photo-scan { position: relative; isolation: isolate; margin: 12px 0 18px; padding: 34px 40px; display: flex; align-items: center; gap: 46px; overflow: hidden; border-radius: 28px; background: radial-gradient(520px 340px at 12% 50%, #b3123a99, transparent 72%), radial-gradient(520px 300px at 100% 0, #5b2be066, transparent 70%), #0c0a14; color: #fff; }
 .photo-scan::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(#ffffff12 1px, transparent 1px) 0 0 / 34px 34px, linear-gradient(90deg, #ffffff12 1px, transparent 1px) 0 0 / 34px 34px; mask: radial-gradient(70% 120% at 20% 50%, #000, transparent); }

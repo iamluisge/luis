@@ -13,6 +13,7 @@ const templates = {
   stock: "WHATICKET_TEMPLATE_STOCK",
   price: "WHATICKET_TEMPLATE_PRICE",
   system: "WHATICKET_TEMPLATE_SYSTEM",
+  winBack: "WHATICKET_TEMPLATE_WINBACK",
 } as const;
 export type WhatsAppTemplate = keyof typeof templates;
 
@@ -59,9 +60,9 @@ export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "imag
  * Con la conexión por código QR se envía "body". Con la oficial hace falta una plantilla aprobada, y entonces
  * cuentan "variables": {{1}}, {{2}}… en orden, sin saltos de línea. Si falta, WhaTicket rechaza el envío.
  */
-export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean }): Promise<SendFailure | null> {
+export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean; /** Otro número conectado en WhaTicket, en lugar del de la tienda. */ connectionId?: string }): Promise<SendFailure | null> {
   const key = process.env.WHATICKET_TOKEN;
-  const connectionId = process.env.WHATICKET_CONNECTION_ID;
+  const connectionId = options.connectionId || process.env.WHATICKET_CONNECTION_ID;
   if (!key || !connectionId) return "not_configured";
   const templateId = process.env[templates[options.template]];
   let response: Response;

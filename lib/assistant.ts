@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { winBackMark } from "@/lib/win-back";
 import { asksCancelAll, asksChange, asksMore, assistantTexts, creoleGreeting, dataFields, dataMark, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
@@ -522,6 +523,9 @@ async function answer(client: SupabaseClient, apiKey: string, ticketId: string, 
   const resumed = lastPerson && messages.some((message) => message.fromMe && message.sentFrom === "api" && message.body?.includes(signature) && message.createdAt > lastPerson.createdAt);
   const away = isGreeting(written) || wordless ? hoursGreeting : hoursAway;
   if (lastPerson && !resumed && lastPerson.createdAt > minutesAgo(away * 60) && !(lastCall && lastCall.createdAt > lastPerson.createdAt)) return quiet(last);
+
+  // A quien responde el mensaje de los clientes que dejaron de comprar le contesta una persona: Winky no dice nada, salvo que la llamen.
+  if (!called && messages.findLast((message) => message.fromMe && message.createdAt < fresh[0].createdAt)?.body?.includes(winBackMark)) return quiet(last, [], "person");
 
   const introduced = messages.some((message) => message.fromMe && message.body?.includes("Winky") && message.createdAt > minutesAgo(24 * 60));
   // Una conversación que empieza el cliente siempre la contesta Winky, mande lo que mande. Un «ok» o «gracias» solo cierra la anterior.
