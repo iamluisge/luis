@@ -82,10 +82,10 @@ export async function GET(request: NextRequest) {
   if (admin) {
     const { data: costs, error: costsError } = await readAll((from, to) => client
       .from("inventory_product_costs")
-      .select("product_id, cost_price, suppliers(name)")
+      .select("product_id, cost_price, supplier_id, suppliers(name)")
       .order("product_id")
       .range(from, to)
-      .returns<{ product_id: string; cost_price: number; suppliers: { name: string } | null }[]>());
+      .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>());
     if (costsError || !costs) {
       console.error("No se pudieron cargar los costos y suplidores.", costsError);
       return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
@@ -97,6 +97,7 @@ export async function GET(request: NextRequest) {
         cost_price: costByProduct.get(product.id)?.cost_price ?? null,
         gender: genders?.[product.id] ?? null,
         offer_price: offers[product.id]?.price ?? null,
+        supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
         supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
       })),
     });

@@ -27,6 +27,12 @@ export function matchingColors(text: string, used: string[]) {
   return query ? [...starts, ...names.filter((name) => !starts.includes(name) && plain(name).includes(` ${query}`))] : starts;
 }
 
+/** El color de fondo de un estampado: «Negro con bolitas» es Negro. */
+export const baseColor = (name: string) => Object.keys(colorSamples).filter((color) => plain(name) === plain(color) || plain(name).startsWith(`${plain(color)} `)).sort((first, second) => second.length - first.length)[0];
+
+/** «Negro con bolitas», «Azul de rayas»: por el color no se distingue, hay que ver el dibujo. */
+export const isPrint = (name: string) => !(name in colorSamples) && /(^| )(con|de|a) |estampad|floread|rayad|animal|flor(es|al)|cuadros|rayas|lunares/i.test(name);
+
 /** "marron" se guarda como "Marrón"; un color que no esté en la lista queda como se escribió. */
 export function colorName(text: string) {
   const known = Object.keys(colorSamples).find((name) => plain(name) === plain(text));

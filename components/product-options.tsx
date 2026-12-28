@@ -286,8 +286,10 @@ export default function ProductOptions({ value, onChange, onError }: {
       const response = await fetchRetry("/api/product-photo-groups", { method: "POST", headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body });
       const result = await response?.json().catch(() => null) as { names?: string[]; places?: (string | null)[]; error?: string } | null;
       if (!response?.ok || !result?.names || !result.places) throw new Error(result?.error ?? "No se pudieron organizar las fotos.");
-      const places = result.places.map((name) => name && kind === "color" && names.length === 0 ? colorName(name) : name);
-      if (names.length === 0) add(kind, kind === "color" ? result.names.map(colorName) : result.names);
+      // Los que ya estaban se quedan como se escribieron; si apareció otro modelo, se agrega.
+      const named = (name: string) => kind === "color" && !names.includes(name) ? colorName(name) : name;
+      const places = result.places.map((name) => name && named(name));
+      add(kind, result.names.map(named).filter((name) => names.includes(name) || places.includes(name)));
       onChange((current) => place(current, files, places));
       const placed = places.filter(Boolean);
       const found = new Set(placed).size;
@@ -426,7 +428,7 @@ export default function ProductOptions({ value, onChange, onError }: {
       )}
 
       <div className={`option-together${sorting ? " is-working" : ""}`}>
-        <label>{sorting ? `Organizando ${sorting} ${sorting === 1 ? "foto" : "fotos"}…` : <span>Subir todas las fotos juntas<small>{byColor || byDesign ? `La IA las organiza sola por ${byWhat}` : value.kinds ? `Hasta ${maxPhotos} fotos` : "La IA las organiza sola por diseño o por color"}</small></span>}
+        <label>{sorting ? `Organizando ${sorting} ${sorting === 1 ? "foto" : "fotos"}…` : <span>Subir todas las fotos juntas<small>{byColor || byDesign ? `La IA las organiza sola: juntas solo las del mismo ${byColor ? "color y dibujo" : "diseño"}` : value.kinds ? `Hasta ${maxPhotos} fotos` : "La IA las organiza sola por diseño o por color"}</small></span>}
           <input
             type="file"
             multiple

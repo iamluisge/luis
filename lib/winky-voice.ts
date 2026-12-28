@@ -17,6 +17,7 @@ const topicLines: Record<string, string> = {
   returns: "un cambio por recibir en la tienda",
   fast: "mercancía que se está agotando rápido",
   low: "artículos con poca existencia",
+  idle: "mercancía que lleva un mes o más sin venderse",
   hot: "un producto pegado, entre los más vendidos",
 };
 const endings = [
@@ -126,6 +127,12 @@ export function noteText({ senders, topics, turn, late, again, back = [] }: Staf
   if (late) return pick(again ? againLines : lateLines);
   const known = topics.filter((topic) => topic in topicLines);
   return known.length === 1 ? `¡Hay una novedad! Tenemos ${topicLines[known[0]]}. ${pick(endings)}` : pick(manyLines);
+}
+
+/** Un cliente que no queda en la ruta del día. */
+export function outsideText(main: string, places: string[], count: number) {
+  const where = new Intl.ListFormat("es").format(places.slice(0, 4));
+  return `¡Atención, atención! Hay ${count === 1 ? "un cliente" : `${count} clientes`} fuera de ruta. Usted va para ${main}, y ${count === 1 ? "ese está" : "esos están"} en ${where}. Recuerde que andamos en vehículo, no en avión. ¿${count === 1 ? "Lo quitamos" : "Los quitamos"} de la ruta?`;
 }
 
 /** Lo que dice al abrirla en la tienda. */

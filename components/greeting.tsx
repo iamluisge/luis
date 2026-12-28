@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import WinkyFigure from "@/components/winky-figure";
 import { bark, useWinkyVoice, winkyTalks } from "@/components/use-winky-voice";
 import { currentDayPart, firstNameOf, greetingOf, takeWelcome, type DayPart } from "@/lib/greeting";
-import { isRegionCode, regions, type Language } from "@/lib/i18n";
-import { isStaffDevice, isStaffRole, isStorePreview } from "@/lib/staff";
+import { isRegionCode, regions, translate, type Language } from "@/lib/i18n";
+import { isStaffRole, isStorePreview } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
 import { drawingReady, greetingTurn, whenVisible } from "@/lib/winky-turn";
@@ -16,10 +16,12 @@ const greetedKey = "winkel-saludo";
 const writtenMs = 7000;
 /** Lo que espera a la vista el primer toque de quien llega sin cuenta. */
 const silentMs = 15_000;
-/** A quien llega sin cuenta se le saluda al abrir la página, y otra vez si vuelve después de este rato. */
+/** A quien llega sin cuenta se le saluda cada vez que abre la página; solo se calla si la acaba de oír hace un momento. */
 const visitKey = "winkel-visita";
-const visitMs = 10 * 60_000;
+const visitMs = 60_000;
 const greetedVisitor = () => Date.now() - Number(window.sessionStorage.getItem(visitKey)) < visitMs;
+/** A quién ya se está saludando en esta página: el aviso de Supabase puede llegar dos veces. */
+const greeting = new Set<string>();
 /** Por si el audio se queda trabado a la mitad. */
 const longestVoiceMs = 15_000;
 const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(Date.now());
@@ -27,7 +29,7 @@ const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
 /** silent: la visita ya ve el saludo, y la voz llega con su primer toque. */
 type Phase = "loading" | "silent" | "written" | "speaking" | "leaving";
-type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; next: number; token?: string };
+type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; next: number; token?: string; /** Con cuenta: quién y qué día. */ visit?: string };
 
 type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
 
@@ -67,7 +69,7 @@ async function prepare(lines: Line[]) {
 export default function Greeting({ staff }: { staff?: { id: string; name: string } }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
-  const { talking, say, hush, audible } = useWinkyVoice(!staff);
+  const { muted, toggleMuted, talking, say, hush, audible } = useWinkyVoice(!staff);
   const staffId = staff?.id;
   const staffName = staff?.name ?? "";
 
@@ -82,8 +84,8 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
       // En una pestaña que nadie mira se oiría sin verse: espera a que la abran.
       await whenVisible();
       if (!active || (staffId && !session)) return;
-      // En un equipo de la tienda no se saluda a quien solo mira; al cliente que inicia sesión, siempre.
-      if (!staffId && !session && (isStaffDevice() || isStorePreview())) return;
+      // La vista previa de la tienda es del personal, que ya tiene su saludo.
+      if (!staffId && !session && isStorePreview()) return;
       const visit = `${session?.user.id}|${storeDay()}|${session?.user.last_sign_in_at ?? ""}`;
       if (session ? window.localStorage.getItem(greetedKey) === visit : greetedVisitor()) return;
       let name = staffName;
@@ -93,16 +95,15 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
         if (!active || isStaffRole(data?.role)) return;
         name = data?.full_name ?? "";
       }
-      // El aviso de Supabase puede llegar dos veces seguidas.
-      if (session ? window.localStorage.getItem(greetedKey) === visit : greetedVisitor()) return;
-      if (session) window.localStorage.setItem(greetedKey, visit);
-      else window.sessionStorage.setItem(visitKey, String(Date.now()));
+      const who = session ? visit : "visita";
+      if (!active || greeting.has(who)) return;
+      greeting.add(who);
       const region = window.localStorage.getItem("winkel-region");
       const language = !staffId && isRegionCode(region) ? regions[region].language : "es";
       const part = currentDayPart();
       setPhase("loading");
       const { turn, next } = takeWelcome(language);
-      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, next, token: session?.access_token });
+      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, next, token: session?.access_token, visit: session ? visit : undefined });
     }
 
     // Supabase no permite pedirle datos dentro de su propio aviso: se saluda justo después.
@@ -124,20 +125,30 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
   useEffect(() => {
     if (!shown) return;
     let active = true;
-    const greeting = shown;
-    const lineOf = (piece: Line["piece"], part = greeting.part, turn = greeting.turn): Line =>
-      ({ piece, text: greetingOf(part, greeting.name, greeting.language, turn)[piece], part, turn, language: greeting.language, token: piece === "hello" ? greeting.token : undefined });
-    const voices = [lineOf("hello"), lineOf("welcome")].map(loadLine);
-    for (const voice of voices) voice.catch(() => {});
+    const current = shown;
+    const lineOf = (piece: Line["piece"], part = current.part, turn = current.turn): Line =>
+      ({ piece, text: greetingOf(part, current.name, current.language, turn)[piece], part, turn, language: current.language, token: piece === "hello" ? current.token : undefined });
+    const load = () => {
+      const loading = [lineOf("hello"), lineOf("welcome")].map(loadLine);
+      for (const voice of loading) voice.catch(() => {});
+      return loading;
+    };
+    let voices = load();
+    let retried = false;
+    // Se da por saludado cuando ya la oyó: si se fue antes de tocar la pantalla, la próxima vez le habla.
+    const greeted = () => {
+      if (current.visit) window.localStorage.setItem(greetedKey, current.visit);
+      else window.sessionStorage.setItem(visitKey, String(Date.now()));
+    };
     const drawing = drawingReady();
     async function attempt() {
       while (active) {
         // Con cuenta, el saludo sale junto con la voz. A la visita se le muestra enseguida, aunque el navegador aún no deje sonar nada.
-        const early = greeting.token ? undefined : window.setTimeout(() => { if (active) setPhase("silent"); }, 300);
+        const early = current.token ? undefined : window.setTimeout(() => { if (active) setPhase("silent"); }, 300);
         await Promise.all([audible(), drawing]);
         window.clearTimeout(early);
         // Si el toque fue para entrar a su cuenta, recibirá el suyo, con su nombre, al terminar.
-        if (!greeting.token && document.querySelector(".account-drawer")) {
+        if (!current.token && document.querySelector(".account-drawer")) {
           do await new Promise((next) => window.setTimeout(next, 350));
           while (active && document.querySelector(".account-submit:disabled"));
         }
@@ -146,14 +157,20 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
           setPhase("speaking");
           // Ladra de una vez: mientras tanto termina de llegar la voz.
           const heard = await say([bark, ...voices.map((source) => ({ source }))], true);
+          if (heard || active) greeted();
           if (active) setPhase(heard ? "leaving" : "written");
-          if (heard) await prepare([...dayParts.map((part) => lineOf("hello", part)), lineOf("welcome", greeting.part, greeting.next)]).catch((error: unknown) => console.warn("No se pudo preparar el próximo saludo.", error));
+          if (heard) await prepare([...dayParts.map((part) => lineOf("hello", part)), lineOf("welcome", current.part, current.next)]).catch((error: unknown) => console.warn("No se pudo preparar el próximo saludo.", error));
           return;
         } catch (error) {
           if (!active) return;
           if (error instanceof DOMException && error.name === "NotAllowedError") {
             setPhase("loading");
             lockVoice();
+          } else if (!retried) {
+            // Una conexión floja, casi siempre la del teléfono: se pide otra vez.
+            retried = true;
+            setPhase("silent");
+            voices = load();
           } else {
             setPhase("written");
             console.warn("No se pudo oír el saludo de Winky.", error);
@@ -188,6 +205,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     <aside className={`greeting${phase === "leaving" ? " is-leaving" : ""}`} role="status">
       <i className={`winky-enter is-${shown.turn % 4}`}><WinkyFigure className="greeting-winky" talking={talking} /></i>
       <span className="greeting-text" lang={shown.language}><strong>{shown.hello}</strong><small>{shown.welcome}</small></span>
+      {muted && <button type="button" onClick={() => { toggleMuted(); setShown({ ...shown }); }}>{translate(shown.language, "Activar la voz de Winky")}</button>}
     </aside>
   );
 }

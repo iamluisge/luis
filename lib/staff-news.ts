@@ -22,6 +22,7 @@ export const newsTopics: Record<string, { title: (count: number) => string; clea
   returns: { title: (count) => count === 1 ? "1 cambio o devolución por recibir en la tienda" : `${count} cambios o devoluciones por recibir en la tienda`, clear: "Cambios y devoluciones por recibir", href: "/admin/devoluciones", action: "Ver cambios" },
   fast: { title: (count) => count === 1 ? "1 producto se está agotando rápido" : `${count} productos se están agotando rápido`, clear: "Mercancía que se agota rápido", href: "/admin/existencias?ver=rapido", action: "Ver productos" },
   low: { title: (count) => count === 1 ? "1 artículo con poca existencia" : `${count} artículos con poca existencia`, clear: "Mercancía con poca existencia", href: "/admin/existencias?ver=poca", action: "Ver artículos" },
+  idle: { title: (count) => count === 1 ? "1 producto lleva un mes o más sin venderse" : `${count} productos llevan un mes o más sin venderse`, clear: "Mercancía sin venderse", href: "/admin/existencias?ver=quietos", action: "Ver productos" },
   hot: { title: (count) => count === 1 ? "1 producto entre los más vendidos" : `${count} productos entre los más vendidos`, clear: "Los más vendidos", href: "/admin/existencias?ver=vendidos", action: "Ver productos" },
 };
 
@@ -69,6 +70,14 @@ async function problemsTopic() {
   return topicOf("problems", data.map((report) => ({ key: report.id, label: `N.º ${report.number}${report.customer_name ? ` · ${report.customer_name}` : ""}` })));
 }
 
+/** Lo que lleva 30 días o más sin venderse. Cada mes que siga igual, se avisa otra vez. */
+export type IdleProduct = { id: string; name: string; stock: number; days: number; sold_at: string | null; tied: number | null };
+async function idleTopic() {
+  const { data, error } = await getSupabaseBrowserClient()!.rpc("idle_products");
+  if (error) throw error;
+  return topicOf("idle", (data as IdleProduct[]).map(({ id, name, days }) => ({ key: `${id}:${Math.floor(days / 30)}`, label: name })));
+}
+
 export async function loadNews(): Promise<NewsTopic[]> {
   const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_news");
   if (error) throw error;
@@ -79,7 +88,7 @@ export async function loadNews(): Promise<NewsTopic[]> {
   const topics = all.filter((topic) => topic.kind !== "dispatch" && (packs || topic.kind !== "confirmed"));
   const has = (kind: string) => topics.some((topic) => topic.kind === kind);
   // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
-  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic()] : [])]);
+  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : [])]);
   for (const result of extra) {
     if (result.status === "fulfilled") topics.push(result.value);
     else reportBackground("No se pudo cargar una de las noticias.", result.reason);

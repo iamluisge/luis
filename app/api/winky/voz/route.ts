@@ -4,7 +4,7 @@ import { isStaffRole } from "@/lib/staff";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { isSealed, winkySays } from "@/lib/winky-speaker";
 import { backSpeech, guestSpeech, mergePrices, pricesSpeech, type PriceNews, type StockAlert } from "@/lib/winky-news";
-import { cleanName, helloText, noteText, senderName } from "@/lib/winky-voice";
+import { cleanName, helloText, noteText, outsideText, senderName } from "@/lib/winky-voice";
 
 export const runtime = "nodejs";
 export const maxDuration = 25;
@@ -16,7 +16,7 @@ const backOf = (value: unknown) => Array.isArray(value) ? value.slice(0, 15).map
 
 /** La voz de Winky: lo que acaba de contestar en la página, o el aviso de una novedad para el equipo. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; news?: unknown; back?: unknown };
+  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; news?: unknown; back?: unknown; outside?: { main?: unknown; places?: unknown; count?: unknown } };
   if (!process.env.OPENAI_API_KEY) return jsonError("Falta conectar la voz.", 503);
   let text: string;
   let language: Parameters<typeof winkySays>[1] = "es";
@@ -58,7 +58,9 @@ export async function POST(request: Request) {
       return jsonError("No se pudo validar tu cuenta.", 500);
     }
     if (!isStaffRole(profile?.role)) return jsonError("Solo para el equipo.", 403);
-    text = noteText({ senders: wordsOf(body.senders).map(senderName), topics: wordsOf(body.topics), back: backOf(body.back), turn: Math.abs(Math.trunc(Number(body.turn))) || 0, late: body.late === true, again: body.again === true });
+    const outside = body.outside;
+    text = outside ? outsideText(cleanName(outside.main, 40), wordsOf(outside.places).map((place) => cleanName(place, 40)), Math.min(200, Math.max(1, Math.trunc(Number(outside.count)) || 1)))
+      : noteText({ senders: wordsOf(body.senders).map(senderName), topics: wordsOf(body.topics), back: backOf(body.back), turn: Math.abs(Math.trunc(Number(body.turn))) || 0, late: body.late === true, again: body.again === true });
   }
   try {
     return await winkySays(text, language);

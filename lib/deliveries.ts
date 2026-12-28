@@ -71,27 +71,34 @@ export function roadKm(from: Point, to: Point) {
 }
 
 /**
- * El orden que menos kilómetros recorre saliendo de "start" y terminando en la última entrega.
+ * El orden que menos kilómetros recorre entre la entrega más cercana a "start" y la más lejana.
+ * Con "farFirst" es el mismo camino al revés: sale directo a la más lejana y va entregando de regreso, para terminar cerca.
  * Mide en línea recta: no sabe de bahías ni de montañas (por ejemplo, Miches y Samaná).
  * Si algún día hace falta, se cambia "roadKm" por tiempos reales de un servicio de mapas.
  */
-export function orderStops(start: Point, stops: Point[]): number[] {
-  const points = [start, ...stops];
-  const km = points.map((from) => points.map((to) => roadKm(from, to)));
+export function orderStops(start: Point, stops: Point[], farFirst: boolean): number[] {
+  if (stops.length < 2) return stops.map((_, index) => index);
+  const km = stops.map((from) => stops.map((to) => roadKm(from, to)));
+  const away = stops.map((stop) => roadKm(start, stop));
+  const byDistance = stops.map((_, index) => index).sort((first, second) => away[first] - away[second]);
+  const near = byDistance[0];
+  const far = byDistance[byDistance.length - 1];
+  const middle = byDistance.slice(1, -1);
   const length = (path: number[]) => path.reduce((total, stop, index) => total + (index ? km[path[index - 1]][stop] : 0), 0);
 
   // Dos comienzos: ir siempre al más cercano, e ir metiendo cada parada donde menos desvía.
-  const nearest = [0];
-  const left = new Set(stops.map((_, index) => index + 1));
+  const nearest = [near];
+  const left = new Set(middle);
   while (left.size) {
     const last = nearest[nearest.length - 1];
     const next = [...left].reduce((best, stop) => km[last][stop] < km[last][best] ? stop : best);
     nearest.push(next);
     left.delete(next);
   }
-  const inserted = [0];
-  for (const stop of [...nearest.slice(1)].sort((first, second) => km[0][second] - km[0][first])) {
-    let best = { at: inserted.length, extra: km[inserted[inserted.length - 1]][stop] };
+  nearest.push(far);
+  const inserted = [near, far];
+  for (const stop of [...middle].reverse()) {
+    let best = { at: 1, extra: Infinity };
     for (let at = 1; at < inserted.length; at += 1) {
       const extra = km[inserted[at - 1]][stop] + km[stop][inserted[at]] - km[inserted[at - 1]][inserted[at]];
       if (extra < best.extra) best = { at, extra };
@@ -99,31 +106,26 @@ export function orderStops(start: Point, stops: Point[]): number[] {
     inserted.splice(best.at, 0, stop);
   }
 
-  // Mejora cada uno moviendo o invirtiendo tramos hasta que ningún cambio ahorre camino.
+  // Mejora cada uno moviendo o invirtiendo tramos, sin tocar la primera ni la última, hasta que ningún cambio ahorre camino.
   function improve(path: number[]) {
     for (let improved = true; improved;) {
       improved = false;
-      for (let from = 1; from < path.length; from += 1) {
-        for (let to = from; to < path.length; to += 1) {
+      for (let from = 1; from < path.length - 1; from += 1) {
+        for (let to = from; to < path.length - 1; to += 1) {
           const before = path[from - 1];
           const after = path[to + 1];
-          const old = km[before][path[from]] + (after === undefined ? 0 : km[path[to]][after]);
-          if (to > from) {
-            const turned = km[before][path[to]] + (after === undefined ? 0 : km[path[from]][after]);
-            if (turned < old - 1e-9) {
-              path.splice(from, to - from + 1, ...path.slice(from, to + 1).reverse());
-              improved = true;
-              continue;
-            }
+          const old = km[before][path[from]] + km[path[to]][after];
+          if (to > from && km[before][path[to]] + km[path[from]][after] < old - 1e-9) {
+            path.splice(from, to - from + 1, ...path.slice(from, to + 1).reverse());
+            improved = true;
+            continue;
           }
           if (to - from > 2) continue;
           const block = path.slice(from, to + 1);
           const rest = [...path.slice(0, from), ...path.slice(to + 1)];
-          const saved = old - (after === undefined ? 0 : km[before][after]);
-          for (let at = 1; at <= rest.length; at += 1) {
-            const next = rest[at];
-            const added = km[rest[at - 1]][block[0]] + (next === undefined ? 0 : km[block[block.length - 1]][next] - km[rest[at - 1]][next]);
-            if (added < saved - 1e-9) {
+          const saved = old - km[before][after];
+          for (let at = 1; at < rest.length; at += 1) {
+            if (km[rest[at - 1]][block[0]] + km[block[block.length - 1]][rest[at]] - km[rest[at - 1]][rest[at]] < saved - 1e-9) {
               rest.splice(at, 0, ...block);
               path.splice(0, path.length, ...rest);
               improved = true;
@@ -136,7 +138,70 @@ export function orderStops(start: Point, stops: Point[]): number[] {
     return path;
   }
   const options = [improve(nearest), improve(inserted)];
-  return (length(options[0]) <= length(options[1]) ? options[0] : options[1]).slice(1).map((stop) => stop - 1);
+  const best = length(options[0]) <= length(options[1]) ? options[0] : options[1];
+  return farFirst ? best.reverse() : best;
+}
+
+export type OutsideRoute = { /** Para dónde va la ruta. */ main: string; stops: { delivery: Delivery; place: string; /** Lo que se rodaría de más. */ km: number }[] };
+/** Entregas a menos de esto son de la misma zona. */
+const sameZoneKm = 60;
+/** Desvío, de ida y vuelta, desde el que un cliente no es de la ruta. */
+const longDetourKm = 100;
+/**
+ * Los clientes que no quedan en la ruta: van para La Altagracia y uno está en Santiago.
+ * Agrupa las entregas por ruta y cercanía; la ruta es del grupo más grande, y los demás se miden por lo que alargan el viaje.
+ * Quien queda de camino no la alarga, aunque sea de otra provincia.
+ */
+export function outsideRoute(start: Point, deliveries: Delivery[]): OutsideRoute | null {
+  const placed = deliveries.flatMap((delivery) => { const point = placeOf(delivery); return point ? [{ delivery, point }] : []; });
+  type Group = typeof placed;
+  // «SUR 1» y «SUR 3» son el mismo viaje.
+  const family = ({ route }: Delivery) => route === "SIN RUTA" ? null : route.replace(/\s*\d+$/, "");
+  const together = (one: Group[number], other: Group[number]) => roadKm(one.point, other.point) <= sameZoneKm || family(one.delivery) !== null && family(one.delivery) === family(other.delivery);
+  const groups: Group[] = [];
+  for (const stop of placed) {
+    const near = groups.filter((group) => group.some((other) => together(other, stop)));
+    for (const group of near) groups.splice(groups.indexOf(group), 1);
+    groups.push([...near.flat(), stop]);
+  }
+  if (groups.length < 2) return null;
+  const distance = (group: Group) => Math.min(...group.map(({ point }) => roadKm(start, point)));
+  const largest = (list: Group[]) => [...list].sort((one, other) => other.length - one.length || distance(one) - distance(other))[0];
+  // Los que están donde se sale no dicen para dónde va la ruta, salvo que sean casi todos.
+  const home = groups.filter((group) => distance(group) <= sameZoneKm);
+  const away = groups.filter((group) => !home.includes(group));
+  const farthest = away.length > 0 ? largest(away) : null;
+  const local = home.length > 0 ? largest(home) : null;
+  const main = farthest && (!local || local.length < farthest.length * 3) ? farthest : local!;
+  const trip = (list: Group) => {
+    const path = [start, ...orderStops(start, list.map(({ point }) => point), false).map((index) => list[index].point), start];
+    return path.reduce((total, point, index) => total + (index ? roadKm(path[index - 1], point) : 0), 0);
+  };
+  const base = trip(main);
+  const placeName = ({ delivery }: Group[number]) => delivery.province ?? delivery.route;
+  const stops = groups.filter((group) => group !== main).flatMap((group) => {
+    const km = Math.round((trip([...main, ...group]) - base) / 10) * 10;
+    return km >= longDetourKm ? group.map((stop) => ({ delivery: stop.delivery, place: placeName(stop), km })) : [];
+  });
+  if (stops.length === 0) return null;
+  const names = main.map(placeName);
+  return { main: [...names].sort((one, other) => names.filter((name) => name === other).length - names.filter((name) => name === one).length)[0], stops };
+}
+
+// "Palacio Presidencial" no aparece con ese nombre en el buscador de mapas.
+export const palace = { name: "Palacio Nacional, Santo Domingo", lat: 18.4746, lng: -69.8982 };
+export type Start = Point & { name: string; day?: string };
+export const startKey = "winkel-route-start";
+export const hereName = "Donde estoy";
+const isStart = (value: unknown): value is Start => typeof value === "object" && value !== null
+  && typeof (value as Start).name === "string" && Number.isFinite((value as Start).lat) && Number.isFinite((value as Start).lng);
+/** De dónde dijo que sale, guardado en este teléfono. */
+export function savedStart(): Start | null {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(startKey) ?? "null");
+    // "Donde estoy" solo sirve el mismo día: mañana saldrá de otro lugar.
+    return isStart(saved) && (saved.name !== hereName || saved.day === new Date().toDateString()) ? saved : null;
+  } catch { return null; }
 }
 
 /** Un punto pegado a mano: "18.47, -69.89" o un enlace de Google Maps que lo trae escrito. */
@@ -176,5 +241,11 @@ export const publicSite = () => {
   // La dirección oficial lleva "www", aunque la variable se haya guardado sin él.
   return /^https:\/\//.test(site) ? site.replace(/\/$/, "").replace("//winkel.com.do", "//www.winkel.com.do") : "https://www.winkel.com.do";
 };
-export const locationText = (name: string, number: number, day: "hoy" | "mañana", token: string) =>
+/** Cuándo se entrega, tal como lo lee el cliente: «hoy», «el viernes 2 de enero» o lo que se escriba. Sin enlaces ni saltos de línea. */
+export const longestDay = 60;
+export const cleanDay = (text: string) => {
+  const day = text.replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  return day.length > 0 && day.length <= longestDay && !/https?:|www\.|\.[a-z]{2,}\//i.test(day) ? day : "";
+};
+export const locationText = (name: string, number: number, day: string, token: string) =>
   `Hola, ${name}. Somos Winkel. Tu pedido N.º ${number} sale para entrega ${day}. Toca este enlace y envíanos la ubicación donde lo vas a recibir, para llegar más rápido: ${publicSite()}/ubicacion/${token}`;

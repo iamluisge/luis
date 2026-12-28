@@ -72,6 +72,7 @@ export default function AdminAssistant() {
     await load();
   }
 
+  const unsaved = status !== null && !busy && (mode !== status.mode || mode === "test" && phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") !== (status.test_phone ?? "") || greeting.trim() !== status.greeting.trim());
   if (!canUse) return <p>Esta pantalla es para administración y vendedoras.</p>;
   return (
     <>
@@ -83,7 +84,7 @@ export default function AdminAssistant() {
         <>
           <section className="staff-card">
             <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si está agotado, anota al cliente en la lista de espera y le escribe cuando vuelve. Si no lo tenemos, le manda las fotos de los parecidos. La factura con el enlace solo la manda cuando el cliente pide finalizar su pedido. Si no está seguro, lo deja para una vendedora. A quien no está registrado le pregunta si es vendedor o si es para uso personal, le explica cómo comprar al por mayor, le pide sus datos y lo registra ella misma con su código. También contesta las preguntas sobre su cuenta, sus pedidos, los precios, los envíos y cómo trabaja la tienda. Contesta sola cualquier mensaje, aunque sea un punto: no hace falta llamarla por su nombre. Si una vendedora escribe en ese chat, Winky no la interrumpe: vuelve a las 2 horas, o a la media hora si el cliente saluda. Si el cliente pide una «representante», se retira hasta 12 horas; vuelve antes si el cliente escribe «Winky», o si saluda después de 2 horas sin mensajes.</p>
-            <p><strong>Ahora está: {modes[status.mode]}</strong></p>
+            <p><strong>Ahora está: {status.mode === "test" && status.test_phone ? `Prueba: solo responde al ${formatPhone(status.test_phone)}` : modes[status.mode]}</strong></p>
             {role === "admin" && (
               <form onSubmit={(event) => void save(event)}>
                 <label className="staff-field">Estado<select value={mode} onChange={(event) => setMode(event.target.value as Status["mode"])}>{Object.entries(modes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
@@ -91,7 +92,8 @@ export default function AdminAssistant() {
                 <label className="staff-field">Saludo con el que empieza cada conversación<textarea required rows={5} maxLength={1000} value={greeting} onChange={(event) => setGreeting(event.target.value)} /></label>
                 <p className="assistant-creole"><small>A los clientes que escriben en creol les responde todo en creol, y empieza así:<br />{creoleGreeting}</small></p>
                 <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
-                {notice && <p role="status">{notice}</p>}
+                {unsaved && <p role="status"><strong>Todavía no está guardado: toca Guardar para que Winky lo use.</strong></p>}
+                {notice && !unsaved && <p role="status">{notice}</p>}
               </form>
             )}
           </section>

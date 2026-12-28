@@ -37,6 +37,9 @@ const es = {
   answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",
   voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbame lo que necesita, o mándeme la foto del artículo y la cantidad. Si lo prefiere, una representante la escuchará por aquí.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
+  /** Al instante, mientras se busca la respuesta. */
+  oneMoment: ["¡Enseguida! 🏃‍♀️", "Un momentito 😊", "¡Aquí estoy! Déjeme ver 👀", "¡Claro! Deme un segundito ⏱️", "¡Recibido! 🙌", "Ya mismo le digo 😉"],
+  lookingAtPhoto: ["¡Me llegó su foto! 📸 Déjeme verla bien 👀", "¡Ya la estoy viendo! 🔎", "¡Qué buena foto! 📸 Un segundito y le digo.", "¡Recibida! 📸 Déjeme buscarla."],
   retry: "¡Se me fue la señal un segundito! 📡 ¿Me lo repite, por favor?",
   tooMany: (count: number) => `¡Wao, cuántas fotos! 😅 Atendí las primeras ${count}. Mándeme otra vez las demás y seguimos.`,
   several: "¡Ahí hay de todo, como en botica! 😄 Mándeme una foto de cada artículo que le interese y se lo aparto.",
@@ -139,6 +142,8 @@ const ht: typeof es = {
   answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
   voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
   registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
+  oneMoment: ["Touswit! 🏃‍♀️", "Yon ti moman 😊", "Mwen la! Kite m gade 👀", "Mwen resevwa l! 🙌"],
+  lookingAtPhoto: ["Mwen resevwa foto a! 📸 Kite m gade l byen 👀", "M ap gade l kounye a! 🔎", "Yon ti segonn, m ap chèche l 📸"],
   retry: "Mwen pèdi siyal la yon ti moman! 📡 Tanpri, repete l pou mwen.",
   tooMany: (count) => `Anpil foto! 😅 Mwen okipe premye ${count} yo. Voye lòt yo ankò, n ap kontinye.`,
   several: "Mwen wè plizyè atik nan foto ou a. Voye yon foto pou chak atik ou vle, m ap rezève yo pou ou.",

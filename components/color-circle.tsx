@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
-import { colorSamples } from "@/lib/colors";
+import { baseColor, colorSamples, isPrint } from "@/lib/colors";
 import { productColor } from "@/lib/photo";
 
 const readings = new Map<string, Promise<string>>();
@@ -20,15 +21,28 @@ function readColor(photo: Blob | string, sample?: string) {
   return reading;
 }
 
-/** "Multicolor" y "Transparente" no son un solo color: se muestran con su dibujo. */
-export const isSingleColor = (name: string) => !colorSamples[name] || colorSamples[name].startsWith("#");
+/** "Multicolor" y "Transparente" no son un solo color: se muestran con su dibujo. Un estampado, con su tela. */
+export const isSingleColor = (name: string) => !isPrint(name) && (!colorSamples[name] || colorSamples[name].startsWith("#"));
+
+/** La tela de cerca: en un círculo del color de fondo no se vería si tiene bolitas o rayas. */
+function PrintCircle({ photo, sample }: { photo: Blob | string; sample?: string }) {
+  const [local, setLocal] = useState("");
+  useEffect(() => {
+    if (typeof photo === "string") return;
+    const created = URL.createObjectURL(photo);
+    setLocal(created);
+    return () => URL.revokeObjectURL(created);
+  }, [photo]);
+  const url = typeof photo === "string" ? photo : local;
+  return <span className="color-sample is-print" style={{ background: sample }} aria-hidden="true">{url && <Image src={url} alt="" width={128} height={128} unoptimized={typeof photo !== "string"} />}</span>;
+}
 
 /**
  * Circulito con el color real del producto: el ya guardado (`swatch`) o el que se lee
  * de la foto. Mientras no haya ninguno, la muestra del color escrito.
  */
 export default function ColorCircle({ name, photo, swatch }: { name: string; photo?: Blob | string; swatch?: string }) {
-  const sample = colorSamples[name];
+  const sample = colorSamples[baseColor(name) ?? name];
   const source = isSingleColor(name) && !swatch ? photo : undefined;
   const [found, setFound] = useState<{ source: Blob | string; color: string } | null>(null);
   useEffect(() => {
@@ -40,6 +54,7 @@ export default function ColorCircle({ name, photo, swatch }: { name: string; pho
     );
     return () => { active = false; };
   }, [source, sample]);
+  if (photo && isPrint(name)) return <PrintCircle photo={photo} sample={sample} />;
   const background = swatch ?? (source && found?.source === source ? found.color : sample);
   return <span className="color-sample" style={{ background }} aria-hidden="true" />;
 }

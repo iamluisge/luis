@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import DangerNote from "@/components/danger-note";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
 import { reportBackground } from "@/lib/background-error";
-import { attemptReasons, attemptText, mapsLink, type AttemptReason, type Delivery } from "@/lib/deliveries";
+import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, type AttemptReason, type Delivery } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
 import { depositText, dueOf, invoiceName, itemName, money, shortDate } from "@/lib/orders";
 import { returnKinds } from "@/lib/returns";
@@ -67,6 +68,8 @@ export default function AdminDeliveries() {
     const timer = window.setInterval(() => void load(), 15_000);
     return () => window.clearInterval(timer);
   }, [canUse, load, waiting]);
+
+  const outside = useMemo(() => deliveries && outsideRoute(savedStart() ?? palace, deliveries), [deliveries]);
 
   if (!canUse) return <p>Esta pantalla es para los delivery.</p>;
 
@@ -181,7 +184,8 @@ export default function AdminDeliveries() {
                 {delivery.items.map((item) => <li key={item.variant_id}><ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto><span>{item.quantity} × {money(Number(item.unit_price))}</span></li>)}
               </ul>
             </details>
-            {delivery.fragile && <p className="voucher-warning"><strong>Lleva artículos frágiles.</strong> Manéjalo con cuidado.</p>}
+            {outside?.stops.some((stop) => stop.delivery.id === delivery.id) && <DangerNote><strong>Fuera de ruta</strong><span>Las demás entregas son para {outside.main}. Míralo en <Link href="/admin/ruta">Organizar ruta</Link> antes de salir.</span></DangerNote>}
+            {delivery.fragile && <DangerNote sign="fragile"><strong>¡FRÁGIL!</strong><span>Lleva artículos que se rompen. Manéjalo con cuidado.</span></DangerNote>}
             {delivery.returns.length > 0 && <div className="voucher-warning"><strong>Recoge esto al entregar:</strong><ul>{delivery.returns.flatMap((request) => request.items.map((item) => <li key={`${request.id}${item.variant_id}`}>{item.quantity} × <ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto> · {returnKinds[request.kind].toLowerCase()} de la {invoiceName(request.invoice_number)}</li>))}</ul></div>}
             {delivery.pending_transfer !== null && <p className="voucher-warning" role="status">Transferencia de {money(Number(delivery.pending_transfer))} en revisión. No entregues hasta que administración la confirme.</p>}
             {delivery.rejected_reason !== null && delivery.pending_transfer === null && due > 0 && <p className="voucher-alert" role="alert"><strong>Administración rechazó la transferencia.</strong>{delivery.rejected_reason && ` Motivo: ${delivery.rejected_reason}.`} Sube otro comprobante o cobra en efectivo.</p>}

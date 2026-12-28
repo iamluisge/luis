@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { after, NextResponse } from "next/server";
-import { locationText, publicSite } from "@/lib/deliveries";
+import { cleanDay, locationText, publicSite } from "@/lib/deliveries";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures } from "@/lib/whaticket";
 import { queueWhatsApp, sendQueued } from "@/lib/whatsapp-queue";
@@ -27,7 +27,8 @@ export async function POST(request: Request) {
   const orders = Array.isArray(body?.orders) ? body.orders : [];
   if (orders.length === 0 || orders.length > 300 || !orders.every(isId)) return jsonError("Elige los pedidos.", 400);
   const driver = isId(body?.driver) ? body.driver : null;
-  const day = body?.day === "hoy" ? "hoy" : "mañana";
+  const day = typeof body?.day === "string" ? cleanDay(body.day) : "";
+  if (!day) return jsonError("Escribe cuándo entregas, en pocas palabras y sin enlaces.", 400);
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

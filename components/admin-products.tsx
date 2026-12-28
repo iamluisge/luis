@@ -7,6 +7,7 @@ import type { Category } from "@/app/data/products";
 import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
+import ProductEditor from "@/components/product-editor";
 import SupplierPicker from "@/components/supplier-picker";
 import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
@@ -28,6 +29,8 @@ type InventoryProduct = {
   needs_data: boolean;
   cost_price: number | null;
   supplier: string | null;
+  supplier_id?: string | null;
+  offer_price?: number | null;
   is_listed: boolean;
   /** Se pidió mostrarlo; sale cuando tenga precio. */
   web_wanted: boolean;
@@ -68,6 +71,10 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [busy, setBusy] = useState(false);
   const [inventory, setInventory] = useState<InventoryProduct[]>([]);
   const [completing, setCompleting] = useState<InventoryProduct | null>(null);
+  const [editing, setEditing] = useState<InventoryProduct | null>(null);
+  const [deleting, setDeleting] = useState<InventoryProduct | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [listNotice, setListNotice] = useState("");
   const [search, setSearch] = useState("");
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   const [limit, setLimit] = useState(listSize);
@@ -319,6 +326,42 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     }
   }
 
+  async function edited(product: InventoryProduct) {
+    if (!supabase) return;
+    const { data } = await supabase.auth.getSession();
+    const response = await fetch("/api/inventory/products", { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" }).catch(() => null);
+    const result: unknown = await response?.json().catch(() => null);
+    const updated = response?.ok && isRecord(result) && Array.isArray(result.products);
+    if (updated) setInventory(result.products as InventoryProduct[]);
+    setListNotice(updated ? `Se guardaron los cambios de ${product.name}.` : "Se guardó. Recarga la página para verlo en la lista.");
+    setEditing(null);
+  }
+
+  async function deleteProduct(product: InventoryProduct) {
+    if (!supabase || busy) return;
+    setBusy(true);
+    setDeleteError("");
+    const { data, error } = await supabase.rpc("admin_delete_product", { p_product: product.id });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo eliminar el producto.", error);
+      return setDeleteError(error.message === "PRODUCT_HAS_HISTORY" ? "Este producto ya tuvo existencias, compras o pedidos: hace falta para las facturas y los reportes. Puedes quitarlo de la web."
+        : error.message === "PRODUCT_IN_PROMOTION" ? "Este producto está en una oferta. Quítalo de la oferta y vuelve a intentarlo."
+        : error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261228170000_edit_product.sql." : "No se pudo eliminar. Inténtalo otra vez.");
+    }
+    const paths = data as string[];
+    if (paths.length > 0) {
+      const { error: photosError } = await supabase.storage.from("product-images").remove(paths);
+      if (photosError) console.error("El producto se eliminó, pero no sus fotos.", photosError);
+    }
+    setInventory((current) => current.filter((item) => item.id !== product.id));
+    if (completing?.id === product.id) openForm(null);
+    setDeleting(null);
+    setListNotice(`${product.name} se eliminó.`);
+  }
+  const deleteButton = (product: InventoryProduct) => product.inventory_variants.every((variant) => variant.stock === 0)
+    && <button className="staff-button is-danger" type="button" disabled={busy} aria-label={`Eliminar ${product.name}`} onClick={() => { setListNotice(""); setDeleteError(""); setDeleting(product); }}>Eliminar</button>;
+
   async function changeGender(product: InventoryProduct, value: Gender) {
     if (!supabase) return;
     setBusy(true);
@@ -430,6 +473,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
             <label className="staff-check"><input type="checkbox" checked={onlyWithoutGender} onChange={(event) => { setOnlyWithoutGender(event.target.checked); setLimit(listSize); }} />Solo los que faltan por marcar género</label>
+            {listNotice && <p className="inventory-message inventory-success" role="status">{listNotice}</p>}
             {visible.length === 0 ? (
               <p className="inventory-empty">{inventory.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>
             ) : (
@@ -441,7 +485,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                         <div><h3>{product.name}</h3><span>{product.cost_price === null ? "Falta costo, suplidor, colores, tallas y fotos" : `Costo ${formatPrice(Number(product.cost_price))} · Falta suplidor, colores, tallas y fotos`}</span></div>
                         <span className="staff-pill">Por completar</span>
                       </div>
-                      <button className="staff-button is-light inventory-complete" type="button" disabled={busy} aria-label={`Completar ${product.name}`} onClick={() => { openForm(product); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Completar</button>
+                      <div className="inventory-product-buttons"><button className="staff-button is-light" type="button" disabled={busy} aria-label={`Completar ${product.name}`} onClick={() => { openForm(product); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Completar</button>{deleteButton(product)}</div>
                     </article>
                   );
                   const totalStock = product.inventory_variants.reduce((total, variant) => total + variant.stock, 0);
@@ -463,6 +507,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                         <span>Al por mayor: {product.inventory_wholesale_tiers.length === 0 ? "sin precio" : product.inventory_wholesale_tiers.map((tier) => `${tier.min_quantity}+ ${formatPrice(Number(tier.price))}`).join(" · ")}</span>
                       </div>
                       <div className="inventory-product-buttons">
+                        <button className="staff-button" type="button" disabled={busy} aria-label={`Editar ${product.name}`} onClick={() => { setListNotice(""); setEditing(product); }}>Editar</button>
                         <label className={`product-gender${product.gender ? "" : " is-missing"}`}>Género
                           <select value={product.gender ?? ""} disabled={busy} aria-label={`Género de ${product.name}`} onChange={(event) => { if (isGender(event.target.value)) void changeGender(product, event.target.value); }}>
                             <option value="" disabled>Sin marcar</option>
@@ -471,6 +516,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                         </label>
                         {product.retail_price === null && <Link className="staff-button is-light" href="/admin/precios">Poner precios</Link>}
                         {product.photos.length > 0 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void changeListed(product)}>{product.web_wanted ? "Quitar de la web" : "Mostrar en la web"}</button>}
+                        {deleteButton(product)}
                       </div>
                     </article>
                   );
@@ -479,6 +525,17 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               </div>
             )}
           </section>
+          {deleting && (
+            <div className="staff-dialog">
+              <div role="dialog" aria-modal="true" aria-labelledby="delete-product-title">
+                <h2 id="delete-product-title">¿Eliminar {deleting.name}?</h2>
+                <p>Se borra para siempre{deleting.photos?.length ? ", con sus fotos" : ""}. Solo se puede si nunca tuvo existencias, compras ni pedidos.</p>
+                {deleteError && <p className="staff-error" role="alert">{deleteError}</p>}
+                <div className="staff-form-buttons"><button className="staff-button is-danger" type="button" disabled={busy} onClick={() => void deleteProduct(deleting)}>{busy ? "Eliminando…" : "Sí, eliminar"}</button><button className="staff-button is-light" type="button" disabled={busy} autoFocus onClick={() => setDeleting(null)}>Volver</button></div>
+              </div>
+            </div>
+          )}
+          {editing && <ProductEditor key={editing.id} product={editing} suppliers={suppliers} onClose={() => setEditing(null)} onSaved={() => edited(editing)} />}
         </div>
       )}
     </div>

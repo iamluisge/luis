@@ -18,7 +18,7 @@ function getOutputText(payload: unknown): string | null {
 }
 
 /** Pregunta algo sobre una o más fotos y devuelve la respuesta con la forma pedida. */
-export async function askAboutPhotos({ apiKey, task, instructions, text, photos, lowDetailPhotos = [], photoLabels, timeoutMs = 25_000, schemaName, properties }: {
+export async function askAboutPhotos({ apiKey, task, instructions, text, photos, lowDetailPhotos = [], photoLabels, timeoutMs = 25_000, maxOutputTokens = 4000, schemaName, properties }: {
   apiKey: string;
   task: string;
   instructions: string;
@@ -29,6 +29,7 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
   /** Un título delante de cada foto, para que no confunda cuál es cuál. */
   photoLabels?: string[];
   timeoutMs?: number;
+  maxOutputTokens?: number;
   schemaName: string;
   properties: Record<string, unknown>;
 }): Promise<{ data: unknown; failure?: undefined } | { data?: undefined; failure: AskFailure }> {
@@ -42,7 +43,7 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
         model: "gpt-6-luna",
         reasoning: { effort: "low" },
         store: false,
-        max_output_tokens: 4000,
+        max_output_tokens: maxOutputTokens,
         input: [
           { role: "system", content: instructions },
           {
