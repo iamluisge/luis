@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Arrival } from "@/lib/winky-arrivals";
-import { barkFile, barkUrl, listenForTouch, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
+import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
+import { afterGreeting, wait } from "@/lib/winky-turn";
+import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
 const mutedChanged = "winkel-winky-muda-cambio";
@@ -66,7 +67,7 @@ export function useWinkyVoice(canMute = false) {
       for (const { bark, sound, source } of parts) {
         const blob = typeof source === "string" ? null : await source;
         if (turn !== voiceTurn.current) return false;
-        const url = bark ? barkUrl() : blob ? URL.createObjectURL(new Blob([blob], { type: "audio/mpeg" })) : source as string;
+        const url = bark ? barkUrl() : blob ? URL.createObjectURL(sound ? blob : new Blob([blob], { type: "audio/mpeg" })) : source as string;
         try {
           audio.src = url;
           audio.defaultPlaybackRate = audio.playbackRate = bark || sound || blob?.type.includes("natural") ? 1 : speechRate;
@@ -91,17 +92,32 @@ export function useWinkyVoice(canMute = false) {
 }
 
 export const bark = { bark: true, source: barkFile };
-/** El motor, el caballo, el gallo…: suena mientras llega, antes del mensaje. */
-const arrivalSound = (arrival: Arrival) => ({ sound: true, source: `/winky/sonidos/${arrival}.wav` });
+/** El motor, el caballo, el gallo…, y sus dibujos: se bajan antes para que empiecen juntos. */
+async function loadArrival(arrival: Arrival) {
+  const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"] }[arrival as string] ?? [arrival];
+  const [sound] = await Promise.all([
+    fetch(`/winky/sonidos/${arrival}.wav`).then((response) => response.ok ? response.blob() : null),
+    ...drawings.map((name) => { const image = new Image(); image.src = `/winky/${name}.webp`; return image.decode(); }),
+  ]);
+  return sound;
+}
 
-/** Hace el sonido de su llegada. Si no se puede oír, el mensaje sale igual; sin permiso del navegador, avisa para intentarlo de nuevo. */
-export async function soundArrival(say: (parts: { sound?: boolean; source: string }[]) => Promise<boolean>, arrival: Arrival) {
-  try {
-    await say([arrivalSound(arrival)]);
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "NotAllowedError") throw error;
-    console.warn("No se pudo oír la llegada de Winky.", error);
-  }
+/**
+ * Winky llega: espera a que pase la bienvenida, y entonces sale el dibujo (`show`) con su sonido a la vez.
+ * Termina cuando llegó al centro; lo que diga después corta el sonido. Si aún no se puede oír nada, llega callada.
+ */
+export async function arrive({ arrival, active, audible, say, show }: { arrival: Arrival; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
+  const loading = loadArrival(arrival).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
+  await afterGreeting(active);
+  if (!active()) return;
+  const [sound, canHear] = await Promise.all([Promise.race([loading, wait(5000).then(() => null)]), Promise.race([audible().then(() => true), wait(600).then(() => false)])]);
+  if (!active()) return;
+  show();
+  if (sound && canHear) say([{ sound: true, source: Promise.resolve(sound) }]).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "NotAllowedError") lockVoice();
+    else console.warn("No se pudo oír la llegada de Winky.", error);
+  });
+  await wait(arrivalMs(arrival));
 }
 
 export async function fetchVoice(body: Record<string, unknown>, token?: string) {

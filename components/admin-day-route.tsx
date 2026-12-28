@@ -168,7 +168,7 @@ export default function AdminDayRoute() {
       });
       const result = await response.json() as { sent?: number; error?: string };
       if (!response.ok) throw new Error(result.error);
-      setNotice(`WhaTicket está enviando ${result.sent === 1 ? "1 mensaje" : `${result.sent} mensajes`}. Las ubicaciones aparecerán aquí solas.`);
+      setNotice(result.sent === 1 ? "Se está enviando 1 mensaje. La ubicación aparecerá aquí sola." : `${result.sent} mensajes en fila: salen de uno en uno, 5 cada 5 minutos, para que WhatsApp no bloquee el número. Las ubicaciones aparecerán aquí solas.`);
       await load();
     } catch (error) {
       setErrorMessage(error instanceof Error && error.message ? error.message : "No se pudieron enviar los mensajes.");

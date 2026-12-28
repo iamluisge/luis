@@ -136,6 +136,7 @@ export const invoiceName = (number: number) => `F-${String(number).padStart(6, "
 export const dueOf = (order: { total: number; paid: number }) => Math.max(0, Math.round((Number(order.total) - Number(order.paid)) * 100) / 100);
 export const depositText = (order: { total: number; paid: number }) => Number(order.paid) > 0 ? `Abonó ${money(Number(order.paid))} · Debe ${money(dueOf(order))}` : "";
 /** «26/12/26, 1:57 am»: sin los puntos de «a. m.», que chocan con el punto final de la frase. */
+export const clockTime = (date: string) => new Intl.DateTimeFormat("es-DO", { timeStyle: "short", timeZone: "America/Santo_Domingo" }).format(new Date(date)).replace(/([ap])\.\s?m\.$/, "$1m");
 export const shortDate = (date: string) => new Intl.DateTimeFormat("es-DO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Santo_Domingo" }).format(new Date(date)).replace(/([ap])\.\s?m\.$/, "$1m");
 export const itemName = (item: { product_name: string; option_name: string }) => [item.product_name, item.option_name].filter(Boolean).join(" · ");
 export const customerName = ({ customers }: Order) => [customers.first_name, customers.last_name].filter(Boolean).join(" ");

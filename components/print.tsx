@@ -10,14 +10,14 @@ export const papers = {
   "58mm": { label: "Recibo térmico de 58 mm", page: "58mm auto", width: "48mm", margin: "3mm" },
   letter: { label: "Hoja carta", page: "letter", width: "100%", margin: "10mm" },
   label4x6: { label: "Etiqueta de 4 × 6 pulgadas", page: "4in 6in", width: "100%", margin: "3mm" },
-  label50x25: { label: "Etiqueta de 50 × 25 mm", page: "50mm 25mm", width: "100%", margin: "1mm" },
+  label2x1: { label: "Etiqueta de 2 × 1.2 pulgadas", page: "2in 1.2in", width: "100%", margin: "1mm" },
 } as const;
 export type Paper = keyof typeof papers;
 
 export const printKinds = {
   slip: { label: "Conduces y recibos", key: "winkel-printer-paper", paper: "80mm", papers: ["80mm", "58mm", "letter"] },
   package: { label: "Hojas de embalaje", key: "winkel-package-paper", paper: "label4x6", papers: ["label4x6", "80mm", "letter"] },
-  barcode: { label: "Etiquetas de código de barra", key: "winkel-barcode-paper", paper: "label50x25", papers: ["label50x25", "80mm", "58mm"] },
+  barcode: { label: "Etiquetas de código de barra", key: "winkel-barcode-paper", paper: "label2x1", papers: ["label2x1", "80mm", "58mm"] },
 } as const satisfies Record<string, { label: string; key: string; paper: Paper; papers: readonly Paper[] }>;
 export type PrintKind = keyof typeof printKinds;
 
@@ -45,9 +45,13 @@ export function PrintJob({ kind, onDone, children }: { kind: PrintKind; onDone: 
   return (
     <>
       <style>{`@media print { @page { size: ${page}; margin: ${margin}; } .print-job { width: ${width}; } }`}</style>
-      <div className="staff-print print-job">{children}</div>
+      <div className={`staff-print print-job is-${paper}`}>{children}</div>
     </>
   );
+}
+
+export function BarcodeLabel({ name, option, children }: { name: string; option: string; children: ReactNode }) {
+  return <article className="print-page is-barcode"><strong>{name}</strong><span>{option}</span>{children}</article>;
 }
 
 function Destination({ order }: { order: Order }) {

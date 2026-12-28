@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import AiBalance from "@/components/ai-balance";
 import { reportBackground } from "@/lib/background-error";
 import { creoleGreeting } from "@/lib/assistant-texts";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -14,7 +15,7 @@ const kinds = { reserved: "Apartó", asked: "Preguntó", seller: "Te toca a ti" 
 type Status = { mode: keyof typeof modes; test_phone: string | null; greeting: string; log: { id: number; created_at: string; phone: string | null; kind: keyof typeof kinds; detail: string; number: number | null }[] };
 
 export default function AdminAssistant() {
-  const { role } = useStaff();
+  const { role, isOwner } = useStaff();
   const supabase = getSupabaseBrowserClient();
   const [status, setStatus] = useState<Status | null>(null);
   const [mode, setMode] = useState<Status["mode"]>("off");
@@ -75,12 +76,13 @@ export default function AdminAssistant() {
   return (
     <>
       <h1>Winky, asistente digital de WhatsApp</h1>
+      {isOwner && <AiBalance />}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!status && !errorMessage && <p>Cargando…</p>}
       {status && (
         <>
           <section className="staff-card">
-            <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si está agotado, anota al cliente en la lista de espera y le escribe cuando vuelve. Si no lo tenemos, le manda las fotos de los parecidos. La factura con el enlace solo la manda cuando el cliente pide finalizar su pedido. Si no está seguro, lo deja para una vendedora. A quien no está registrado le pide sus datos una vez y, cuando responde, sigue una vendedora. Si el cliente escribe «representante», o si una vendedora escribe en ese chat, Winky se retira por 12 horas. Vuelve antes si el cliente escribe «Winky».</p>
+            <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si está agotado, anota al cliente en la lista de espera y le escribe cuando vuelve. Si no lo tenemos, le manda las fotos de los parecidos. La factura con el enlace solo la manda cuando el cliente pide finalizar su pedido. Si no está seguro, lo deja para una vendedora. A quien no está registrado le pregunta si es vendedor o si es para uso personal, le explica cómo comprar al por mayor, le pide sus datos y lo registra ella misma con su código. También contesta las preguntas sobre su cuenta, sus pedidos, los precios, los envíos y cómo trabaja la tienda. Contesta sola cualquier mensaje, aunque sea un punto: no hace falta llamarla por su nombre. Si una vendedora escribe en ese chat, Winky no la interrumpe: vuelve a las 2 horas, o a la media hora si el cliente saluda. Si el cliente pide una «representante», se retira hasta 12 horas; vuelve antes si el cliente escribe «Winky», o si saluda después de 2 horas sin mensajes.</p>
             <p><strong>Ahora está: {modes[status.mode]}</strong></p>
             {role === "admin" && (
               <form onSubmit={(event) => void save(event)}>

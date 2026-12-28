@@ -50,6 +50,8 @@ export const lookOf = (kind: string) => newsLooks[kind] ?? mixedLook;
 /** Así empiezan los mensajes que escribe el sistema (report_problem lib/email-quota.ts y lib/openai-credit.ts). */
 export const quotaStart = "Correos de la tienda: ";
 export const aiStart = "Inteligencia artificial: ";
+/** Los créditos y los correos que se acaban no van entre los mensajes: salen en su propio cartel. */
+export const isCreditAlert = (body: string | null) => ["quota", "ai"].includes(messageKind(body));
 export const messageKinds: Record<string, string> = { problems: "Reporte de la página", quota: "Límite de correos", ai: "Inteligencia artificial", message: "Mensaje interno", back: "Artículo que volvió" };
 /** Qué es cada fila de "Mensajes": un reporte de la página no se ve igual que un mensaje de un compañero. */
 export const messageKind = (body: string | null) => !body ? "back" : /^Problema reportado en la página/.test(body) ? "problems" : body.startsWith(quotaStart) ? "quota" : body.startsWith(aiStart) ? "ai" : "message";

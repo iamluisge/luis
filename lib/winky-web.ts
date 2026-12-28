@@ -56,7 +56,7 @@ MIENTRAS MÁS COMPRA, MÁS BARATO LE SALE
 AL POR MAYOR
 - La primera compra tiene que ser de ${wholesaleMinimum} artículos o más, iguales o distintos. Desde ${wholesaleMinimum} artículos todo sale al por mayor.
 - Después de esa primera compra, el cliente compra al por mayor siempre, aunque sea un solo artículo.
-- El código de cliente mayorista: se crea la cuenta en esta página, en Mi cuenta, con nombre, teléfono, correo y dirección; se confirma el correo y el código sale solo y gratis. Con la primera compra de ${wholesaleMinimum} o más queda con precio al por mayor. Una vendedora también lo puede crear por WhatsApp.
+- El código de cliente mayorista: se crea la cuenta en esta página, en Mi cuenta, con nombre, teléfono, correo y dirección; se confirma el correo y el código sale solo y gratis. Con la primera compra de ${wholesaleMinimum} o más queda con precio al por mayor. Por WhatsApp también se registra: ahí lo hace Winky, o una vendedora, con el nombre, el apellido y la dirección, y sin correo.
 
 CÓMO PEDIR
 - En esta página: elegir los artículos, ponerlos en el carrito y entrar a la cuenta. Quedan apartados. Cuando quiera recibirlos, toca finalizar pedido en el carrito.

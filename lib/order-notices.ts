@@ -5,6 +5,7 @@ import { itemName, money } from "@/lib/orders";
 import { changeText, changeTitle, mergeChanges, mergePrices, noticeSummary, noticeText, priceMessage, priceSummary, priceText, receiptLink, type Receipt } from "@/lib/receipt";
 import { receiptPhotoKey } from "@/lib/receipt-photo";
 import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
+import { queueWhatsApp } from "@/lib/whatsapp-queue";
 import type { PriceNews } from "@/lib/winky-news";
 
 type Claimed = { id: string; order_id: string; kind: "confirmed" | "changed"; whatsapp_at: string | null; email_at: string | null };
@@ -103,10 +104,9 @@ export async function sendPriceNotices(client: SupabaseClient) {
     const claimed = byOrder.get(id)!;
     const prices = mergePrices(claimed);
     if (phone && prices.length > 0) {
-      const failure = await sendWhatsApp([{ phone, name, body: priceMessage(name, number, total, prices), variables: [name, priceSummary(number, total, prices)] }], { campaign: "Cambios de precio", template: "price", urgent: true });
-      // Sin respuesta no se sabe si salió: no se repite. Rechazado, se intenta otra vez en unos minutos.
-      if (failure && failure !== "no_answer") continue;
-      if (!failure) sent += 1;
+      // Un precio puede tocar a muchos clientes: van en la fila, de uno en uno. Si ya tenía uno esperando, este va después.
+      if (await queueWhatsApp(client, [{ kind: "price", order_id: id, phone, name, body: priceMessage(name, number, total, prices), variables: [name, priceSummary(number, total, prices)] }]) === 0) continue;
+      sent += 1;
     }
     const { error: doneError } = await client.from("price_changes").update({ done_at: new Date().toISOString() }).in("id", claimed.map((change) => change.id));
     if (doneError) throw doneError;

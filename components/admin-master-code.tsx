@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { NumberBarcode } from "@/components/barcode";
-import { PrintJob } from "@/components/print";
+import { BarcodeLabel, PrintJob } from "@/components/print";
 import { masterCodeMissing } from "@/lib/master-code";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -84,7 +84,7 @@ export default function AdminMasterCode() {
               </ul>
             )}
           </section>
-          {printing && <PrintJob kind="barcode" onDone={() => setPrinting(false)}><article className="print-page is-barcode"><span>WINKEL</span><span>Autorización</span><NumberBarcode code={secret.code} label="Código máster en barras" /></article></PrintJob>}
+          {printing && <PrintJob kind="barcode" onDone={() => setPrinting(false)}><BarcodeLabel name="WINKEL" option="Autorización"><NumberBarcode code={secret.code} label="Código máster en barras" /></BarcodeLabel></PrintJob>}
           {secret.revoked.length > 0 && (
             <section className="staff-card">
               <h2>Facturas revocadas</h2>

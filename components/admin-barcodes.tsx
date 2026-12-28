@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import Barcode, { barcodeBars } from "@/components/barcode";
-import { PrintJob } from "@/components/print";
+import { BarcodeLabel, PrintJob } from "@/components/print";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number; barcode: string; inventory_products: { name: string } };
@@ -102,7 +102,7 @@ export default function AdminBarcodes() {
       {printing && (
         <PrintJob kind="barcode" onDone={() => setPrinting(null)}>
           {Array.from({ length: printing.copies }, (_, index) => (
-            <article className="print-page is-barcode" key={index}><span>{printing.variant.inventory_products.name}</span><span>{optionOf(printing.variant)}</span><Barcode code={printing.variant.barcode} /></article>
+            <BarcodeLabel key={index} name={printing.variant.inventory_products.name} option={optionOf(printing.variant)}><Barcode code={printing.variant.barcode} /></BarcodeLabel>
           ))}
         </PrintJob>
       )}

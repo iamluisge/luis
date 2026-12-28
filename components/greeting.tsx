@@ -9,6 +9,7 @@ import { isRegionCode, regions, type Language } from "@/lib/i18n";
 import { isStaffDevice, isStaffRole, isStorePreview } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
+import { greetingTurn } from "@/lib/winky-turn";
 
 const greetedKey = "winkel-saludo";
 /** Lo que dura el saludo cuando no se puede oír. */
@@ -76,6 +77,8 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     let active = true;
+    // Hasta saber si hay que saludar, nadie más sale.
+    greetingTurn("deciding", true);
 
     async function greet(session: Session | null) {
       if (!active || (staffId && !session)) return;
@@ -104,10 +107,18 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
 
     // Supabase no permite pedirle datos dentro de su propio aviso: se saluda justo después.
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "INITIAL_SESSION" || event === "SIGNED_IN") window.setTimeout(() => void greet(session), 0);
+      if (event !== "INITIAL_SESSION" && event !== "SIGNED_IN") return;
+      greetingTurn("deciding", true);
+      window.setTimeout(() => void greet(session).finally(() => greetingTurn("deciding", false)), 0);
     });
-    return () => { active = false; data.subscription.unsubscribe(); };
+    return () => { active = false; greetingTurn("deciding", false); data.subscription.unsubscribe(); };
   }, [staffId, staffName]);
+
+  // Aunque no se vea, porque aún espera la voz, el turno sigue siendo suyo.
+  useEffect(() => {
+    greetingTurn("shown", shown !== null);
+    return () => greetingTurn("shown", false);
+  }, [shown]);
 
   // Winky ladra y saluda.
   useEffect(() => {

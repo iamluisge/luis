@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { watchBalance } from "@/lib/ai-balance";
 import { watchCredit } from "@/lib/openai-credit";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
       await watchCredit(response, JSON.stringify(result));
       return jsonError(response.status === 429 ? "La cuenta de inteligencia artificial llegó a su límite o no tiene saldo." : "No se pudo pasar tu voz a texto. Inténtalo otra vez.", 502);
     }
+    watchBalance();
     const text = result?.text?.trim().slice(0, 600);
     return text ? NextResponse.json({ text }) : jsonError("No se escuchó nada. Acércate al micrófono y pulsa «Hablar» otra vez.", 422);
   } catch (error) {

@@ -214,7 +214,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "La foto debe pesar menos de 3 MB.": ["The photo must be smaller than 3 MB.", "Foto a dwe peze mwens pase 3 MB."],
   "No pudimos conectar con la búsqueda visual. Inténtalo otra vez.": ["We couldn't connect to visual search. Please try again.", "Nou pa t kapab konekte ak rechèch foto a. Eseye ankò."],
   "La búsqueda por foto no está configurada correctamente.": ["Photo search is not set up correctly.", "Rechèch ak foto a pa byen konfigire."],
-  "La búsqueda por foto alcanzó su límite. Inténtalo más tarde.": ["Photo search has reached its limit. Try again later.", "Rechèch ak foto a rive nan limit li. Eseye pita."],
+  "La búsqueda por foto está en pausa por el momento. Busca el artículo por su nombre o pregúntanos por WhatsApp.": ["Photo search is paused for now. Search for the item by name or ask us on WhatsApp.", "Rechèch ak foto a an poz pou kounye a. Chèche atik la ak non li oswa mande nou sou WhatsApp."],
   "La foto debe pesar menos de 20 MB.": ["The photo must be smaller than 20 MB.", "Foto a dwe peze mwens pase 20 MB."],
   "Este navegador no puede procesar la foto. Prueba con una imagen JPG o PNG.": ["This browser can't process the photo. Try a JPG or PNG image.", "Navigatè sa a pa kapab trete foto a. Eseye yon imaj JPG oswa PNG."],
   "No pudimos leer la foto. Prueba con una imagen JPG o PNG.": ["We couldn't read the photo. Try a JPG or PNG image.", "Nou pa t kapab li foto a. Eseye yon imaj JPG oswa PNG."],

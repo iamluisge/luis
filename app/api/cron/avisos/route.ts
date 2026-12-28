@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { watchBalance } from "@/lib/ai-balance";
 import { offerReturned } from "@/lib/assistant";
 import { daysText } from "@/lib/calendar";
 import { emailAccount, hasEmail } from "@/lib/email";
@@ -9,7 +10,8 @@ import { sendOrderNotices, sendPriceNotices } from "@/lib/order-notices";
 import { sendProblemNotices } from "@/lib/problem-notices";
 import { reminderDays, reservedDays } from "@/lib/orders";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
-import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
+import { queueWhatsApp } from "@/lib/whatsapp-queue";
+import { hasWhaticket } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,18 +37,15 @@ async function askRoutes(client: SupabaseClient) {
   const { data, error } = await client.rpc("claim_route_notices", { p_channel: "whatsapp" });
   if (error) throw error;
   const notices = data as RouteNotice[];
-  let sent = 0;
-  for (let from = 0; from < notices.length; from += 200) {
-    const group = notices.slice(from, from + 200);
-    const failure = await sendWhatsApp(group.map((notice) => ({ phone: notice.phone, name: notice.first_name, body: greet(notice.first_name, routeText(notice)), variables: routeVariables(notice) })), { campaign: "Rutas de hoy", template: "route" });
-    if (!failure) sent += group.length;
-    // Sin respuesta no se sabe si salieron: no se repiten solos. Rechazados, quedan para que la vendedora los avise.
-    else if (failure !== "no_answer") {
-      const { error: freeError } = await client.from("customer_orders").update({ route_whatsapp_on: null, route_contacted_on: null }).in("id", group.map((notice) => notice.id));
-      if (freeError) throw freeError;
-    }
+  if (notices.length === 0) return 0;
+  try {
+    return await queueWhatsApp(client, notices.map((notice) => ({ kind: "route", order_id: notice.id, phone: notice.phone, name: notice.first_name, body: greet(notice.first_name, routeText(notice)), variables: routeVariables(notice) })));
+  } catch (cause) {
+    // No entraron en la fila: quedan para que la vendedora los avise.
+    const { error: freeError } = await client.from("customer_orders").update({ route_whatsapp_on: null, route_contacted_on: null }).in("id", notices.map((notice) => notice.id));
+    if (freeError) throw freeError;
+    throw cause;
   }
-  return sent;
 }
 
 const day = 86_400_000;
@@ -79,17 +78,16 @@ async function askDue(client: SupabaseClient) {
   const mine = new Set(claimed.map(({ id }) => id));
   const orders = reachable.filter((order) => mine.has(order.id));
   if (orders.length === 0) return 0;
-  const failure = await sendWhatsApp(orders.map((order) => {
-    const { first_name: name, phone } = order.customers;
-    return { phone: phone!, name, body: greet(name, dueText(order)), variables: dueVariables({ ...order, first_name: name }) };
-  }), { campaign: "Pedidos por vencer", template: "due" });
-  if (!failure) return orders.length;
-  // Sin respuesta no se sabe si salieron: no se repiten solos. Rechazados, quedan para la próxima vuelta y para la vendedora.
-  if (failure !== "no_answer") {
+  try {
+    return await queueWhatsApp(client, orders.map((order) => {
+      const { first_name: name, phone } = order.customers;
+      return { kind: "due", order_id: order.id, phone: phone!, name, body: greet(name, dueText(order)), variables: dueVariables({ ...order, first_name: name }) };
+    }));
+  } catch (cause) {
     const { error: freeError } = await client.from("customer_orders").update({ due_contacted_at: null }).in("id", orders.map((order) => order.id));
     if (freeError) throw freeError;
+    throw cause;
   }
-  return 0;
 }
 
 /** A quienes compraron y llevan 15 días sin volver. Los que fallan quedan libres para mañana. */
@@ -107,16 +105,18 @@ async function askInactive(client: SupabaseClient) {
   // Sale solo si administración lo encendió en "Clientes por avisar", y pocos al día: lo decide la base de datos.
   if (hasWhaticket()) {
     const customers = await claim("whatsapp");
-    const failure = customers.length > 0 && await sendWhatsApp(customers.map(({ phone, first_name: name }, index) => ({ phone, name, body: inactiveText(name, index), variables: [name, publicSite()] })),
-      { campaign: "Clientes sin comprar", template: "inactive" });
-    if (!failure) sent += customers.length;
-    else if (failure !== "no_answer") await free("inactivity_whatsapp_at", customers.map((customer) => customer.id));
+    try {
+      if (customers.length > 0) sent += await queueWhatsApp(client, customers.map(({ id, phone, first_name: name }, index) => ({ kind: "inactive", customer_id: id, phone, name, body: inactiveText(name, index), variables: [name, publicSite()] })));
+    } catch (cause) {
+      console.error("No se pudo poner en fila a los clientes inactivos.", cause);
+      await free("inactivity_whatsapp_at", customers.map((customer) => customer.id));
+    }
   }
   if (hasEmail()) {
     const day = new Date().toISOString().slice(0, 10);
     for (const customer of await claim("email")) {
       try {
-        await emailAccount(client, customer.profile_id, `inactivo-${customer.id}-${day}`, "¿Cómo va todo? Te esperamos en Winkel", inactiveText(customer.first_name, 0));
+        await emailAccount(client, customer.profile_id, `inactivo-${customer.id}-${day}`, "¿Cómo va todo? Te esperamos en Winkel", `${inactiveText(customer.first_name, 0)} Entre aquí: ${publicSite()}`);
         sent += 1;
       } catch (cause) {
         console.error(`No se pudo escribir al cliente inactivo ${customer.id}.`, cause);
@@ -136,6 +136,7 @@ export async function GET(request: NextRequest) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return NextResponse.json({ error: "Falta configurar el envío de avisos." }, { status: 503 });
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  watchBalance();
   // Prefacturas que no salieron al confirmar el pedido.
   await sendOrderNotices(client).catch((cause) => console.error("No se pudieron enviar las prefacturas pendientes.", cause));
   await sendPriceNotices(client).catch((cause) => console.error("No se pudieron avisar los cambios de precio.", cause));
@@ -189,7 +190,7 @@ export async function GET(request: NextRequest) {
     try {
       if (!order.customers.profile_id) continue;
       await email(order.customers.profile_id, `apartado-${order.id}`, `Su pedido N.º ${order.number} en Winkel está próximo a vencer`,
-        `${greet(order.customers.first_name, dueText(order).replace("o respondiendo a este mensaje, y", "o escribiéndonos por WhatsApp, y"))}\n\nGracias por preferirnos.\nWinkel`);
+        `${greet(order.customers.first_name, dueText(order).replace("en la página o respondiendo a este mensaje, y", `en ${store} o escribiéndonos por WhatsApp, y`))}\n\nGracias por preferirnos.\nWinkel`);
       const { error: markError } = await client.from("customer_orders").update({ reminded_at: new Date().toISOString() }).eq("id", order.id);
       if (markError) throw markError;
       sent += 1;

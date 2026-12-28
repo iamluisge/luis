@@ -7,12 +7,13 @@ import NewsIcon from "@/components/news-icon";
 import WinkyFigure from "@/components/winky-figure";
 import WinkyName from "@/components/winky-name";
 import WinkyStage from "@/components/winky-stage";
-import { bark, fetchVoice, soundArrival, useWinkyVoice } from "@/components/use-winky-voice";
+import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import { lookOf, mixedLook } from "@/lib/news-looks";
 import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
+import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
+import { afterGreeting } from "@/lib/winky-turn";
 
 export type StaffPending = { messages: { id: string; sender: string | null }[]; /** Artículos que volvieron y un cliente de este empleado quería. */ back: { id: string; product: string; customer: string }[]; topics: { kind: string; keys: string[] }[] };
 
@@ -51,6 +52,8 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   const [note, setNote] = useState<StaffNote & { /** Solo cuando sale en el centro. */ arrival?: Arrival } | null>(null);
   const { talking, say, hush, audible } = useWinkyVoice();
   const [heard, setHeard] = useState(false);
+  /** Ya pasó la bienvenida: le toca salir. */
+  const [ready, setReady] = useState(false);
   const closeRef = useRef<number | undefined>(undefined);
   const onNews = usePathname() === newsPage;
 
@@ -102,8 +105,10 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
 
   useEffect(() => {
     setHeard(false);
+    setReady(false);
     if (!note) return;
     let active = true;
+    let came = false;
     const close = (after: number) => {
       window.clearTimeout(closeRef.current);
       // El del centro se queda hasta que lo atienda.
@@ -111,17 +116,17 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     };
     const speak = async () => {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const arrived = new Promise((next) => window.setTimeout(next, note.late ? arrivalMs : 0));
       const voice = fetchVoice(note, data.session?.access_token);
       voice.catch(() => {});
+      // Primero pasa la bienvenida; después llega, con su sonido, y entonces ladra y habla.
+      if (!came) {
+        if (note.arrival) await arrive({ arrival: note.arrival, active: () => active, audible, say, show: () => setReady(true) });
+        else await afterGreeting(() => active);
+        if (!active) return;
+        came = true;
+        setReady(true);
+      }
       await audible();
-      if (!active) return;
-      // La bienvenida va primero, y necesita un momento para salir.
-      if (performance.now() < 3000) await new Promise((next) => window.setTimeout(next, 600));
-      for (let turn = 0; turn < 40 && document.querySelector(".greeting"); turn += 1) await new Promise((next) => window.setTimeout(next, 500));
-      // Primero llega, con su sonido, y entonces ladra y habla.
-      if (active && note.arrival) await soundArrival(say, note.arrival);
-      await arrived;
       if (active) await say([bark, { source: voice }]);
     };
     async function attempt() {
@@ -153,11 +158,11 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     setNote(null);
   }
 
-  if (!note) return null;
+  if (!note || !ready) return null;
   const kinds = kindsOf(note);
   const look = kinds.length === 1 ? lookOf(kinds[0]) : mixedLook;
   if (note.late) return (
-    <WinkyStage key={note.turn} arrival={note.arrival ?? null} talking={talking} title={note.again ? "¡Volví, volví!" : "Tiene novedades sin ver"} text={noteText(note)} color={look.color}
+    <WinkyStage key={note.turn} arrival={note.arrival ?? null} talking={talking} title="Tiene novedades sin ver" text={noteText(note)} color={look.color}
       list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
       <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link><button type="button" onClick={later}>Más tarde</button>
     </WinkyStage>

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import WinkyStage from "@/components/winky-stage";
-import { bark, fetchVoice, soundArrival, useWinkyVoice } from "@/components/use-winky-voice";
+import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
 import { offerNames } from "@/lib/offers";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
+import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
 import { lockVoice } from "@/lib/winky-audio";
 import { mergePrices, type PriceChange, type PriceNews, type StockAlert } from "@/lib/winky-news";
 
@@ -44,17 +44,6 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
   const [guestNews, setGuestNews] = useState<PriceChange[]>([]);
   const [arrival, setArrival] = useState<Arrival | null>(null);
   const { talking, say, hush, audible } = useWinkyVoice(true);
-  // La bienvenida va primero: Winky no puede estar en dos sitios.
-  const [greeted, setGreeted] = useState(false);
-  useEffect(() => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      if (Date.now() - started < 1500 || document.querySelector(".greeting")) return;
-      window.clearInterval(timer);
-      setGreeted(true);
-    }, 300);
-    return () => window.clearInterval(timer);
-  }, []);
   const actions = useRef({ onLook, onPrices });
   actions.current = { onLook, onPrices };
   const knownRef = useRef(new Set<string>());
@@ -95,30 +84,25 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
   }, [guest]);
 
   const prices = customerCode ? mergePrices(news) : guestNews;
-  const mode = hidden || !greeted ? null : prices.length > 0 ? "prices" : alerts.length > 0 ? "back" : null;
+  const mode = hidden ? null : prices.length > 0 ? "prices" : alerts.length > 0 ? "back" : null;
   // Si llega algo distinto mientras está en pantalla, lo dice otra vez.
   const subject = mode === "prices" ? prices.map((change) => `${change.product_id}:${change.new_price}`).join() : mode ? alerts.map(({ id }) => id).join() : "";
 
   useEffect(() => {
     if (!mode) return;
     let active = true;
-    const coming = nextArrival();
-    setArrival(coming);
+    setArrival(null);
     async function speak() {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
-      const arrived = new Promise((next) => window.setTimeout(next, arrivalMs));
       const voice = fetchVoice({ news: mode, language }, data.session?.access_token);
       voice.catch(() => {});
+      if (!active) return;
+      const coming = nextArrival();
+      await arrive({ arrival: coming, active: () => active, audible, say, show: () => setArrival(coming) });
       while (active) {
         await audible();
-        // La bienvenida va primero, y necesita un momento para salir.
-        await new Promise((next) => window.setTimeout(next, 250));
-        for (let turn = 0; turn < 40 && active && document.querySelector(".greeting"); turn += 1) await new Promise((next) => window.setTimeout(next, 500));
         if (!active) return;
         try {
-          await soundArrival(say, coming);
-          await arrived;
-          if (!active) return;
           await say([bark, { source: voice }]);
           return;
         } catch (error) {

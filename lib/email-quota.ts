@@ -16,14 +16,14 @@ export function quotaNotices(headers: Headers, exceeded: string | null, now = ne
   if (exceeded === "daily_quota_exceeded" || daily >= limits.day.all) {
     notices.push({ key: `dia-${today}-lleno`, body: `Se acabaron los ${limits.day.all} correos de hoy. Los clientes no recibirán más correos hasta las 8 de la noche. ${upgrade}` });
   } else if (daily >= limits.day.near) {
-    notices.push({ key: `dia-${today}-cerca`, body: `Ya van ${daily} de los ${limits.day.all} correos que se pueden enviar hoy. La cuenta vuelve a cero a las 8 de la noche. ${upgrade}` });
+    notices.push({ key: `dia-${today}-cerca`, body: `Solo quedan ${limits.day.all - daily} correos de los ${limits.day.all} de hoy. La cuenta vuelve a cero a las 8 de la noche. ${upgrade}` });
   }
   const monthly = used("x-resend-monthly-quota");
   const month = today.slice(0, 7);
   if (exceeded === "monthly_quota_exceeded" || monthly >= limits.month.all) {
     notices.push({ key: `mes-${month}-lleno`, body: `Se acabaron los 3,000 correos de este mes. Los clientes no recibirán más correos hasta que subas de plan o empiece el próximo mes. ${upgrade}` });
   } else if (monthly >= limits.month.near) {
-    notices.push({ key: `mes-${month}-cerca`, body: `Ya van ${monthly.toLocaleString("en-US")} de los 3,000 correos que se pueden enviar este mes. ${upgrade}` });
+    notices.push({ key: `mes-${month}-cerca`, body: `Solo quedan ${(limits.month.all - monthly).toLocaleString("en-US")} correos de los 3,000 de este mes. ${upgrade}` });
   }
   return notices;
 }

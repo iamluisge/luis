@@ -5,7 +5,13 @@ export const creoleGreeting = "Bonjou 🤗\n\nSe Winky, asistan dijital Winkel l
 
 type DataField = "Nombre" | "Apellido" | "Provincia" | "Municipio" | "Sector" | "Dirección";
 export const dataFields: DataField[] = ["Nombre", "Apellido", "Provincia", "Municipio", "Sector", "Dirección"];
+const spanishField = (field: DataField) => field === "Dirección" ? "Dirección (calle, número y alguna referencia)" : field;
 const list = (lines: string[]) => lines.map((line) => `• ${line}`).join("\n");
+
+/** Con esto se reconoce después, en cualquier idioma, qué se le preguntó ya para registrarlo. */
+export const kindMark = "🛍️";
+export const dataMark = "📋";
+export const wholesaleMark = "📦";
 
 /** Encabeza cada mensaje: el cliente siempre sabe que no le escribe una persona. */
 export const signature = "🤖 *Winky*";
@@ -21,9 +27,13 @@ const htKinds = { color: "koulè a", design: "desen an", size: "gwosè a" };
 const es = {
   offerPerson: "Si prefiere hablar con una persona, escriba «representante».",
   person: "¡Entendido! Le paso con una representante de carne y hueso 🙋‍♀️. Le atenderá por aquí en cuanto esté disponible.\n\nSi me extraña, escriba «Winky» y vuelvo corriendo 🏃",
-  back: ["¡Aquí estoy, presente y peinada! 😎 Mándeme la foto del artículo que le interesa y la cantidad, y se lo aparto.", "¡Llegó Winky, que no cunda el pánico! 🦸 Mándeme la foto de lo que le gustó y cuántas unidades, y se lo aparto.", "¿Me llamó? ¡Vine volando! 🚀 Mándeme la foto del artículo y la cantidad, que yo me encargo de apartárselo."],
+  back: ["¡Aquí estoy, presente y peinada! 😎", "¡Llegó Winky, que no cunda el pánico! 🦸", "¿Me llamó? ¡Vine volando! 🚀"],
   greet: "¡Hola, hola! 🤗 Qué alegría verle por aquí.",
-  help: "¿En qué le ayudo? Dígame qué anda buscando (termos, colchas, sábanas…) y le enseño lo que hay. Y si algo ya le robó el corazón 😍, mándeme su foto y la cantidad, y se lo aparto.",
+  help: [
+    "¿En qué puedo servirle? 😊\n\nSi le interesa algún artículo, me lo puede mandar por aquí o decirme qué busca, y con mucho gusto le ayudo.",
+    "Cuénteme, ¿en qué le puedo ayudar? 😊\n\nSi vio algo que le gustó, me lo puede enviar con toda confianza y se lo busco.",
+    "¿Cómo le puedo servir? 😊\n\nEstoy para lo que necesite. Y si le interesa algún artículo, me lo puede mandar y le digo si lo tenemos.",
+  ],
   answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",
   voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbame lo que necesita, o mándeme la foto del artículo y la cantidad. Si lo prefiere, una representante la escuchará por aquí.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
@@ -69,6 +79,19 @@ const es = {
   upTo: (name: string, left: number) => `De ${name} puedo apartarle hasta ${left} más. ¿Cuántas quiere?`,
   reserved: (lines: { quantity: number; name: string; price: string }[]) => `✅ ¡Hecho! 🎉 Le aparté:\n${list(lines.map(({ quantity, name, price }) => `${quantity} × ${name} a ${price}`))}`,
   order: ({ number, units, total, shipping }: OrderFigures) => `Su apartado N.º ${number} lleva ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}${shipping ? ` con el envío de ${shipping}` : ""}.`,
+  goesWith: [
+    (name: string) => `🧩 Y para que ${name} no se sienta solo en su casa, mire lo que le combina perfecto:`,
+    (name: string) => `💡 ¡Se me prendió el bombillo! Con ${name} esto le viene como anillo al dedo:`,
+    (name: string) => `🎯 Quien se lleva ${name} suele necesitar también esto. ¡Mire qué buena pareja hacen!`,
+  ],
+  hot: [
+    (name: string) => `🔥 ¡Qué buen gusto tiene usted! ${name} se está vendiendo como pan caliente: es de lo más vendido de la tienda.`,
+    (name: string) => `🔥 ¡Usted sí sabe elegir! ${name} está entre lo más vendido: aquí no dura ni para la foto.`,
+    (name: string) => `🔥 ¡Ojo de campeón! ${name} es de lo que más nos piden: vuela de la tienda.`,
+  ],
+  fewLeft: (name: string, left: number) => `⏳ De ${name} solo ${left === 1 ? "queda 1 unidad" : `quedan ${left} unidades`}.`,
+  hurry: "¡Aproveche! Si quiere llevarse más, dígamelo antes de que se agote 🏃‍♀️",
+  tookLast: (name: string) => `🏆 ¡Se llevó lo último que quedaba de ${name}! Llegó justo a tiempo.`,
   more: "Si quiere algo más, mándeme su foto, que yo no me canso 🤖. Si ya terminó con su apartado, dígamelo.",
   saved: ({ number, units, total }: OrderFigures, until: string | null) =>
     `Listo, su apartado N.º ${number} queda guardado: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${until ? ` Guardamos los apartados por 9 días: el suyo, hasta el ${until}.` : ""}\n\nSi quiere agregar algo más, mándeme su foto. Cuando quiera finalizar su pedido para que se lo enviemos, dígamelo.`,
@@ -90,17 +113,29 @@ const es = {
   kept: "¡Todo tranquilo! 👌 Su apartado sigue igualito.",
   same: "Así mismo está su apartado ahora, no hubo que tocarle nada 😉.",
   deposit: "Usted ya abonó a ese apartado, así que ese cambio lo hace una representante. Ya le avisé 👍.",
-  askData: (isNew: boolean, fields: DataField[]) =>
-    `Para hacerle el apartado necesitamos ${isNew ? "registrarle" : "completar sus datos"}. Por favor, envíenos:\n${list(fields.map((field) => field === "Dirección" ? "Dirección (calle, número y alguna referencia)" : field))}\n\nCuando los envíe, una representante le atenderá por aquí.`,
+  helpNew: `¿En qué puedo servirle? 😊\n\nVeo que todavía no está registrado con nosotros. Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
+  askKind: `Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
+  forSale: `¡Perfecto! 🙌 Para que la mercancía le salga al por mayor, su primera compra tiene que ser de 6 artículos: pueden ser variados o del mismo. ${wholesaleMark}\n\nDespués de esa primera compra, hasta un solo artículo le sale al por mayor.`,
+  forSelf: "¡Perfecto! 🙌 Con mucho gusto le atiendo.",
+  askData: (isNew: boolean, fields: DataField[], again: boolean) => again
+    ? `¡Gracias! Ya casi terminamos. ${dataMark} Solo me falta:\n${list(fields.map(spanishField))}`
+    : `${isNew ? "Le voy a registrar yo misma, es rápido y gratis" : "Para poder apartarle, me falta completar sus datos"}. ${dataMark} Mándeme por aquí, por escrito:\n${list(fields.map(spanishField))}\n\nMe lo puede mandar todo en un solo mensaje 😊`,
+  registered: (name: string, code: string, details: string[]) => `✅ ¡Listo, ${name}! Ya le registré en el sistema 🎉\n\nSu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo no está bien, avíseme por aquí.`,
+  howItWorks: (days: number) => `Así trabajamos los apartados por WhatsApp conmigo:\n\n1️⃣ Mándeme la foto del artículo que le interesa, o escríbame qué busca.\n2️⃣ Debajo de la foto, escriba la cantidad y el color, el diseño o la talla. Por ejemplo: «3 rojos».\n3️⃣ Yo se lo aparto y le digo cuánto lleva. Se lo guardamos hasta ${days} días.\n4️⃣ Cuando lo quiera recibir, escriba «finalizar pedido».\n\n✍️ Todo es por escrito: las notas de voz no las puedo oír.\n\nSi prefiere que no le haga yo los apartados, escriba «representante» y una representante se comunicará con usted lo antes posible.`,
+  whatInterests: "¿Qué artículo le interesa? Mándemelo y empezamos 😍",
+  alreadyLikes: (names: string[]) => `Ya tengo anotado lo que le gustó 😍:\n${list(names)}\n\nDígame cuántas unidades quiere${names.length > 1 ? " de cada uno" : ""} y de qué color o diseño, y se lo aparto.`,
+  firstRegister: (names: string[]) => `¡Qué buen ojo! 😍 Ya anoté que le interesa ${names.join(", ")}. Para apartárselo, primero le registro.`,
+  refused: "¡No hay problema! 😊 Escriba «representante» y una representante se comunicará con usted lo antes posible para atenderle.\n\nY si cambia de idea, aquí estoy para ayudarle.",
 };
 
 const creoleFields: Record<DataField, string> = { Nombre: "Non", Apellido: "Siyati", Provincia: "Pwovens", Municipio: "Minisipalite", Sector: "Sektè", Dirección: "Adrès (lari, nimewo ak yon referans)" };
 const ht: typeof es = {
   offerPerson: "Si ou pito pale ak yon moun, ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
-  back: ["Men mwen! 😎 Voye foto atik ou vle a ak kantite a, epi m ap rezève l pou ou."],
+  back: ["Men mwen! 😎"],
   greet: "Bonjou, bonjou! 🤗 Mwen kontan wè ou.",
-  help: "Kijan m ka ede ou? Di m sa w ap chèche (tèmòs, kouvreli, dra…) epi m ap montre ou sa ki disponib. Si gen yon atik ou renmen deja 😍, voye foto li ak kantite a, m ap rezève l pou ou.",
+  help: ["Kijan m ka ede ou? 😊\n\nSi gen yon atik ki enterese ou, ou ka voye l ban mwen isit la oswa di m sa w ap chèche, m ap ede ou ak anpil plezi."],
+
   answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
   voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
   registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
@@ -139,6 +174,11 @@ const ht: typeof es = {
   upTo: (name, left) => `Pou ${name}, mwen ka rezève jiska ${left} anplis pou ou. Konbyen ou vle?`,
   reserved: (lines) => `✅ Mwen rezève pou ou:\n${list(lines.map(({ quantity, name, price }) => `${quantity} × ${name} pou ${price} chak`))}`,
   order: ({ number, units, total, shipping }) => `Rezèvasyon ou Nº ${number} gen ${units} atik, pou ${total}${shipping ? ` ak livrezon ${shipping} ladan l` : ""}.`,
+  goesWith: [(name) => `🧩 Gade sa ki mache byen ak ${name}:`],
+  hot: [(name) => `🔥 Ou gen bon gou! ${name} ap vann tankou pen cho: se youn nan sa ki pi vann nan boutik la.`],
+  fewLeft: (name, left) => `⏳ ${name}: se sèlman ${left} ki rete.`,
+  hurry: "Pwofite! Si ou vle plis, di m sa anvan l fini 🏃‍♀️",
+  tookLast: (name) => `🏆 Ou pran dènye ${name} ki te rete a! Ou rive jis alè.`,
   more: "Si ou vle lòt bagay, voye foto li ban mwen. Si ou fini ak rezèvasyon ou, di m sa.",
   saved: ({ number, units, total }, until) =>
     `Dakò, rezèvasyon ou Nº ${number} anrejistre: ${units} atik, pou ${total}.${until ? ` Nou kenbe rezèvasyon yo pandan 9 jou: pa ou a, jiska ${until}.` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou pou nou voye l ba ou, di m sa.`,
@@ -159,8 +199,19 @@ const ht: typeof es = {
   kept: "Dakò! 👌 Rezèvasyon ou rete jan l te ye a.",
   same: "Se konsa rezèvasyon ou ye deja 😉.",
   deposit: "Ou te deja peye yon avans, kidonk se yon reprezantan k ap fè chanjman sa a. Mwen deja avize l 👍.",
-  askData: (isNew, fields) =>
-    `Pou nou ka fè rezèvasyon an, nou bezwen ${isNew ? "anrejistre ou" : "konplete enfòmasyon ou yo"}. Tanpri, voye pou nou:\n${list(fields.map((field) => creoleFields[field]))}\n\nLè ou voye yo, yon reprezantan ap ede ou isit la.`,
+  helpNew: `Kijan m ka ede ou? 😊\n\nMwen wè ou poko anrejistre avèk nou. Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
+  askKind: `Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
+  forSale: `Pafè! 🙌 Pou ou jwenn pri an gwo, premye acha ou dwe gen 6 atik: yo ka diferan oswa menm bagay. ${wholesaleMark}\n\nApre premye acha sa a, menm yon sèl atik ap soti nan pri an gwo pou ou.`,
+  forSelf: "Pafè! 🙌 M ap ede ou ak anpil plezi.",
+  askData: (isNew, fields, again) => again
+    ? `Mèsi! Nou prèske fini. ${dataMark} Se sèlman sa ki manke:\n${list(fields.map((field) => creoleFields[field]))}`
+    : `${isNew ? "Se mwen k ap anrejistre ou, li rapid epi li gratis" : "Pou m ka rezève pou ou, fòk mwen konplete enfòmasyon ou yo"}. ${dataMark} Ekri m isit la:\n${list(fields.map((field) => creoleFields[field]))}\n\nOu ka voye tout nan yon sèl mesaj 😊`,
+  registered: (name, code, details) => `✅ Sa fèt, ${name}! Mwen anrejistre ou nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon, di m isit la.`,
+  howItWorks: (days) => `Men kijan nou fè rezèvasyon sou WhatsApp avèk mwen:\n\n1️⃣ Voye foto atik ki enterese ou a, oswa ekri sa w ap chèche.\n2️⃣ Anba foto a, ekri kantite a ak koulè a, desen an oswa gwosè a. Pa egzanp: «3 wouj».\n3️⃣ M ap rezève l pou ou epi di ou konbyen li fè. Nou sere l jiska ${days} jou.\n4️⃣ Lè ou vle resevwa l, ekri «fini kòmand».\n\n✍️ Tout bagay fèt alekri: mwen pa ka tande mesaj vwa.\n\nSi ou pito se pa mwen ki fè rezèvasyon yo, ekri «reprezantan» epi yon reprezantan ap kontakte ou pi vit posib.`,
+  whatInterests: "Ki atik ki enterese ou? Voye l epi n ap kòmanse 😍",
+  alreadyLikes: (names) => `Mwen deja note sa ou te renmen 😍:\n${list(names)}\n\nDi m konbyen ou vle${names.length > 1 ? " nan chak" : ""} ak ki koulè oswa desen, epi m ap rezève l pou ou.`,
+  firstRegister: (names) => `Ou gen bon je! 😍 Mwen note ou enterese nan ${names.join(", ")}. Pou m rezève l, fòk mwen anrejistre ou anvan.`,
+  refused: "Pa gen pwoblèm! 😊 Ekri «reprezantan» epi yon reprezantan ap kontakte ou pi vit posib pou ede ou.\n\nSi ou chanje lide, mwen la pou ede ou.",
 };
 
 /** Lo último que preguntó Winky fue qué cambiar del apartado. */

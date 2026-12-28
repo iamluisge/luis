@@ -58,17 +58,17 @@ const messageEndings = [
   "Mis orejitas se pararon solas. Eso es señal de que hay que leerlo.",
 ];
 
-/** Pasó un rato y no ha entrado a verlas: con más formalidad, y una sonrisa. */
+/** Pasó un rato y no ha entrado a verlas: con más formalidad, y una sonrisa. Nunca dice cuánto tiempo pasó ni cada cuánto sale. */
 const lateLines = [
-  "Disculpe que le interrumpa. Hay novedades desde hace un rato y todavía no ha ido a verlas. Por favor, entre a Novedades y revíselas.",
+  "Disculpe que le interrumpa. Hay novedades que todavía no ha visto. Por favor, entre a Novedades y revíselas.",
   "Con permiso, le habla Winky. Sus novedades siguen esperando y aún no las ha visto. Le agradezco que pase a revisarlas ahora, por favor.",
-  "Un momentito de su atención, por favor. Tiene novedades sin ver desde hace más de quince minutos. ¿Me hace el favor de ir a revisarlas?",
+  "Un momentito de su atención, por favor. Tiene novedades sin ver. ¿Me hace el favor de ir a revisarlas?",
   "Sé que está trabajando duro, y se le agradece. Pero hay novedades que no ha visto todavía. Por favor, vaya a revisarlas, que pueden ser importantes.",
-  "Permiso, vengo en misión oficial. Tiene novedades sin ver desde hace un buen rato. Por favor, pase a revisarlas y yo descanso mis patitas.",
+  "Permiso, vengo en misión oficial. Tiene novedades sin ver. Por favor, pase a revisarlas y yo descanso mis patitas.",
   "Con todo respeto, sus novedades ya están criando polvo. ¿Me haría el favor de ir a verlas? Yo le espero sentadita.",
 ];
 const lateMessages = [
-  (names: string) => `Disculpe que le interrumpa. ${names} le escribió hace un rato y todavía no ha ido a ver el mensaje. Por favor, entre a Novedades y léalo.`,
+  (names: string) => `Disculpe que le interrumpa. ${names} le escribió y todavía no ha visto el mensaje. Por favor, entre a Novedades y léalo.`,
   (names: string) => `Con permiso, le habla Winky. El mensaje de ${names} sigue esperando por usted. Le agradezco que pase a leerlo ahora, por favor.`,
   (names: string) => `Un momentito de su atención, por favor. Aún no ha visto lo que le escribió ${names}. ¿Me hace el favor de ir a revisarlo?`,
 ];
@@ -76,10 +76,10 @@ const lateMessages = [
 /** Ya le avisó en el centro, dijo que más tarde y sigue sin ir: vuelve en broma, cada vez distinta. */
 const againLines = [
   "¡Aquí estoy de nuevo! Hasta que no vea las novedades, no le voy a dejar en paz. Y seguiré viniendo, que a mí no se me gastan las patas.",
-  "¿Se acuerda de mí? Soy Winky, la de hace quince minutos. Las novedades siguen ahí, y yo también.",
+  "¡Le habla Winky! Las novedades siguen ahí, esperando por usted. ¿Las vemos juntas?",
   "¡Sorpresa! Bueno, ni tanto. Usted dijo que más tarde, y ya es más tarde. ¡Vamos a ver esas novedades!",
-  "Volví. Soy como el cobrador, pero más peludita. Vea las novedades y me voy contenta.",
-  "Le voy a ser sincera: no tengo más nada que hacer. Puedo venir cada quince minutos el día entero. ¿Las vemos ahora?",
+  "Soy como el cobrador, pero más peludita. Vea las novedades y me voy contenta.",
+  "Le voy a ser sincera: no estoy tranquila hasta que vea sus novedades. ¿Las vemos ahora?",
   "¡Toc, toc! ¿Quién es? Winky. ¿Cuál Winky? La que no se va hasta que usted vea las novedades.",
   "Ya di tres vueltas a la tienda, me tomé mi agüita y las novedades siguen sin ver. ¡Ay, mi corazoncito de robot!",
   "Dicen que la perrita insistente consigue que le revisen las novedades. Bueno, lo digo yo, pero suena bonito.",
@@ -92,11 +92,11 @@ const againLines = [
 ];
 const againMessages = [
   (names: string) => `¡Aquí estoy de nuevo! El mensaje de ${names} sigue sin leer, y yo no le dejo en paz hasta que lo vea.`,
-  (names: string) => `Volví. El mensaje de ${names} me tiene sin dormir, y eso que soy robot. Léalo, por favor.`,
+  (names: string) => `El mensaje de ${names} me tiene sin dormir, y eso que soy robot. Léalo, por favor.`,
   (names: string) => `Usted dijo que más tarde, y ya es más tarde. ¡Vamos a leer el mensaje de ${names}!`,
   (names: string) => `¡Toc, toc! Soy yo otra vez, con el mensaje de ${names} en la boca. Ya me duele la quijada.`,
   (names: string) => `Le puse una alfombrita roja al mensaje de ${names}, a ver si así va a leerlo.`,
-  (names: string) => `Si no lee el mensaje de ${names}, vuelvo en quince minutos. Y le aviso que ladro cantando.`,
+  (names: string) => `Si no lee el mensaje de ${names}, me pongo a ladrar cantando. ¡Y desafino!`,
   (names: string) => `Yo no soy chismosa, pero el mensaje de ${names} se ve interesante. ¡Léalo para que me cuente!`,
   (names: string) => `Otra vez Winky por aquí. El mensaje de ${names} se siente solito. ¡Vaya a hacerle compañía!`,
 ];

@@ -27,7 +27,7 @@ export const dueText = (order: Pick<DueOrder, "number" | "units" | "created_at">
 
 ⏰ Si no lo finaliza, el sistema lo elimina el ${dueMoment(order.created_at).replace(/\.$/, "")}.
 
-Puede hacerlo desde su carrito en ${publicSite()} o respondiendo a este mensaje, y con gusto le ayudamos.`;
+Puede hacerlo desde su carrito en la página o respondiendo a este mensaje, y con gusto le ayudamos.`;
 export const routeText = (order: Pick<Contact, "number" | "units"> & { public_token: string }) =>
   `Hoy estamos preparando los pedidos de tu zona en Winkel. ¿Deseas recibir tu apartado N.º ${order.number}, de ${articles(order.units)}, en esta entrega? Responde hoy SÍ o NO en este enlace, y ahí mismo dinos si quieres agregar algo más: ${inviteLink(order.public_token)}`;
 export const inviteLink = (token: string) => `${publicSite()}/confirmar/${token}`;
@@ -44,5 +44,6 @@ const inactiveTexts = [
   (name: string) => `${name}, ¿todo bien por allá? 🤗 Soy Winky, de Winkel. Ya hasta el carrito pregunta por usted 🛒 ¿Fue el precio, la entrega o algo que hicimos mal? Respóndame por aquí con toda confianza: su opinión nos ayuda a mejorar.`,
   (name: string) => `¡Hola, ${name}! 😄 Winky, de Winkel, reportándose. Usted lleva más de 15 días sin comprar, y no quiero pensar que nos cambió por otra tienda 💔 ¿Qué pasó la última vez? Si le fallamos en algo, cuénteme y lo resolvemos.`,
 ];
-export const inactiveText = (name: string, turn: number) => `${inactiveTexts[turn % inactiveTexts.length](name)}\n\nY si solo era falta de tiempo, aquí le esperamos: ${publicSite()}`;
+/** Por WhatsApp va sin el enlace de la página: ya le estamos escribiendo ahí. */
+export const inactiveText = (name: string, turn: number) => `${inactiveTexts[turn % inactiveTexts.length](name)}\n\nY si solo era falta de tiempo, aquí le esperamos.`;
 export const greet = (name: string, text: string) => `Hola, ${name}. ${text}`;

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { papers, PrintJob, printKinds, savedPaper, type Paper, type PrintKind } from "@/components/print";
+import Barcode from "@/components/barcode";
+import { BarcodeLabel, papers, PrintJob, printKinds, savedPaper, type Paper, type PrintKind } from "@/components/print";
 
 const kinds = Object.keys(printKinds) as PrintKind[];
 
@@ -32,7 +33,9 @@ export default function AdminPrinter() {
       </section>
       {testing && (
         <PrintJob kind={testing} onDone={() => setTesting(null)}>
-          <article className="print-page"><strong>WINKEL</strong><p>Prueba: {printKinds[testing].label}</p></article>
+          {testing === "barcode"
+            ? <BarcodeLabel name="Etiqueta de prueba" option="Color · Diseño · Talla"><Barcode code="2000000000008" /></BarcodeLabel>
+            : <article className="print-page"><strong>WINKEL</strong><p>Prueba: {printKinds[testing].label}</p></article>}
         </PrintJob>
       )}
     </>

@@ -1,8 +1,8 @@
-/** Las maneras en que Winky llega al centro; cada una tiene su dibujo y su movimiento en globals.css, y su sonido en public/winky/sonidos (BigSoundBank, CC0). */
-const arrivals = ["corre", "salta", "gira", "paracaidas", "moto", "carro", "pony", "caballo", "patineta", "patines", "zorro", "marchanta", "gallo"] as const;
+/** Las maneras en que Winky llega al centro; cada una tiene su tira de cuatro poses y su movimiento en globals.css, y su sonido en public/winky/sonidos (BigSoundBank, CC0; corriendo dice «¡Aquí voy, vieja!» con su voz, y el dembow del baile es propio). */
+const arrivals = ["corre", "salta", "gira", "paracaidas", "moto", "carro", "pony", "caballo", "patineta", "patines", "zorro", "marchanta", "gallo", "baila"] as const;
 export type Arrival = typeof arrivals[number];
-/** Lo que tarda en llegar al centro. */
-export const arrivalMs = 2200;
+/** Lo que tarda en llegar al centro. La marchanta camina y pregona; perreando, suenan cuatro compases. */
+export const arrivalMs = (arrival: Arrival) => arrival === "marchanta" ? 4000 : arrival === "baila" ? 4300 : 3000;
 const bagKey = "winkel-winky-llegadas";
 
 /** Sale de todas las maneras antes de repetir una. */

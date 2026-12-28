@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } 
 import { useStaff } from "@/components/admin-shell";
 import NewsCenter from "@/components/news-center";
 import NewsIcon from "@/components/news-icon";
-import { lookOf, messageKind, messageKinds } from "@/lib/news-looks";
+import { isCreditAlert, lookOf, messageKind, messageKinds } from "@/lib/news-looks";
 import ItemPhoto from "@/components/item-photo";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
@@ -46,7 +46,7 @@ export default function AdminNews() {
     if (error) {
       console.error("No se pudieron cargar las novedades.", error);
       setErrorMessage("No se pudieron cargar las novedades. Recarga la página.");
-    } else setMessages(data);
+    } else setMessages(done ? data : data.filter(({ body }) => !isCreditAlert(body)));
   }, [done, supabase]);
 
   useEffect(() => {

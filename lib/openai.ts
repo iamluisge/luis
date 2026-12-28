@@ -1,3 +1,4 @@
+import { watchBalance } from "@/lib/ai-balance";
 import { watchCredit } from "@/lib/openai-credit";
 
 export type AskFailure = "connection" | "invalid" | "key" | "limit" | "rejected";
@@ -80,6 +81,7 @@ export async function askAboutPhotos({ apiKey, task, instructions, text, photos,
     await watchCredit(response, JSON.stringify(body));
     return { failure: response.status === 401 ? "key" : response.status === 429 ? "limit" : "rejected" };
   }
+  watchBalance();
   try {
     return { data: JSON.parse(getOutputText(body) ?? "") };
   } catch {

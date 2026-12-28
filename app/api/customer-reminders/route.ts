@@ -1,15 +1,18 @@
-import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { after, NextResponse } from "next/server";
 import { dueText, dueVariables, greet, routeText, routeVariables, type DueOrder, type RouteToday } from "@/lib/reminders";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
-import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
+import { queueWhatsApp, sendQueued } from "@/lib/whatsapp-queue";
+import { hasWhaticket, sendFailures } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 /**
- * Escribe por WhaTicket a los clientes elegidos: apartados por vencer o ruta que se confirma hoy.
+ * Pone en fila a los clientes elegidos: apartados por vencer o ruta que se confirma hoy. Los primeros 5 salen
+ * enseguida, y los demás de 5 en 5 cada 5 minutos, para que WhatsApp no bloquee el número.
  * La base de datos decide a quién puede escribirle cada vendedora.
  */
 export async function POST(request: Request) {
@@ -18,7 +21,9 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as { orders?: unknown; kind?: unknown } | null;
   const kind = body?.kind;
   if (!Array.isArray(body?.orders) || body.orders.length === 0 || body.orders.length > 500 || (kind !== "due" && kind !== "route")) return jsonError("Elige los clientes.", 400);
-  if (!hasWhaticket()) return jsonError(sendFailures.not_configured.message, sendFailures.not_configured.status);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey || !hasWhaticket()) return jsonError(sendFailures.not_configured.message, sendFailures.not_configured.status);
 
   const { data, error } = await client.rpc(kind === "due" ? "due_orders" : "preparing_today");
   if (error) {
@@ -32,12 +37,14 @@ export async function POST(request: Request) {
   const recipients = chosen.filter((order) => order.phone && asked.has(order.order_id));
   if (recipients.length === 0) return jsonError("Ninguno de esos clientes tiene teléfono o sus apartados cambiaron.", 400);
 
-  const failure = await sendWhatsApp(
-    recipients.map(({ phone, first_name: name, text, variables }) => ({ phone: phone!, name, body: greet(name, text), variables })),
-    { campaign: kind === "due" ? "Apartados por vencer" : "Rutas de hoy", template: kind },
-  );
-  if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);
-  const { error: markError } = await client.rpc("mark_contacted", { p_orders: recipients.map((order) => order.order_id), p_kind: kind });
-  if (markError) console.error("Los mensajes salieron, pero no se pudo anotar.", markError);
-  return NextResponse.json({ sent: recipients.length });
+  const { data: { user } } = await client.auth.getUser(getAccessToken(request));
+  const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  try {
+    const queued = await queueWhatsApp(service, recipients.map(({ order_id, phone, first_name: name, text, variables }) => ({ kind, order_id, phone: phone!, name, body: greet(name, text), variables, queued_by: user?.id })));
+    after(() => sendQueued(service).catch((cause) => console.error("No se pudo mandar el primer grupo de avisos.", cause)));
+    return NextResponse.json({ queued });
+  } catch (cause) {
+    console.error("No se pudieron poner en fila los avisos.", cause);
+    return jsonError((cause as { code?: string }).code === "PGRST202" ? "Falta un paso: administración debe instalar en Supabase la cola de WhatsApp." : "No se pudieron enviar los mensajes. Inténtalo otra vez.", 500);
+  }
 }

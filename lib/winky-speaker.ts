@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import type { Language } from "@/lib/i18n";
+import { watchBalance } from "@/lib/ai-balance";
 import { watchCredit } from "@/lib/openai-credit";
 
 /** Solo en el servidor: la voz de Winky. */
@@ -53,6 +54,7 @@ const elevenLabs = unstable_cache(recordElevenLabs, ["winky-voz-elevenlabs", cho
 
 /** La respuesta con la voz de Winky. Si la elegida no está conectada o se quedó sin saldo, habla con la de reserva. */
 export async function winkySays(text: string, language: Language) {
+  watchBalance();
   const chosen = process.env.ELEVENLABS_API_KEY
     ? await elevenLabs(text, language).catch((error: unknown) => { console.error("ElevenLabs no pudo hablar: Winky usa la voz de reserva.", error); return null; })
     : null;
