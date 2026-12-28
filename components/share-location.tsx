@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AddressSearch from "@/components/address-search";
 import LocationMap from "@/components/location-map";
 import { inCountry, placeOf, type Point } from "@/lib/deliveries";
 import { isRegionCode, regions, translate, type Language } from "@/lib/i18n";
@@ -18,6 +19,7 @@ export default function ShareLocation({ token }: { token: string }) {
   const [choosing, setChoosing] = useState(false);
   const [locating, setLocating] = useState(false);
   const [vague, setVague] = useState(false);
+  const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -42,6 +44,7 @@ export default function ShareLocation({ token }: { token: string }) {
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       setLocating(false);
       setVague(coords.accuracy > 150);
+      setSearched(false);
       setPoint({ lat: coords.latitude, lng: coords.longitude });
       setChoosing(true);
     }, () => {
@@ -98,7 +101,7 @@ export default function ShareLocation({ token }: { token: string }) {
             </button>
             <button type="button" disabled={locating} onClick={() => { setErrorMessage(""); setChoosing(true); }}>
               <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.5s7-6.4 7-11.7a7 7 0 1 0-14 0c0 5.3 7 11.7 7 11.7Z" /><circle className="is-full" cx="12" cy="9.8" r="2.5" /></svg></span>
-              <span><b>{t("Fijar ubicación en el mapa con el pin")}</b><small>{t("Si lo vas a recibir en otro lugar")}</small></span>
+              <span><b>{t("Fijar ubicación en el mapa con el pin")}</b><small>{t("Busca la dirección escrita o pon el pin tú mismo")}</small></span>
             </button>
           </div>
         </>
@@ -106,11 +109,12 @@ export default function ShareLocation({ token }: { token: string }) {
       {open && !sent && choosing && (
         <>
           <button className="spot-back" type="button" onClick={back}>← {t("Volver")}</button>
-          <h1 className="is-small">{t(point ? "¿Es aquí?" : "Toca el mapa para poner el pin")}</h1>
-          <p className="spot-lead">{t(point ? vague ? "La señal no es exacta. Mueve el pin justo donde vas a recibir." : "Si no, arrastra el pin o toca el lugar correcto." : "Acerca el mapa y toca el lugar donde vas a recibir.")}</p>
+          <h1 className="is-small">{t(point ? "¿Es aquí?" : "Busca la dirección o toca el mapa")}</h1>
+          <p className="spot-lead">{t(point ? searched ? "Mueve el pin hasta la puerta donde vas a recibir." : vague ? "La señal no es exacta. Mueve el pin justo donde vas a recibir." : "Si no, arrastra el pin o toca el lugar correcto." : "Escríbela aquí, o acerca el mapa y toca el lugar.")}</p>
+          <AddressSearch near={area} t={t} onPick={(found) => { setPoint(found); setVague(false); setSearched(true); setErrorMessage(""); }} />
           {errorMessage && <p className="spot-error" role="alert">{errorMessage}</p>}
           <div className="spot-map">
-            <LocationMap pins={point ? [{ ...point, label: "", title: t("Lugar de la entrega"), kind: "drop" }] : []} center={area ?? { lat: 18.8, lng: -70.2 }} zoom={area ? 13 : 8} onPick={(picked) => { setPoint(picked); setVague(false); setErrorMessage(""); }} />
+            <LocationMap pins={point ? [{ ...point, label: "", title: t("Lugar de la entrega"), kind: "drop" }] : []} center={area ?? { lat: 18.8, lng: -70.2 }} zoom={area ? 13 : 8} onPick={(picked) => { setPoint(picked); setVague(false); setSearched(false); setErrorMessage(""); }} />
             <button type="button" disabled={locating} onClick={locate}>{t(locating ? "Buscando tu ubicación…" : "Mi ubicación actual")}</button>
           </div>
           <button className="spot-send" type="button" disabled={!point || busy} onClick={() => void send()}>{t(busy ? "Enviando…" : "Enviar esta ubicación")}</button>

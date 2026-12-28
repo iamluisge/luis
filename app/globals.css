@@ -1399,6 +1399,22 @@ body:has(.spot) { background: #07070f; }
 .spot-note, .spot-error { padding: 12px 15px; border: 1px solid #ffd27a66; border-radius: 16px; background: #3a2a0a; color: #ffe2a6; font-size: 15px; }
 .spot .spot-error { border-color: #ff8fa3; background: #4a0d1c; color: #ffdce2; font-weight: 600; }
 .spot .spot-back { min-height: 44px; padding: 0 16px; align-self: flex-start; border: 1px solid #ffffff3d; border-radius: 999px; background: #ffffff1a; font-weight: 700; }
+.spot-search { position: relative; z-index: 2; text-align: left; }
+.spot-search > div { padding: 6px; display: flex; align-items: center; gap: 6px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 3px #6ea0ff66, 0 14px 34px -14px #2563eb; }
+.spot-search svg { width: 24px; margin-left: 9px; flex: none; fill: none; stroke: #2563eb; stroke-width: 2.4; stroke-linecap: round; }
+.spot-search input { width: 100%; min-width: 0; min-height: 48px; padding: 0 4px; flex: 1; border: 0; outline: 0; background: none; color: #0a0a14; font: inherit; font-size: 16px; }
+.spot-search input::placeholder { color: #63636b; }
+.spot-search > div:focus-within { box-shadow: 0 0 0 3px #6ea0ff, 0 14px 34px -14px #2563eb; }
+.spot-search > div button { min-height: 48px; padding: 0 16px; flex: none; border: 0; border-radius: 15px; background: #2563eb; font-weight: 700; }
+.spot-search > div .is-clear { min-width: 40px; padding: 0; background: none; color: #55555e; font-size: 26px; line-height: 1; }
+.spot-search ul { position: absolute; top: calc(100% + 8px); right: 0; left: 0; max-height: 330px; margin: 0; padding: 6px; overflow-y: auto; border-radius: 20px; background: #fff; box-shadow: 0 24px 50px #000a; list-style: none; }
+.spot-search li button { width: 100%; min-height: 54px; padding: 9px 12px; border: 0; border-radius: 14px; background: none; color: #0a0a14; text-align: left; }
+.spot-search li:not(:last-child) { border-bottom: 1px solid #ececf0; }
+.spot-search li button:is(:hover, :focus-visible) { background: #eaf1ff; }
+.spot-search li :is(b, small) { display: block; }
+.spot-search li small { color: #55555e; font-size: 13px; }
+.spot-search > p { padding: 9px 6px 0; color: #ffe2a6; font-size: 14px; }
+.spot-search > p:empty, .spot-search ul + p { display: none; }
 .spot-map { position: relative; }
 .spot-map .location-map { height: 48vh; min-height: 290px; margin: 0; border: 2px solid #ffffff59; border-radius: 26px; box-shadow: 0 24px 50px -20px #2563eb; overflow: hidden; }
 .spot-map > button { position: absolute; z-index: 1; right: 12px; bottom: 30px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #0a0a14; box-shadow: 0 6px 18px #0007; font-size: 14px; font-weight: 700; }
