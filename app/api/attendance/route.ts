@@ -33,10 +33,10 @@ async function findDevice(client: Client, id: unknown) {
   return data as { key: webcrypto.JsonWebKey; name: string } | null;
 }
 
-/** La dirección con la que sale a internet. En las nuevas (IPv6) cada aparato lleva la suya: vale la parte que es de la casa. */
-function networkOf(request: Request) {
-  const address = (request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, "");
-  if (!address.includes(":")) return address;
+/** La parte de la dirección que no cambia. La compañía de internet le da a la tienda varias de un mismo grupo, y salta de una a otra: valen los tres primeros números. En las nuevas (IPv6) cada aparato lleva la suya: vale la parte que es de la casa. */
+function groupOf(full: string) {
+  const address = full.trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, "");
+  if (!address.includes(":")) return address.split(".").slice(0, 3).join(".");
   const [start, end] = address.split("::");
   const first = start ? start.split(":") : [];
   const last = end ? end.split(":") : [];
@@ -44,11 +44,13 @@ function networkOf(request: Request) {
   return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":");
 }
 
+const networkOf = (request: Request) => groupOf(request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0] ?? "");
+
 /** Si está en el Wi-Fi de la tienda, en otra conexión, o si todavía no se ha dicho cuál es. */
 async function whereIs(client: Client, request: Request): Promise<StoreNetwork> {
   const { data, error } = await client.rpc("store_network");
   if (error) throw error;
-  return !data ? "unset" : data === networkOf(request) ? "store" : "other";
+  return !data ? "unset" : groupOf(data) === networkOf(request) ? "store" : "other";
 }
 
 async function whoIs(client: Client, request: Request) {
