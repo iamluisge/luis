@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { categories, type Category } from "@/app/data/products";
 import type { OfferKind } from "@/lib/offers";
+import { isSeason } from "@/lib/seasons";
 import { isGender } from "@/lib/store-sections";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
@@ -90,12 +91,16 @@ export async function GET(request: NextRequest) {
       console.error("No se pudieron cargar los costos y suplidores.", costsError);
       return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
     }
+    const { data: seasons, error: seasonsError } = await client.rpc("product_seasons");
+    if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
     const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
     return NextResponse.json({
+      hiddenSeasons: seasons?.hidden ?? [],
       products: productsWithImages.map((product) => ({
         ...product,
         cost_price: costByProduct.get(product.id)?.cost_price ?? null,
         gender: genders?.[product.id] ?? null,
+        season: seasons?.products?.[product.id] ?? null,
         offer_price: offers[product.id]?.price ?? null,
         supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
         supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
@@ -154,7 +159,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Completa los datos del producto y sus opciones.", 400);
   }
 
-  const { id, name, description, category, supplierId, costPrice, showOnWeb, gender } = body.product;
+  const { id, name, description, category, supplierId, costPrice, showOnWeb, gender, season } = body.product;
   if (
     typeof id !== "string" || !uuidPattern.test(id) ||
     typeof name !== "string" || name.trim().length < 2 || name.trim().length > 160 ||
@@ -168,6 +173,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Revisa el nombre, la categoría, el costo, las fotos y las opciones del producto.", 400);
   }
   if (!isGender(gender)) return jsonError("Elige el género del artículo.", 400);
+  if (season && !isSeason(season)) return jsonError("Elige la temporada del artículo.", 400);
   if (typeof supplierId !== "string" || !uuidPattern.test(supplierId)) {
     return jsonError("Elige el suplidor del producto.", 400);
   }
@@ -247,7 +253,9 @@ export async function POST(request: NextRequest) {
   });
   if (error) {
     console.error("No se pudo guardar el producto del inventario.", error);
-    const message = error.message.includes("SUPPLIER_REQUIRED")
+    const message = error.message.includes("DUPLICATE_NAME")
+      ? "Ya hay un producto con ese nombre. Ponle otro."
+      : error.message.includes("SUPPLIER_REQUIRED")
       ? "Elige un suplidor activo para el producto."
       : error.message.includes("PRICE_BELOW_COST")
       ? "El costo es mayor que un precio ya puesto en la Lista de precios. Corrige uno de los dos."
@@ -265,6 +273,11 @@ export async function POST(request: NextRequest) {
 
   const { error: genderError } = await client.rpc("admin_set_product_gender", { p_product: id, p_gender: gender });
   if (genderError) console.error("El producto se guardó, pero no su género.", genderError);
+
+  if (season) {
+    const { error: seasonError } = await client.rpc("admin_set_product_season", { p_product: id, p_season: season });
+    if (seasonError) console.error("El producto se guardó, pero no su temporada.", seasonError);
+  }
 
   // El producto nace oculto; solo se muestra si se pidió.
   if (showOnWeb) {

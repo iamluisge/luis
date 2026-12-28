@@ -207,6 +207,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setErrorMessage("");
 
     const url = new URL(window.location.href);
+    if (url.searchParams.get("account") === "inactividad" && !user) setNotice("Winky cerró tu sesión porque no hubo respuesta. Entra otra vez con tu contraseña.");
     if (url.searchParams.get("account") !== "verified") return;
 
     const fragment = new URLSearchParams(url.hash.slice(1));

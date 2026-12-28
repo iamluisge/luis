@@ -5,12 +5,17 @@ export type AttendanceDay = {
 export type PayrollEmployee = {
   id: string; name: string; role: string; hired_on: string | null; paid_at: string | null; has_face: boolean; face_photo: string | null;
   salary: number | null; monthly: number | null; day_rate: number | null; hour_rate: number | null; discount: number | null; pay: number | null;
+  /** Minutos sin actividad que ya van dentro de "missing". Las quincenas pagadas antes no lo tienen. */
+  idle?: number;
   missing: number; worked: number; late: number; lunch_over: number; early: number; extra: number; covered: number; owed: number; extra_left: number; absences: number; no_exit: number; days: AttendanceDay[];
 };
 export type Payroll = {
   today: string; ends: string; employees: PayrollEmployee[]; closed: { day: string; note: string; closes: string | null }[];
   settings: { opens: string; closes: string; lunch: number; grace: number };
 };
+
+/** Desde dónde se conecta: en la tienda, en otra parte, o todavía no se ha guardado el Wi-Fi. */
+export type StoreNetwork = "store" | "other" | "unset";
 
 export const dayStates = {
   present: "Trabajó", working: "Trabajando", lunch: "En su almuerzo", no_return: "Falta: no regresó del almuerzo", no_exit: "No marcó la salida", absent: "Faltó", pending: "No ha llegado", excused: "Justificado",

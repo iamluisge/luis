@@ -7,7 +7,7 @@ import WinkyFigure from "@/components/winky-figure";
 import WinkyStage from "@/components/winky-stage";
 import { currentDayPart, firstNameOf, greetingOf, welcomesOf } from "@/lib/greeting";
 import type { Language } from "@/lib/i18n";
-import { arrivals, arrivalNames, type Arrival } from "@/lib/winky-arrivals";
+import { allArrivals, arrivalNames, type Arrival } from "@/lib/winky-arrivals";
 
 const languages: [Language, string][] = [["es", "Español"], ["en", "Inglés"], ["ht", "Criollo"]];
 
@@ -60,10 +60,10 @@ export default function AdminWinkyGallery() {
       <div className="staff-heading"><h1>Animaciones y bienvenidas de Winky</h1></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card winky-gallery">
-        <h2>Animaciones: {arrivals.length}</h2>
+        <h2>Animaciones: {allArrivals.length}</h2>
         <p>Pulsa una para verla en grande y con su sonido.</p>
         <ul>
-          {arrivals.map((arrival) => <li key={arrival}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><i className={`winky-runner is-${arrival}`} /></span><strong>{arrivalNames[arrival]}</strong></button></li>)}
+          {allArrivals.map((arrival) => <li key={arrival}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><i className={`winky-runner is-${arrival}`} /></span><strong>{arrivalNames[arrival]}</strong></button></li>)}
         </ul>
       </section>
       <section className="staff-card winky-hellos">
@@ -80,9 +80,9 @@ export default function AdminWinkyGallery() {
         </ol>
       </section>
       {playing?.seen && (
-        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text="Así sale cuando hay un aviso.">
+        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={playing.arrival === "policia" ? "Así sale cuando alguien lleva 5 minutos sin actividad." : "Así sale cuando hay un aviso."}>
           <button className="is-main" type="button" onClick={() => watch(playing.arrival)}>Repetir</button>
-          <button type="button" onClick={() => watch(arrivals[(arrivals.indexOf(playing.arrival) + 1) % arrivals.length])}>Ver la próxima</button>
+          <button type="button" onClick={() => watch(allArrivals[(allArrivals.indexOf(playing.arrival) + 1) % allArrivals.length])}>Ver la próxima</button>
           <button type="button" onClick={stop}>Cerrar</button>
         </WinkyStage>
       )}

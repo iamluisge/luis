@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import NewsIcon from "@/components/news-icon";
 import WinkyStage from "@/components/winky-stage";
 import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
@@ -18,7 +18,6 @@ export type StaffPending = { messages: { id: string; sender: string | null }[]; 
 const topicsEveryMs = 5 * 60_000;
 /** Los clientes que esperan cambian todo el tiempo: no se repite tan seguido. */
 const waitingEveryMs = 30 * 60_000;
-const writtenMs = 9000;
 /** Lo que se espera a que vaya a verlas. Después Winky sale en el centro, y otra vez cada tanto si sigue sin ir. */
 const lateMs = 15 * 60_000;
 const newsPage = "/admin/novedades";
@@ -51,7 +50,6 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   const [heard, setHeard] = useState(false);
   /** Ya pasó la bienvenida: le toca salir. */
   const [ready, setReady] = useState(false);
-  const closeRef = useRef<number | undefined>(undefined);
   const onNews = usePathname() === newsPage;
   /** Solo avisa la pestaña que se está mirando: en otra se oiría sin verse, y aquí ya no saldría. */
   const [visible, setVisible] = useState(false);
@@ -63,7 +61,8 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   }, []);
 
   useEffect(() => {
-    if (!pending || !visible) return;
+    // Con un aviso puesto, lo nuevo espera su turno: no se le corta la palabra ni se pierde.
+    if (!pending || !visible || note) return;
     // Lo ya dicho se guarda en el dispositivo: no se repite al cambiar de pantalla ni en otra pestaña.
     const key = `winkel-winky-dijo-${staffId}`;
     const told = readSaved<Told>(key, { keys: [], topicsAt: 0, waitingAt: 0 });
@@ -88,9 +87,8 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     } satisfies Told));
     const turn = nextTurn();
     const arrival = nextArrival();
-    // El que espera a que lo atiendan no se cambia por el que se va solo.
-    setNote((current) => current?.late ? current : { arrival, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], back: back.map(({ product, customer }) => ({ product, customer })), topics: fresh.map(({ kind }) => kind), turn });
-  }, [pending, staffId, visible]);
+    setNote({ arrival, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], back: back.map(({ product, customer }) => ({ product, customer })), topics: fresh.map(({ kind }) => kind), turn });
+  }, [note, pending, staffId, visible]);
 
   // Pasaron 15 minutos y no ha ido a Novedades: Winky se le para en el centro de la pantalla.
   useEffect(() => {
@@ -106,7 +104,7 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     if (onNews) setNote((current) => current?.late ? null : current);
     if (!insist) return;
     const messages = pending.messages.filter(({ id }) => isLate(id));
-    setNote({ late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
+    setNote((current) => current ?? { late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
   }, [onNews, pending, staffId, visible]);
 
   useEffect(() => {
@@ -115,11 +113,6 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     if (!note) return;
     let active = true;
     let came = false;
-    const close = (after: number) => {
-      window.clearTimeout(closeRef.current);
-      // Lo que lleva rato sin ver se queda hasta que lo atienda.
-      if (!note.late) closeRef.current = window.setTimeout(() => setNote(null), after);
-    };
     const speak = async () => {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const voice = fetchVoice(note, data.session?.access_token);
@@ -138,7 +131,6 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
         await speak();
         if (!active) return;
         setHeard(true);
-        close(1500);
       } catch (error) {
         if (!active) return;
         // El navegador le quitó la voz: vuelve a intentarlo con el próximo toque.
@@ -147,12 +139,11 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
           return attempt();
         }
         setHeard(true);
-        close(writtenMs);
         console.warn("No se pudo oír a Winky.", error);
       }
     }
     void attempt();
-    return () => { active = false; window.clearTimeout(closeRef.current); hush(); };
+    return () => { active = false; hush(); };
   }, [audible, hush, note, say]);
 
   /** Los 15 minutos cuentan desde que dice que más tarde. */
@@ -166,11 +157,10 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
   const kinds = kindsOf(note);
   const look = kinds.length === 1 ? lookOf(kinds[0]) : mixedLook;
   return (
-    <WinkyStage key={note.turn} arrival={note.arrival} talking={talking} title={note.late ? "Tiene novedades sin ver" : "Tiene un aviso nuevo"} text={noteText(note)} color={look.color}
+    <WinkyStage key={note.turn} arrival={note.arrival} talking={talking} done={heard} title={note.late ? "Tiene novedades sin ver" : "Tiene un aviso nuevo"} text={noteText(note)} color={look.color}
       list={kinds.length > 0 && <span className="note-kinds">{kinds.map((kind) => <NewsIcon key={kind} kind={kind} />)}</span>}>
       <Link className="is-main" href={newsPage} onClick={() => setNote(null)}>Ver ahora</Link>
-      {/* Cerrarlo la callaría: en un aviso nuevo sale cuando termina de hablar. */}
-      {(note.late || heard) && <button type="button" onClick={later}>Más tarde</button>}
+      <button type="button" onClick={later}>Más tarde</button>
     </WinkyStage>
   );
 }

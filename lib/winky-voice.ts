@@ -3,6 +3,7 @@ const topicLines: Record<string, string> = {
   problems: "un problema de la página que reportó un cliente",
   quota: "un aviso de que los correos de la tienda se están acabando",
   ai: "un aviso de que se acabaron los créditos de la inteligencia artificial",
+  excuses: "una justificación de un empleado que estuvo sin trabajar",
   payments: "un pago por confirmar",
   waiting: "clientes esperando que les contesten",
   undelivered: "un pedido que no se pudo entregar",
@@ -134,6 +135,16 @@ export function outsideText(main: string, places: string[], count: number) {
   const where = new Intl.ListFormat("es").format(places.slice(0, 4));
   return `¡Atención, atención! Hay ${count === 1 ? "un cliente" : `${count} clientes`} fuera de ruta. Usted va para ${main}, y ${count === 1 ? "ese está" : "esos están"} en ${where}. Recuerde que andamos en vehículo, no en avión. ¿${count === 1 ? "Lo quitamos" : "Los quitamos"} de la ruta?`;
 }
+
+const policeLines = [
+  "¡Alto ahí! Le habla la oficial Winky. ¿Qué está pasando, que no te veo trabajando? Ya tienes bastante tiempo sin hacer nada en el sistema. Cuéntame, ¿qué estabas haciendo?",
+  "¡Policía Winky! Me reportaron un caso de brazos cruzados. ¿Qué pasa, que no te veo trabajando? Llevas un buen rato sin moverte. Dime qué estabas haciendo.",
+  "¡Oríllese a la derecha! Aquí la oficial Winky. No te veo trabajando, y ya va bastante tiempo. ¿Qué está pasando? Escríbeme aquí lo que estabas haciendo.",
+  "¡Atención, atención! Patrulla Winky en la escena. ¿Qué está pasando por aquí, que nadie trabaja? Ya tienes mucho rato tranquilito. Explícame qué hacías.",
+  "¡Documentos y explicación, por favor! Soy la oficial Winky. Tienes bastante tiempo sin trabajar en el sistema. ¿Qué estabas haciendo? Y no vale decir que nada.",
+];
+/** Llega de policía cuando alguien lleva rato sin actividad. */
+export const policeText = (turn: number) => policeLines[turn % policeLines.length];
 
 /** Lo que dice al abrirla en la tienda. */
 export const helloText = {

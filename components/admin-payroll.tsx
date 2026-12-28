@@ -173,7 +173,7 @@ export default function AdminPayroll() {
               <>
                 {person.salary !== null && <p>Quincena {money(person.salary)} · Mes {money(person.monthly!)} · Día {money(person.day_rate!)} · Hora {money(person.hour_rate!)}</p>}
                 {person.paid_at && <p>Pagado el {shortDate(person.paid_at)}.</p>}
-                {(person.missing > 0 || person.extra > 0) && <p>Le faltaron {hoursText(person.missing)} · Hizo {hoursText(person.extra)} extra.{person.covered > 0 && person.owed === 0 && <strong> Las horas que debía ya están cumplidas ✓</strong>}{person.covered > 0 && person.owed > 0 && ` Repuso ${hoursText(person.covered)}; debe ${hoursText(person.owed)}.`}{person.extra_left > 0 && ` Le sobran ${hoursText(person.extra_left)} extra.`}</p>}
+                {(person.missing > 0 || person.extra > 0) && <p>Le faltaron {hoursText(person.missing)} · Hizo {hoursText(person.extra)} extra.{Boolean(person.idle) && ` Sin actividad en el sistema: ${hoursText(person.idle!)}.`}{person.covered > 0 && person.owed === 0 && <strong> Las horas que debía ya están cumplidas ✓</strong>}{person.covered > 0 && person.owed > 0 && ` Repuso ${hoursText(person.covered)}; debe ${hoursText(person.owed)}.`}{person.extra_left > 0 && ` Le sobran ${hoursText(person.extra_left)} extra.`}</p>}
                 <ul className="staff-list">
                   {person.days.filter((item) => item.state !== "not_hired" && item.day <= payroll.today).map((item) => (
                     <li key={item.day}>

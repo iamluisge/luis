@@ -8,10 +8,13 @@ import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
 import ProductEditor from "@/components/product-editor";
+import ProductPrices, { noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
 import SupplierPicker from "@/components/supplier-picker";
 import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
 import { colorSamples } from "@/lib/colors";
+import SeasonPanel from "@/components/season-panel";
+import { isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { productColor } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -25,6 +28,7 @@ type InventoryProduct = {
   description: string;
   category: Category | null;
   gender: Gender | null;
+  season?: Season | null;
   retail_price: number | null;
   needs_data: boolean;
   cost_price: number | null;
@@ -58,6 +62,8 @@ function formatPrice(price: number) {
 }
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Igual que product_name_key en la base de datos, que es quien decide. */
+const nameKey = (text: string) => plain(text).trim().replace(/\s+/g, " ");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -84,9 +90,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [costPrice, setCostPrice] = useState("");
+  const [prices, setPrices] = useState(() => savedPrices(null));
   const [showOnWeb, setShowOnWeb] = useState(false);
   const [missingPart, setMissingPart] = useState("");
   const [gender, setGender] = useState<Gender | "">("");
+  const [season, setSeason] = useState<Season | "">("");
+  const [hiddenSeasons, setHiddenSeasons] = useState<Season[]>([]);
+  const [onlySeason, setOnlySeason] = useState<Season | null>(null);
   const [onlyWithoutGender, setOnlyWithoutGender] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
 
@@ -145,7 +155,10 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         );
         return;
       }
-      if (active) setInventory(result.products as InventoryProduct[]);
+      if (active) {
+        setInventory(result.products as InventoryProduct[]);
+        setHiddenSeasons((result.hiddenSeasons ?? []) as Season[]);
+      }
     }
 
     void loadAccess();
@@ -159,15 +172,30 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setFormNumber((current) => current + 1);
     setSupplierId("");
     setCostPrice(product?.cost_price == null ? "" : String(Number(product.cost_price)));
+    setPrices(savedPrices(product));
     setOptions(emptyOptions);
     setShowOnWeb(false);
     setGender(product?.gender ?? "");
+    setSeason(product?.season ?? "");
     setNotice("");
     setErrorMessage("");
   }
 
   /** Cada parte obligatoria del formulario; en rojo si es la que falta. */
   const part = (place: string) => ({ "data-part": place, "data-missing": missingPart === place ? errorMessage : undefined, className: `form-part${missingPart === place ? " is-missing" : ""}` });
+
+  async function savePrices(productId: string) {
+    const save = () => supabase!.rpc("admin_set_product_prices", { p_product: productId, p_retail: Number(prices.retail), p_prices: prices.wholesale.map(Number) });
+    let { error } = await save();
+    // Sin código es un tropiezo de la conexión: repetirlo deja los mismos precios.
+    if (error && !error.code) ({ error } = await save());
+    if (error) console.error("No se pudieron guardar los precios del producto.", error);
+    return !error;
+  }
+
+  /** Otro producto con el mismo nombre; el que se está completando puede conservar el suyo. */
+  const twin = name.trim() && (!completing || nameKey(completing.name) !== nameKey(name)) ? inventory.find((product) => product.id !== completing?.id && nameKey(product.name) === nameKey(name)) : undefined;
+  const repeated = twin ? `Ya hay un producto llamado «${twin.name}»${twin.needs_data ? ", por completar" : ""}. ${twin.needs_data ? "Complétalo desde la lista" : "Edítalo desde la lista"} o ponle otro nombre.` : "";
 
   async function registerProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,9 +211,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     };
     setMissingPart("");
     if (name.trim().length < 2) return missing("Escribe el nombre del producto.", "nombre");
+    if (repeated) return missing(repeated, "nombre");
     if (!supplierId) return missing("Elige el suplidor del producto.", "suplidor");
     const cost = Number(costPrice);
     if (!Number.isFinite(cost) || cost <= 0) return missing("Escribe el costo del artículo. Debe ser mayor que cero.", "costo");
+    const priced = !noPrices(prices) && JSON.stringify(prices) !== JSON.stringify(savedPrices(completing));
+    const priceProblem = priced && pricesProblem(prices, cost);
+    if (priceProblem) return missing(priceProblem, "precios");
     const problem = optionsProblem(options);
     if (problem) return missing(problem, "opciones");
     const pendingReview = aiFieldsProblem(aiFields);
@@ -273,6 +305,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             costPrice: cost,
             showOnWeb,
             gender,
+            season,
           },
           variants: variantsOf(options),
           images: imageRows,
@@ -295,14 +328,19 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
       // Ya está guardado: desde aquí nada borra sus fotos.
       uploadedPaths.length = 0;
+      // Los precios se guardan después: hace falta que el producto ya exista.
+      const pricesFailed = priced && !await savePrices(productId);
+      const hasPrice = priced ? !pricesFailed : completing?.retail_price != null;
       openForm(null);
       const webNotice = !showOnWeb
         ? "No sale en la página web."
         : alreadySaved ? "La conexión se cortó un momento: revisa en la lista que esté puesto para la página web."
         : isRecord(result) && result.hidden
         ? "No se pudo mostrar en la web: inténtalo desde la lista de productos."
-        : completing?.retail_price != null ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
-      setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice} Las cantidades se ponen en Compras → Registrar compra.`);
+        : season && hiddenSeasons.includes(season) ? "Saldrá en la página web cuando enciendas su temporada."
+        : hasPrice ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
+      setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice}${priced && !pricesFailed ? " Los precios de venta quedaron guardados." : ""} Las cantidades se ponen en Compras → Registrar compra.`);
+      if (pricesFailed) setErrorMessage("El producto se guardó, pero sus precios no. Ponlos en Lista de precios.");
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
         cache: "no-store",
@@ -326,13 +364,21 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     }
   }
 
-  async function edited(product: InventoryProduct) {
-    if (!supabase) return;
+  async function reload() {
+    if (!supabase) return false;
     const { data } = await supabase.auth.getSession();
     const response = await fetch("/api/inventory/products", { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" }).catch(() => null);
     const result: unknown = await response?.json().catch(() => null);
     const updated = response?.ok && isRecord(result) && Array.isArray(result.products);
-    if (updated) setInventory(result.products as InventoryProduct[]);
+    if (updated) {
+      setInventory(result.products as InventoryProduct[]);
+      setHiddenSeasons((result.hiddenSeasons ?? []) as Season[]);
+    }
+    return updated;
+  }
+
+  async function edited(product: InventoryProduct) {
+    const updated = await reload();
     setListNotice(updated ? `Se guardaron los cambios de ${product.name}.` : "Se guardó. Recarga la página para verlo en la lista.");
     setEditing(null);
   }
@@ -376,6 +422,21 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setInventory((current) => current.map((item) => item.id === product.id ? { ...item, gender: value } : item));
   }
 
+  async function changeSeason(product: InventoryProduct, value: Season | null) {
+    if (!supabase) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { data, error } = await supabase.rpc("admin_set_product_season", { p_product: product.id, p_season: value });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo guardar la temporada.", error);
+      setErrorMessage("No se pudo guardar la temporada. Inténtalo otra vez.");
+      return;
+    }
+    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, season: value, is_listed: data === true } : item));
+  }
+  const seasonOff = (product: InventoryProduct) => Boolean(product.season && hiddenSeasons.includes(product.season));
+
   async function changeListed(product: InventoryProduct) {
     if (!supabase) return;
     setBusy(true);
@@ -388,12 +449,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       setErrorMessage("No se pudo cambiar la publicación. Revisa que el producto esté completo y tenga fotos.");
       return;
     }
-    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, web_wanted: !product.web_wanted, is_listed: !product.web_wanted && product.retail_price !== null } : item));
-    setNotice(product.web_wanted ? `${product.name} no sale en la web.` : product.retail_price === null ? `${product.name} saldrá en la web cuando le pongas los precios.` : `${product.name} ya sale en la web.`);
+    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, web_wanted: !product.web_wanted, is_listed: !product.web_wanted && product.retail_price !== null && !seasonOff(product) } : item));
+    setNotice(product.web_wanted ? `${product.name} no sale en la web.` : product.retail_price === null ? `${product.name} saldrá en la web cuando le pongas los precios.` : seasonOff(product) ? `${product.name} saldrá en la web cuando enciendas su temporada.` : `${product.name} ya sale en la web.`);
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -425,14 +486,18 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               <div><span className="eyebrow">{completing ? "POR COMPLETAR" : "NUEVO ARTÍCULO"}</span><h2>{completing ? "Completar producto" : "Registrar producto"}</h2></div>
               {completing && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => openForm(null)}>Cancelar</button>}
             </div>
-            <p className="inventory-price-hint">Todo es obligatorio: el producto no se guarda si falta algo.</p>
-            <div {...part("nombre")}><label>Nombre del producto (obligatorio)<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label></div>
+            <p className="inventory-price-hint">Todo es obligatorio, menos los precios de venta: el producto no se guarda si falta algo.</p>
+            <div {...part("nombre")}><label>Nombre del producto (obligatorio)<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Tenis Nike Air" /></label>{repeated && missingPart !== "nombre" && <p className="inventory-message inventory-error" role="alert">{repeated}</p>}</div>
             <div {...part("suplidor")}><SupplierPicker label="Suplidor (obligatorio)" suppliers={suppliers} value={supplierId} onChange={setSupplierId} /></div>
             <p className="inventory-price-hint">¿No está en la lista? Agrégalo en <Link href="/admin/suplidores">Suplidores</Link>.</p>
             <div className="inventory-field-row">
               <div {...part("costo")}><label>Costo del artículo en DOP (obligatorio)<input required type="number" min="0.01" step="0.01" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} placeholder="0.00" /></label></div>
             </div>
-            <p className="inventory-price-hint">Los precios de venta se ponen en <Link href="/admin/precios">Lista de precios</Link>.</p>
+            <div {...part("precios")}><fieldset className="inventory-fieldset">
+              <legend>Precios de venta en DOP</legend>
+              <ProductPrices value={prices} onChange={setPrices} />
+              <p>Cada precio al por mayor es el de una unidad, según cuántas compre el cliente. Si todavía no los sabes, déjalos vacíos y los pones después.</p>
+            </fieldset></div>
 
             <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
 
@@ -448,6 +513,15 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             </fieldset></div>
 
             <fieldset className="inventory-fieldset product-options">
+              <legend>¿Es un artículo de temporada?</legend>
+              <div className="option-choices">
+                <button type="button" aria-pressed={!season} onClick={() => setSeason("")}>No</button>
+                {seasons.map((item) => <button key={item.value} type="button" aria-pressed={season === item.value} onClick={() => setSeason(item.value)}>{item.name}</button>)}
+              </div>
+              <p>{!season ? "Sale todo el año." : hiddenSeasons.includes(season) ? "Esa temporada está apagada ahora: saldrá en la web cuando la enciendas." : "Podrás quitarlo de la web junto con toda su temporada."}</p>
+            </fieldset>
+
+            <fieldset className="inventory-fieldset product-options">
               <legend>¿Mostrar en la página web?</legend>
               <div className="option-choices">
                 <button type="button" aria-pressed={!showOnWeb} onClick={() => setShowOnWeb(false)}>No mostrar</button>
@@ -455,7 +529,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               </div>
               <p>{!showOnWeb
                 ? "Solo se vende en la tienda. Los clientes no lo verán en la página web."
-                : completing?.retail_price != null ? "Los clientes lo verán en la página web al guardarlo." : "Los clientes lo verán en la página web cuando le pongas los precios."}</p>
+                : !noPrices(prices) ? "Los clientes lo verán en la página web al guardarlo." : "Los clientes lo verán en la página web cuando le pongas los precios."}</p>
             </fieldset>
 
             {errorMessage && <p className="inventory-message inventory-error" role="alert">{errorMessage}</p>}
@@ -470,6 +544,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               <div><span className="eyebrow">CONTROL DE TIENDA</span><h2>Inventario registrado</h2></div>
               <strong>{visible.length}</strong>
             </div>
+            <SeasonPanel products={inventory} hidden={hiddenSeasons} showing={onlySeason} onShow={(value) => { setOnlySeason(value); setLimit(listSize); }} onChanged={async () => { if (!await reload()) setErrorMessage("Se guardó. Recarga la página para verlo."); }} />
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
             <label className="staff-check"><input type="checkbox" checked={onlyWithoutGender} onChange={(event) => { setOnlyWithoutGender(event.target.checked); setLimit(listSize); }} />Solo los que faltan por marcar género</label>
@@ -498,7 +573,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                           <span>{product.cost_price === null ? "Costo pendiente" : `Costo ${formatPrice(Number(product.cost_price))}`}</span>
                           <span>Suplidor: {product.supplier ?? "pendiente"}</span>
                         </div>
-                        <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : product.web_wanted ? (product.retail_price === null ? "Web: falta precio" : "Oculto: 1 mes agotado") : "No sale en la web"}</span>
+                        <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : product.web_wanted ? (product.retail_price === null ? "Web: falta precio" : seasonOff(product) ? "Oculto: temporada apagada" : "Oculto: 1 mes agotado") : "No sale en la web"}</span>
                       </div>
                       <div className="inventory-product-foot">
                         <span>{totalStock} unidades · {product.inventory_variants.length} variantes</span>
@@ -512,6 +587,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                           <select value={product.gender ?? ""} disabled={busy} aria-label={`Género de ${product.name}`} onChange={(event) => { if (isGender(event.target.value)) void changeGender(product, event.target.value); }}>
                             <option value="" disabled>Sin marcar</option>
                             {genders.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
+                          </select>
+                        </label>
+                        <label className="product-gender">Temporada
+                          <select value={product.season ?? ""} disabled={busy} aria-label={`Temporada de ${product.name}`} onChange={(event) => void changeSeason(product, isSeason(event.target.value) ? event.target.value : null)}>
+                            <option value="">Ninguna</option>
+                            {seasons.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
                           </select>
                         </label>
                         {product.retail_price === null && <Link className="staff-button is-light" href="/admin/precios">Poner precios</Link>}

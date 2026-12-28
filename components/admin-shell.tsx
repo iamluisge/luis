@@ -3,16 +3,17 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Greeting from "@/components/greeting";
 import StaffAccount from "@/components/staff-account";
+import IdleWatch from "@/components/idle-watch";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import CreditAlerts, { type CreditMessage } from "@/components/credit-alerts";
 import { isCreditAlert, messageKind } from "@/lib/news-looks";
 import { loadNews } from "@/lib/staff-news";
-import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
+import { closeSession, getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
 
 type Staff = { id: string; name: string; role: StaffRole; isOwner: boolean };
@@ -107,6 +108,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [news, setNews] = useState(0);
   const [credits, setCredits] = useState<CreditMessage[]>([]);
   const [pending, setPending] = useState<StaffPending | null>(null);
+  /** Winky le está preguntando por qué no trabaja: lo demás espera. */
+  const [questioned, setQuestioned] = useState(false);
   const [paymentsToReview, setPaymentsToReview] = useState(0);
   const [transfersToReview, setTransfersToReview] = useState(0);
   const [undelivered, setUndelivered] = useState(0);
@@ -301,6 +304,16 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     window.location.replace("/?account=login");
   }
 
+  /** No le contestó a Winky: se cierra la sesión, y para volver hay que escribir la contraseña. */
+  const staffName = staff?.name;
+  const expel = useCallback(async () => {
+    if (!supabase) return;
+    await closeSession(supabase, staffName ?? "");
+    window.sessionStorage.removeItem(welcomeKey);
+    markStaffDevice(false);
+    window.location.replace("/?account=inactividad");
+  }, [staffName, supabase]);
+
   function closeWelcome() {
     window.sessionStorage.setItem(welcomeKey, storeDay());
     setWelcomed(true);
@@ -402,7 +415,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           </header>
           <main className="staff-content"><CreditAlerts messages={credits} />{news > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
-        <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={pending} />
+        <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={questioned ? null : pending} />
+        {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} />}
         <Greeting key={staff.id} staff={{ id: staff.id, name: staff.name }} />
         {showWelcome && (
           <div className="staff-dialog">

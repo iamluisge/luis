@@ -12,6 +12,8 @@ export const newsLooks: Record<string, NewsLook> = {
   ai: { color: "#581c87", icon: "M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6ZM18.500 15.500v5M16 18h5" },
   // Caja con un brillo: volvió.
   back: { color: "#0369a1", icon: "M3 9.500 11 6l8 3.500v8L11 21l-8-3.500v-8ZM3 9.500l8 3.500 8-3.500M11 13v8M19.500 2v4M17.500 4h4" },
+  // Persona con un signo de pregunta.
+  excuses: { color: "#12338f", icon: "M9 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-6.500 7-6.500 2 0 3.700.6 5 1.700M17 6.500a2.300 2.300 0 1 1 3.300 2c-.7.4-1 .9-1 1.700M19.300 13h.01" },
   // Billete.
   payments: { color: "#15803d", icon: "M2.500 6h19v12h-19V6ZM12 8.800v6.400M14 10c-.4-.7-1.100-1-2-1-1.100 0-2 .5-2 1.500 0 2 4 1 4 3 0 1-.9 1.500-2 1.500-.9 0-1.600-.3-2-1M5.500 12h.01M18.500 12h.01" },
   // Reloj.

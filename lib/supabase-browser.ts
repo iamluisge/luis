@@ -76,6 +76,17 @@ const sessionStore = {
   },
 };
 
+/** La sesión se cierra de verdad: la cuenta queda en la lista, pero hay que escribir la contraseña. */
+export async function closeSession(supabase: SupabaseClient, name: string) {
+  const { data } = await supabase.auth.getSession();
+  const email = data.session?.user.email;
+  if (email && shouldRememberSession()) saveAccount({ email, name, token: "" });
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  // Aunque no haya internet, aquí no se queda abierta.
+  if (error) console.warn("No se pudo avisar que se cerró la sesión.", error);
+  sessionStore.removeItem(sessionKey);
+}
+
 export function getSupabaseBrowserClient() {
   if (client !== undefined) return client;
 

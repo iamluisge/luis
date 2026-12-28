@@ -2407,6 +2407,61 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-runner.is-paracaidas { --strip: url("/winky/paracaidas.webp"); --shape: 440 / 602; --size: 330px; --wide: 66vw; --beat: 1s; --path: winky-float; --ease: ease-out; --pivot: 50% 0; }
 .winky-runner.is-moto { --strip: url("/winky/moto.webp"); --shape: 560 / 447; --size: 440px; --beat: .32s; --path: winky-moto; --pivot: 34% 92%; }
 .winky-runner.is-carro { --strip: url("/winky/carro.webp"); --shape: 560 / 405; --size: 480px; --wide: 86vw; --path: winky-stunt; --pivot: 30% 90%; animation: winky-driver var(--run) steps(1) both, winky-stunt var(--run) linear both, winky-engine .11s linear infinite; }
+.winky-runner.is-palito { --strip: url("/winky/palito.webp"); --shape: 440 / 612; --size: 340px; --wide: 66vw; --beat: 1.2s; --path: winky-vendor; --pivot: 50% 95%; }
+/* La camioneta de la chatarra se va desbaratando: avanza a tirones, se ahoga y vuelve a arrancar. */
+.winky-runner.is-chatarra { --strip: url("/winky/chatarra.webp"); --shape: 560 / 403; --size: 520px; --wide: 90vw; --beat: 1.1s; --path: winky-jalopy; --pivot: 45% 92%; animation: winky-gallop var(--beat) steps(1) infinite, winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
+@keyframes winky-rattle { 0%, 100% { translate: 0 0; } 30% { translate: 2px -4px; } 65% { translate: -2px 1px; } }
+@keyframes winky-jalopy {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  10% { transform: translate(calc(-42vw - 96%), -53%) rotate(-3deg); }
+  18% { transform: translate(calc(-37vw - 90%), -50%) rotate(4deg); }
+  22% { transform: translate(calc(-36vw - 88%), -50%) rotate(-1deg); }
+  30% { transform: translate(calc(-28vw - 78%), -56%) rotate(-6deg); }
+  36% { transform: translate(calc(-23vw - 73%), -49%) rotate(4deg) scale(1.04, .95); }
+  48% { transform: translate(calc(-14vw - 63%), -51%) rotate(-2deg); }
+  54% { transform: translate(calc(-12vw - 61%), -50%) rotate(3deg); }
+  58% { transform: translate(calc(-11vw - 60%), -58%) rotate(-7deg); }
+  64% { transform: translate(calc(-5vw - 55%), -49%) rotate(5deg) scale(1.05, .93); }
+  76% { transform: translate(-49%, -51%) rotate(-2deg); }
+  80% { transform: translate(-46%, -50%) rotate(5deg); }
+  85% { transform: translate(-50%, -50%) rotate(-2deg); }
+  94% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* De policía: entra derrapando con la sirena, y las luces se turnan. */
+.winky-runner.is-policia { --strip: url("/winky/policia.webp"); --shape: 560 / 424; --size: 500px; --wide: 88vw; --beat: 1.2s; --path: winky-patrol; --pivot: 30% 92%; }
+@keyframes winky-patrol {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  14% { transform: translate(calc(-30vw - 82%), -53%) rotate(-3deg); }
+  28% { transform: translate(calc(-14vw - 62%), -50%) rotate(2deg); }
+  40% { transform: translate(calc(-50% + 14vw), -50%) rotate(7deg) skewX(8deg); }
+  48% { transform: translate(calc(-50% + 12vw), -50%) rotate(-2deg); }
+  62% { transform: translate(-54%, -50%) rotate(-7deg) skewX(-7deg); }
+  70% { transform: translate(-50%, -50%) rotate(2deg); }
+  78% { transform: translate(-50%, -54%) scale(1.04); }
+  92% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+.winky-stage:has(.is-policia)::before, .winky-stage:has(.is-policia)::after { content: ""; position: absolute; inset: 0; pointer-events: none; animation: winky-siren 1.2s ease-in-out infinite; }
+.winky-stage:has(.is-policia)::before { background: radial-gradient(70% 90% at 0 50%, #ff1e3cb3, transparent 70%); }
+.winky-stage:has(.is-policia)::after { background: radial-gradient(70% 90% at 100% 50%, #1f5cffb3, transparent 70%); animation-delay: -.6s; }
+.winky-stage:has(.is-policia) section { position: relative; z-index: 1; }
+.winky-stage:has(.is-policia) .winky-runner { z-index: 2; }
+@keyframes winky-siren { 0%, 100% { opacity: .1; } 50% { opacity: 1; } }
+.idle-clock strong { font-size: 1.35em; font-variant-numeric: tabular-nums; }
+.winky-stage .idle-clock.is-late { padding: 10px 14px; border-radius: 14px; background: #e5122d; font-weight: 700; }
+.idle-signature { width: min(260px, 100%); height: auto; margin-top: 8px; display: block; border: 1px solid #d6d6db; border-radius: 12px; background: #fff; }
+.idle-owed { display: grid; gap: 14px; }
+.idle-owed > strong { padding: 16px; border-radius: 16px; background: #e5122d; color: #fff; font-size: 30px; text-align: center; }
+.staff-dialog .idle-owed :is(h2, p) { margin: 0; }
+.idle-answer { width: 100%; display: grid; gap: 12px; }
+.idle-answer > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.winky-stage .idle-answer > div button { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.winky-stage .idle-answer [aria-pressed="true"] { border-color: #fff; background: #ffffff38; }
+.idle-answer label { display: grid; gap: 6px; font-size: 15px; font-weight: 700; text-align: left; }
+.idle-answer textarea { width: 100%; padding: 12px 14px; border: 0; border-radius: 14px; background: #fff; color: #111; font-size: 16px; font-weight: 400; resize: vertical; }
+.winky-stage .idle-answer p { margin: 0; font-weight: 700; }
+@media (max-width: 600px) { .winky-stage:has(.is-policia) .winky-figure { width: 120px; } .winky-stage:has(.is-policia) .winky-name { font-size: 28px; } }
 .winky-runner.is-pony { --strip: url("/winky/pony.webp"); --shape: 560 / 419; --size: 440px; --beat: .44s; --path: winky-trot; }
 .winky-runner.is-caballo { --strip: url("/winky/caballo.webp"); --shape: 560 / 430; --size: 480px; --wide: 88vw; --beat: .4s; --path: winky-ride; --pivot: 34% 90%; }
 .winky-runner.is-patineta { --strip: url("/winky/patineta.webp"); --shape: 560 / 468; --beat: .9s; --path: winky-skate; }
@@ -2609,6 +2664,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-stage h2 { margin: 0 0 10px; font-family: "Playfair Display", Georgia, serif; font-size: 29px; line-height: 1.15; }
 .winky-stage p { margin: 0 0 20px; font-size: 17px; line-height: 1.5; }
 .winky-stage-buttons, .winky-stage .note-kinds { display: flex; flex-wrap: wrap; gap: 10px; }
+.winky-stage-buttons { animation: fade-in .4s ease-out; }
 .winky-stage .note-kinds { margin: -6px 0 20px; }
 .winky-stage section > div { min-width: 0; flex: 1; }
 .winky-stage .winky-name { margin-bottom: 8px; font-size: 40px; }
@@ -2623,7 +2679,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-stage :is(a, button) { min-height: 48px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ffffff80; border-radius: 999px; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
 .winky-stage .is-main { border-color: #fff; background: #fff; color: #111; }
 @media (max-width: 600px) { .winky-stage section { padding: 18px 20px 24px; flex-direction: column; text-align: center; } .winky-stage .winky-figure { width: 210px; margin: 0; } .winky-stage h2 { font-size: 25px; } .winky-stage-buttons, .winky-stage .note-kinds { justify-content: center; } .winky-stage section > div { width: 100%; flex: none; } }
-@media (prefers-reduced-motion: reduce) { .winky-stage, .winky-stage section { animation: none; } .winky-runner { display: none; } }
+@media (prefers-reduced-motion: reduce) { .winky-stage, .winky-stage section, .winky-stage::before, .winky-stage::after { animation: none !important; } .winky-runner { display: none; } }
 @media print { .winky-stage { display: none; } }
 @media (max-width: 600px) { .staff-account-panel { width: auto; position: fixed; top: 72px; right: 12px; left: 12px; } }
 
@@ -2941,3 +2997,17 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .staff-app .staff-button.is-failed { background: linear-gradient(120deg, #e5001f, #ff2d3f); box-shadow: 0 0 0 3px #ff2d3f33, 0 10px 26px #e5001f70, inset 0 1px 0 #ffffff66; letter-spacing: .02em; }
 .staff-app .staff-button.is-failed:active { transform: scale(.97); }
 .staff-button svg { flex: none; }
+
+/* Productos de temporada */
+.season-panel { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #e3e3e8; border-radius: 14px; background: #fafafa; }
+.season-panel summary { cursor: pointer; font-weight: 700; }
+.season-panel p { margin: 10px 0; font-size: 14px; }
+.season-panel ul { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.season-panel li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #fff; }
+.season-panel li div { display: grid; flex: 1 1 130px; }
+.season-panel li span { color: #66666e; font-size: 13px; }
+.season-switch { display: flex; align-items: center; gap: 8px; min-width: 122px; min-height: 42px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.season-switch i { position: relative; width: 46px; height: 26px; border-radius: 13px; background: #b9b9c0; transition: background .15s; }
+.season-switch i::after { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; content: ""; transition: transform .15s; }
+.season-switch[aria-checked="true"] i { background: #8f0a1c; }
+.season-switch[aria-checked="true"] i::after { transform: translateX(20px); }

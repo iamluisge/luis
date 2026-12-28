@@ -3,7 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { departments } from "@/app/data/products";
+import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SupplierPicker from "@/components/supplier-picker";
+import { seasons, type Season } from "@/lib/seasons";
 import { genders, isGender } from "@/lib/store-sections";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -13,6 +15,7 @@ type Editable = {
   description: string;
   category: string | null;
   gender: string | null;
+  season?: Season | null;
   cost_price: number | null;
   supplier: string | null;
   supplier_id?: string | null;
@@ -24,15 +27,14 @@ type Editable = {
 type Kind = "color" | "design" | "size";
 
 const kinds: { kind: Kind; title: string }[] = [{ kind: "color", title: "Colores" }, { kind: "design", title: "Diseños" }, { kind: "size", title: "Tallas" }];
-const tiers = [{ from: 1, label: "1 a 2" }, { from: 3, label: "3 a 5" }, { from: 6, label: "6 a 11" }, { from: 12, label: "12 o más" }];
 const problems: Record<string, string> = {
-  PRICE_BELOW_COST: "Ningún precio de venta puede ser menor que el costo. Revisa el costo o los precios.",
+  PRICE_BELOW_COST: belowCost,
+  DUPLICATE_NAME: "Ya hay otro producto con ese nombre. Ponle uno distinto.",
   INVALID_PRICES: "Revisa los precios: al comprar más, el precio no puede subir.",
   SUPPLIER_REQUIRED: "Ese suplidor ya no está activo. Elige otro.",
   INVALID_NAME: "Revisa los nombres de los colores, diseños y tallas.",
   PRODUCT_NOT_FOUND: "Ese producto ya no existe. Recarga la página.",
 };
-const amount = (value: number | null | undefined) => value == null ? "" : String(Number(value));
 
 /** Corrige un producto ya registrado. Solo se manda lo que cambió. */
 export default function ProductEditor({ product, suppliers, onClose, onSaved }: {
@@ -45,11 +47,10 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
   const [description, setDescription] = useState(product.description);
   const [category, setCategory] = useState(product.category ?? "");
   const [gender, setGender] = useState(product.gender ?? "");
-  const [cost, setCost] = useState(amount(product.cost_price));
+  const [season, setSeason] = useState<string>(product.season ?? "");
+  const [cost, setCost] = useState(priceText(product.cost_price));
   const [supplierId, setSupplierId] = useState(product.supplier_id ?? "");
-  const savedPrices = tiers.map(({ from }) => amount(product.inventory_wholesale_tiers.find((tier) => tier.min_quantity === from)?.price));
-  const [retail, setRetail] = useState(amount(product.retail_price));
-  const [prices, setPrices] = useState(savedPrices);
+  const [prices, setPrices] = useState(() => savedPrices(product));
   /** Los nombres nuevos, por el nombre que tenían: «color:Rojo». */
   const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -69,7 +70,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
     if (description.trim() !== product.description.trim()) changes.description = description.trim();
     if (category !== (product.category ?? "")) changes.category = category;
     if (gender !== (product.gender ?? "")) changes.gender = gender;
-    const costChanged = cost !== amount(product.cost_price);
+    const costChanged = cost !== priceText(product.cost_price);
     if (costChanged) {
       if (!(Number(cost) > 0)) return setErrorMessage("El costo debe ser mayor que cero.");
       changes.costPrice = Number(cost);
@@ -78,16 +79,15 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
       if (!(Number(cost) > 0)) return setErrorMessage("Escribe también el costo.");
       changes.supplierId = supplierId;
     }
-    const all = [retail, ...prices];
-    if (all.some((price, index) => price !== [amount(product.retail_price), ...savedPrices][index])) {
-      const values = prices.map(Number);
-      if (all.some((price) => !(Number(price) > 0))) return setErrorMessage("Escribe los cinco precios de venta.");
-      if (values.some((price, index) => index > 0 && price > values[index - 1])) return setErrorMessage("Al comprar más, el precio no puede subir. Revisa los precios al por mayor.");
+    const { retail, wholesale } = prices;
+    if (JSON.stringify(prices) !== JSON.stringify(savedPrices(product))) {
+      const problem = pricesProblem(prices, Number(cost));
+      if (problem) return setErrorMessage(problem);
       if (product.offer_price != null && Number(product.offer_price) >= Number(retail)) return setErrorMessage("Está en oferta: el precio al detalle debe ser mayor que el de la oferta. Quita antes la oferta en Ofertas.");
       changes.retail = Number(retail);
-      changes.prices = values;
+      changes.prices = wholesale.map(Number);
     }
-    if ((costChanged || changes.retail) && all.some((price) => price && Number(price) < Number(cost))) return setErrorMessage(problems.PRICE_BELOW_COST);
+    if (costChanged && [retail, ...wholesale].some((price) => price && Number(price) < Number(cost))) return setErrorMessage(belowCost);
     const renames: { kind: Kind; from: string; to: string }[] = [];
     for (const { kind, title, values } of options) {
       const next = values.map((value) => (names[`${kind}:${value}`] ?? value).trim());
@@ -96,11 +96,20 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
       values.forEach((value, index) => { if (next[index] !== value) renames.push({ kind, from: value, to: next[index] }); });
     }
     if (renames.length > 0) changes.renames = renames;
-    if (Object.keys(changes).length === 0) return onClose();
+    const seasonChanged = season !== (product.season ?? "");
+    if (Object.keys(changes).length === 0 && !seasonChanged) return onClose();
 
     setBusy(true);
     setErrorMessage("");
-    const { error } = await supabase.rpc("admin_update_product", { p_product: product.id, p_changes: changes });
+    if (seasonChanged) {
+      const { error } = await supabase.rpc("admin_set_product_season", { p_product: product.id, p_season: season || null });
+      if (error) {
+        console.error("No se pudo guardar la temporada.", error);
+        setBusy(false);
+        return setErrorMessage("No se pudo guardar la temporada. No se perdió nada: inténtalo otra vez.");
+      }
+    }
+    const { error } = Object.keys(changes).length > 0 ? await supabase.rpc("admin_update_product", { p_product: product.id, p_changes: changes }) : { error: null };
     if (error) {
       console.error("No se pudo editar el producto.", error);
       setBusy(false);
@@ -120,10 +129,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
         </div>
         <fieldset>
           <legend>Precios de venta (RD$)</legend>
-          <div className="product-editor-row">
-            <label className="staff-field">Al detalle<input type="number" inputMode="decimal" min="0.01" step="0.01" value={retail} onChange={(event) => setRetail(event.target.value)} /></label>
-            {tiers.map(({ from, label }, index) => <label className="staff-field" key={from}>Por mayor, {label}<input type="number" inputMode="decimal" min="0.01" step="0.01" value={prices[index]} onChange={(event) => setPrices((current) => current.map((price, position) => position === index ? event.target.value : price))} /></label>)}
-          </div>
+          <ProductPrices value={prices} onChange={setPrices} />
         </fieldset>
         <div className="product-editor-row">
           <label className="staff-field">Categoría<select value={category} onChange={(event) => setCategory(event.target.value)}>
@@ -133,6 +139,10 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
           <label className="staff-field">Género<select value={gender} onChange={(event) => { if (isGender(event.target.value)) setGender(event.target.value); }}>
             <option value="" disabled>Sin marcar</option>
             {genders.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
+          </select></label>
+          <label className="staff-field">Artículo de temporada<select value={season} onChange={(event) => setSeason(event.target.value)}>
+            <option value="">No es de temporada</option>
+            {seasons.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
           </select></label>
         </div>
         {options.map(({ kind, title, values }) => (

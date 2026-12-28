@@ -6,11 +6,11 @@ import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type State = { is_on: boolean; link: string; from_hour: number; to_hour: number; sundays: boolean; stopped_by_failures: boolean; total: number; waiting: number; sent: number; failed: number; skipped: number; last_sent: string | null };
-const perHour = 10;
+const perHour = 25;
 const hourName = (hour: number) => `${hour % 12 || 12}:00 ${hour < 12 ? "a. m." : "p. m."}`;
 const count = (value: number) => value.toLocaleString("es-DO");
 
-/** El mensaje a los clientes del sistema anterior que no han vuelto: 10 por hora. Solo lo maneja el dueño. */
+/** El mensaje a los clientes del sistema anterior que no han vuelto: 25 por hora. Solo lo maneja el dueño. */
 export default function WinBack() {
   const [state, setState] = useState<State | null>(null);
   const [link, setLink] = useState("");
@@ -91,7 +91,7 @@ export default function WinBack() {
   return (
     <section className="staff-card win-back">
       <h2>Clientes que dejaron de comprar</h2>
-      <p>Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 6 minutos, 10 por hora. Cada mensaje gasta un crédito de WhaTicket.</p>
+      <p>Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 2 minutos y 24 segundos, 25 por hora. Cada mensaje gasta un crédito de WhaTicket.</p>
       {!testing && feedback}
       {state && (
         <>

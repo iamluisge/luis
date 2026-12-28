@@ -8,6 +8,7 @@ export type NewsTopic = { kind: string; items: { key: string; label: string }[];
 /** En orden de urgencia: qué dice cada noticia, a dónde lleva y qué dice cuando no queda nada. */
 export const newsTopics: Record<string, { title: (count: number) => string; clear: string; href: string; action: string; /** No se puede marcar como vista: solo se va al resolverla. */ stays?: string }> = {
   problems: { title: (count) => count === 1 ? "1 problema reportado en la página" : `${count} problemas reportados en la página`, clear: "Problemas reportados", href: "/admin/problemas", action: "Ver reportes" },
+  excuses: { title: (count) => count === 1 ? "1 justificación por decidir" : `${count} justificaciones por decidir`, clear: "Justificaciones por inactividad", href: "/admin/asistencia#justificaciones", action: "Aceptar o rechazar", stays: "Se quita cuando la aceptes o la rechaces." },
   payments: { title: (count) => count === 1 ? "1 pago por confirmar" : `${count} pagos por confirmar`, clear: "Pagos por confirmar", href: "/admin/pagos", action: "Ver pagos" },
   waiting: { title: (count) => count === 1 ? "1 cliente espera respuesta hace más de 8 horas" : `${count} clientes esperan respuesta hace más de 8 horas`, clear: "Clientes esperando respuesta en WhatsApp", href: "/admin/esperando", action: "Ver clientes", stays: "Se quita cuando les contesten en WhatsApp." },
   undelivered: { title: (count) => count === 1 ? "1 pedido no se pudo entregar" : `${count} pedidos no se pudieron entregar`, clear: "Pedidos no entregados", href: "/admin/pedidos?estado=packed", action: "Ver pedidos" },
@@ -78,6 +79,14 @@ async function idleTopic() {
   return topicOf("idle", (data as IdleProduct[]).map(({ id, name, days }) => ({ key: `${id}:${Math.floor(days / 30)}`, label: name })));
 }
 
+/** Lo que contestó el equipo cuando Winky preguntó por qué no trabajaba. Solo le llega al administrador principal. */
+async function excusesTopic(): Promise<NewsTopic> {
+  const { data, error } = await getSupabaseBrowserClient()!.rpc("pending_excuses");
+  if (error) throw error;
+  const items = (data as { id: string; name: string; answer: string }[]).map(({ id, name, answer }) => ({ key: id, label: `${name}: «${answer}»` }));
+  return { kind: "excuses", items, unseen: items.length, seen_at: null };
+}
+
 export async function loadNews(): Promise<NewsTopic[]> {
   const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_news");
   if (error) throw error;
@@ -88,7 +97,9 @@ export async function loadNews(): Promise<NewsTopic[]> {
   const topics = all.filter((topic) => topic.kind !== "dispatch" && (packs || topic.kind !== "confirmed"));
   const has = (kind: string) => topics.some((topic) => topic.kind === kind);
   // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
-  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : [])]);
+  const { data: auth } = await getSupabaseBrowserClient()!.auth.getSession();
+  const { data: me } = await getSupabaseBrowserClient()!.from("profiles").select("is_owner").eq("id", auth.session?.user.id ?? "").maybeSingle<{ is_owner: boolean }>();
+  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : []), ...(me?.is_owner ? [excusesTopic()] : [])]);
   for (const result of extra) {
     if (result.status === "fulfilled") topics.push(result.value);
     else reportBackground("No se pudo cargar una de las noticias.", result.reason);

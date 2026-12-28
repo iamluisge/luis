@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll } from "@/lib/attendance";
+import IdleList from "@/components/idle-list";
+import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type StoreNetwork } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { shortDate } from "@/lib/orders";
 import { deviceId, prepareDevice } from "@/lib/store-device";
@@ -19,7 +20,7 @@ export default function AdminAttendance() {
   const [payroll, setPayroll] = useState<Payroll | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [here, setHere] = useState("");
-  const [allowedHere, setAllowedHere] = useState(false);
+  const [network, setNetwork] = useState<StoreNetwork | null>(null);
   const [shorter, setShorter] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -40,10 +41,8 @@ export default function AdminAttendance() {
       return setErrorMessage(needsDatabase(error) ? missingDatabase : "No se pudo cargar la asistencia. Recarga la página.");
     }
     setHere(device);
-    if (device) {
-      const answer = await fetch(`/api/attendance?device=${encodeURIComponent(device)}`, { cache: "no-store" }).then((response) => response.json()).catch(() => null) as { name?: string | null } | null;
-      setAllowedHere(Boolean(answer?.name));
-    }
+    const answer = await fetch("/api/attendance", { cache: "no-store" }).then((response) => response.json()).catch(() => null) as { network?: StoreNetwork } | null;
+    setNetwork(answer?.network ?? null);
     setDevices((allowed?.data ?? []) as Device[]);
     setMine(own.data as Mine);
     setPayroll(all ? all.data as Payroll : null);
@@ -66,6 +65,26 @@ export default function AdminAttendance() {
     }
     setNotice(done);
     await load();
+  }
+
+  async function saveNetwork() {
+    if (!supabase || !window.confirm("¿Usar el Wi-Fi al que estás conectado ahora? Desde ese momento solo se podrá marcar asistencia con él.")) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch("/api/attendance", { method: "PUT", headers: { Authorization: `Bearer ${data.session?.access_token}` } });
+      const answer = await response.json().catch(() => null) as { error?: string } | null;
+      if (response.ok) {
+        setNetwork("store");
+        setNotice("Listo: la asistencia solo se puede marcar con este Wi-Fi.");
+      } else setErrorMessage(answer?.error ?? "No se pudo guardar el Wi-Fi. Inténtalo otra vez.");
+    } catch (error) {
+      console.error("No se pudo guardar el Wi-Fi de la tienda.", error);
+      setErrorMessage("No hay conexión. Inténtalo otra vez.");
+    }
+    setBusy(false);
   }
 
   async function authorize(event: FormEvent<HTMLFormElement>) {
@@ -104,7 +123,8 @@ export default function AdminAttendance() {
 
       {mine?.works && (
         <section className="staff-card">
-          {allowedHere ? <a className="staff-button" href="/marcar" target="_blank">Registrar mi asistencia</a> : <p>Tu asistencia se registra con tu rostro, en el dispositivo que autorizó el administrador principal. Este no está autorizado.</p>}
+          <a className="staff-button" href="/marcar" target="_blank">Registrar mi asistencia</a>
+          {network === "other" && <p className="voucher-warning">Ahora no estás en el Wi-Fi de la tienda. Conéctate a él para poder marcar.</p>}
           <p>Son cuatro registros al día: llegada, salida a almorzar, regreso del almuerzo y salida.</p>
           {!mine.has_face && <p className="voucher-warning">Tu rostro todavía no está registrado. Lo registra el administrador principal en Empleados.</p>}
         </section>
@@ -112,9 +132,18 @@ export default function AdminAttendance() {
 
       {staff.isOwner && mine && (
         <section className="staff-card">
-          <header><h2>Dónde se puede marcar</h2>{authorized && <a className="staff-button" href="/marcar" target="_blank">Abrir la pestaña para marcar</a>}</header>
-          {!authorized && <p className="voucher-warning">Este dispositivo todavía no está autorizado. Ponle un nombre abajo y autorízalo: ahí sale el botón para que los empleados registren su asistencia.</p>}
-          <p>Solo tú decides en qué dispositivos. La pestaña para marcar funciona aunque cierres tu cuenta.</p>
+          <header><h2>Wi-Fi de la tienda</h2></header>
+          {network === "store" && <p>✓ Estás en el Wi-Fi de la tienda. La asistencia solo se puede marcar con él, también desde sus repetidores.</p>}
+          {network === "other" && <p className="voucher-warning">El Wi-Fi que usas ahora no es el que está guardado: aquí no se puede marcar. Si estás en la tienda, la compañía de internet cambió la dirección: guárdalo otra vez.</p>}
+          {network === "unset" && <p className="voucher-warning">Todavía no has guardado el Wi-Fi de la tienda, y nadie puede marcar. Conéctate a él y pulsa el botón.</p>}
+          {network && network !== "store" && <button className="staff-button" type="button" disabled={busy} onClick={() => void saveNetwork()}>Usar el Wi-Fi al que estoy conectado</button>}
+        </section>
+      )}
+
+      {staff.isOwner && mine && (
+        <section className="staff-card">
+          <header><h2>Computadora para que marquen todos</h2>{authorized && <a className="staff-button" href="/marcar" target="_blank">Abrir la pestaña para marcar</a>}</header>
+          <p>Cada empleado marca desde su propio usuario. Si también quieres una computadora donde marquen todos sin entrar con su cuenta, autorízala aquí: solo tú decides cuáles.</p>
           <ul className="staff-list">{devices.map((device) => <li key={device.id}><span><strong>{device.name}{device.id === here && " (este)"}</strong><small>Autorizado el {shortDate(device.added_at)}</small></span><span className="staff-row-buttons"><button type="button" disabled={busy} onClick={() => { if (window.confirm(`¿Quitar ${device.name}? Ya no se podrá marcar ahí.`)) void save("owner_remove_device", { p_id: device.id }, `${device.name} ya no sirve para marcar.`); }}>Quitar</button></span></li>)}</ul>
           {!authorized && (
             <form className="attendance-closed" onSubmit={(event) => void authorize(event)}>
@@ -151,6 +180,8 @@ export default function AdminAttendance() {
           </ul>
         </section>
       )}
+
+      {mine && (staff.isOwner || mine.works) && <IdleList isOwner={staff.isOwner} />}
 
       {staff.isOwner && payroll && mine && (
         <>
