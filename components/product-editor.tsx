@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { departments } from "@/app/data/products";
 import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
+import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
 import { seasons, type Season } from "@/lib/seasons";
 import { genders, isGender } from "@/lib/store-sections";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -21,7 +21,7 @@ type Editable = {
   supplier_id?: string | null;
   retail_price: number | null;
   offer_price?: number | null;
-  inventory_variants: { color: string; design: string; size: string }[];
+  inventory_variants: EditableVariant[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
 type Kind = "color" | "design" | "size";
@@ -53,6 +53,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
   const [prices, setPrices] = useState(() => savedPrices(product));
   /** Los nombres nuevos, por el nombre que tenían: «color:Rojo». */
   const [names, setNames] = useState<Record<string, string>>({});
+  const [editingVariants, setEditingVariants] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const options = kinds.map(({ kind, title }) => ({ kind, title, values: [...new Set(product.inventory_variants.map((variant) => variant[kind]).filter(Boolean))] })).filter(({ values }) => values.length > 0);
@@ -118,6 +119,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
     await onSaved();
   }
 
+  if (editingVariants) return <VariantEditor product={product} onClose={() => setEditingVariants(false)} onSaved={onSaved} />;
   return (
     <div className="staff-dialog">
       <form className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
@@ -151,8 +153,9 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
             <div className="product-editor-row">{values.map((value) => <label className="staff-field" key={value}><span className="visually-hidden">Nombre de {value}</span><input maxLength={60} value={names[`${kind}:${value}`] ?? value} onChange={(event) => setNames((current) => ({ ...current, [`${kind}:${value}`]: event.target.value }))} /></label>)}</div>
           </fieldset>
         ))}
+        <button className="staff-button is-light" type="button" onClick={() => setEditingVariants(true)}>Agregar tallas, colores o cambiar cantidades</button>
         <label className="staff-field">Descripción<textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <p>Las cantidades se corrigen en <Link href="/admin/existencias">Existencias</Link>. El costo nuevo cuenta para las próximas ventas.</p>
+        <p>El costo nuevo cuenta para las próximas ventas.</p>
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={onClose}>Cancelar</button></div>
       </form>

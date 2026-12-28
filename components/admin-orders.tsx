@@ -7,6 +7,7 @@ import { useStaff } from "@/components/admin-shell";
 import AdminPrepare from "@/components/admin-prepare";
 import ChangeStatus from "@/components/change-status";
 import ConfirmOrder from "@/components/confirm-order";
+import ReprintCode from "@/components/reprint-code";
 import RevokeInvoice from "@/components/revoke-invoice";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import EditOrder from "@/components/edit-order";
@@ -16,7 +17,7 @@ import PaymentReview, { rejectedText, type ReviewResult } from "@/components/pay
 import ItemPhoto from "@/components/item-photo";
 import SendAccount from "@/components/send-account";
 import StatusIcon from "@/components/status-icon";
-import { OrderSlip, PackageJob, PrintJob } from "@/components/print";
+import { OrderSlip, PackageJob, PrintJob, warmPrinter } from "@/components/print";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { attemptText } from "@/lib/deliveries";
@@ -103,6 +104,7 @@ export default function AdminOrders() {
   const [proof, setProof] = useState<Order | null>(null);
   const [rejected, setRejected] = useState<{ number: number; name: string; phone: string | null; reason: string } | null>(null);
   const [printing, setPrinting] = useState<{ kind: "slip" | "package"; orders: Order[] } | null>(null);
+  const [reprinting, setReprinting] = useState<Order[] | null>(null);
   const [history, setHistory] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -152,6 +154,7 @@ export default function AdminOrders() {
     setLoaded((current) => ({ ...Object.fromEntries(Object.entries(current).map(([key, list]) => [key, list.filter((order) => !ids.has(order.id))])), [status]: data }));
   }, [filters.from, filters.to, limit, sort, status, supabase]);
 
+  useEffect(warmPrinter, []);
   useEffect(() => {
     if (canUse && !opened) void load();
   }, [canUse, load, opened]);
@@ -179,7 +182,7 @@ export default function AdminOrders() {
   const chosen = visible.filter((order) => selected.has(order.id));
   // Lo que se puede hacer con varios a la vez, según el estado y el puesto.
   const bulk = {
-    slip: canPack && status !== null && packerStatuses.includes(status),
+    slip: canPack && status !== null && status !== "packed" && packerStatuses.includes(status),
     invoice: isAdmin && (status === "received" || status === "delivered"),
     sheets: canPack && status === "packed",
     driver: isAdmin && status !== null && assignable.includes(status) && drivers.length > 0,
@@ -217,6 +220,14 @@ export default function AdminOrders() {
   function refresh() {
     window.dispatchEvent(new Event("winkel-orders"));
     return load();
+  }
+
+  /** Al administrador principal no se le pide el código máster; a los demás, cada vez. */
+  function reprint(list: Order[], allowed = staff.isOwner) {
+    if (!allowed) return setReprinting(list);
+    setReprinting(null);
+    void logPrint(list, "package");
+    setPrinting({ kind: "package", orders: list });
   }
 
   // Imprimir la pre-factura es lo que pasa el pedido a "Recolectando"; se sigue en esa pestaña, donde está "Preparar".
@@ -406,6 +417,7 @@ export default function AdminOrders() {
               {isAdmin && ((order.status === "packed" && order.delivery_method === "delivery") || order.status === "shipped" || order.status === "received") && <button className="staff-button" type="button" onClick={() => ask(order, "delivered")}>Facturar</button>}
               {isAdmin && order.status === "packed" && order.delivery_method === "agency" && <button className="staff-button" type="button" onClick={() => ask(order, "shipped")}>Envío</button>}
               {isAdmin && order.invoice_number && order.status === "delivered" && printInvoice}
+              {canPack && order.status === "packed" && <button className="staff-button is-light" type="button" onClick={() => reprint([order])}>Reimprimir hojas</button>}
               {staff.isOwner && movable.includes(order.status) && <button className="staff-button is-light" type="button" onClick={() => { setNotice(""); setErrorMessage(""); setMoving([order]); }}>Cambiar estado</button>}
               <button className="staff-button is-light order-more" type="button" aria-expanded={menu === order.id} onClick={() => setMenu(menu === order.id ? null : order.id)}>{menu === order.id ? "Menos" : "Más"}</button>
             </>
@@ -426,7 +438,6 @@ export default function AdminOrders() {
               {isAdmin && hasProof(order) && !undelivered && <button className="staff-button is-light" type="button" onClick={() => setProof(order)}>Ver pruebas</button>}
               {isAdmin && order.invoice_number && order.status !== "delivered" && printInvoice}
               {canPack && order.status === "collecting" && <button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir pre-factura</button>}
-              {canPack && order.status === "packed" && <button className="staff-button is-light" type="button" onClick={() => { void logPrint([order], "package"); setPrinting({ kind: "package", orders: [order] }); }}>Hojas de embalaje</button>}
               {!staff.isOwner && canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               <button className="staff-button is-light" type="button" onClick={() => setHistory(order)}>Historial</button>
               {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
@@ -444,7 +455,14 @@ export default function AdminOrders() {
   );
   const activeFilters = [filters.seller, filters.from, filters.to].filter(Boolean).length + (view === "items" ? 1 : 0);
 
-  if (opened) return <AdminPrepare key={opened.id} id={opened.id} initial={opened} onBack={(next) => { setPreparing(null); changeStatus(next); }} />;
+  if (opened) return <AdminPrepare key={opened.id} id={opened.id} initial={opened} onBack={(next) => { setPreparing(null); changeStatus(next); }} onPacked={(order) => {
+    setPreparing(null);
+    setLoaded((current) => Object.fromEntries(Object.entries(current).map(([key, list]) => [key, list.filter((item) => item.id !== order.id)])));
+    changeStatus("collecting");
+    setNotice(`✓ Pedido ${order.number} empacado. Si necesitas sus hojas otra vez, búscalo en Empacado y pulsa Reimprimir hojas.`);
+    setPrinting({ kind: "package", orders: [order] });
+    window.scrollTo(0, 0);
+  }} />;
 
   const items = new Map<string, { name: string; barcode: string; quantity: number; orders: number }>();
   visible.forEach((order) => order.customer_order_items.forEach((item) => {
@@ -497,7 +515,7 @@ export default function AdminOrders() {
                 {bulk.status && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setErrorMessage(""); setMoving(chosen); }}>Cambiar estado</button>}
                 {bulk.slip && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void printSlips(chosen)}>{chosen.length === 1 ? "Imprimir pre-factura" : `Imprimir las ${chosen.length} pre-facturas`}</button>}
                 {bulk.invoice && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { const list = chosen.filter((order) => order.invoice_number); void logPrint(list, "invoice"); setPrinting({ kind: "slip", orders: list }); }}>{chosen.length === 1 ? "Imprimir factura" : `Imprimir las ${chosen.length} facturas`}</button>}
-                {bulk.sheets && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { void logPrint(chosen, "package"); setPrinting({ kind: "package", orders: chosen }); }}>Hojas de embalaje</button>}
+                {bulk.sheets && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => reprint(chosen)}>Reimprimir hojas</button>}
                 {bulk.driver && chosen.every((order) => order.delivery_method === "delivery") && (
                   <select className="order-driver" aria-label="Asignar los elegidos a un delivery" disabled={busy} value="" onChange={(event) => void assign(chosen, event.target.value)}>
                     <option value="" disabled>Asignar a…</option>
@@ -576,6 +594,7 @@ export default function AdminOrders() {
       {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
       {revoking && <RevokeInvoice order={revoking} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); setNotice(text); void refresh(); }} />}
       {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}
+      {reprinting && <ReprintCode orders={reprinting} onClose={() => setReprinting(null)} onAllowed={() => reprint(reprinting, true)} />}
       {printing?.kind === "package" && <PackageJob orders={printing.orders} onDone={() => { setPrinting(null); void refresh(); }} />}
       {printing?.kind === "slip" && (
         <PrintJob kind="slip" onDone={() => { setPrinting(null); void refresh(); }}>

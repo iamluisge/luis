@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import AssignOrders from "@/components/assign-orders";
@@ -33,6 +34,7 @@ const terms = "Recibí todos los pedidos de esta lista y yo mismo validé sus pa
 /** Administración asigna los pedidos; el delivery valida cada paquete y firma que los recibió. */
 export default function AdminDispatch() {
   const staff = useStaff();
+  const router = useRouter();
   const own = staff.role === "delivery";
   const supabase = getSupabaseBrowserClient();
   const [drivers, setDrivers] = useState<Driver[] | null>(null);
@@ -138,7 +140,7 @@ export default function AdminDispatch() {
       const answer = data as { order_id: string; number: number; position: number };
       setReport((current) => current && { ...current, orders: current.orders.map((order) => order.id === answer.order_id ? { ...order, packages: order.packages.map((item) => item.position === answer.position ? { ...item, scanned: true } : item) } : order) });
       const order = report?.orders.find((item) => item.id === answer.order_id);
-      setResult({ good: true, text: `Correcto: pedido ${answer.number}${order ? ` de ${order.customer}` : ""}, paquete ${answer.position}${order ? ` de ${order.packages.length}` : ""}`, order: answer.order_id });
+      setResult({ good: true, text: `Correcto: pedido ${answer.number}${order && !own ? ` de ${order.customer}` : ""}, paquete ${answer.position}${order ? ` de ${order.packages.length}` : ""}`, order: answer.order_id });
     });
   }
 
@@ -188,6 +190,8 @@ export default function AdminDispatch() {
       setNotice(`Firmado: recibiste ${plural(complete.length, "pedido", "pedidos")} (recibo N.º ${data}). Ya los puedes entregar.`);
       window.dispatchEvent(new Event("winkel-orders"));
       await load();
+      // Firmados, ya puede ver a los clientes: se va directo a sus entregas.
+      router.push("/admin/entregas");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "No se pudo guardar la firma. Inténtalo otra vez.");
     } finally {
@@ -223,7 +227,7 @@ export default function AdminDispatch() {
                 <ul>{packed.filter((order) => missingOf(order).length > 0).map((order) => {
                   const left = missingOf(order);
                   const passed = order.packages.length - left.length;
-                  return <li key={order.id}><strong>N.º {order.number} · {order.customer}:</strong> {passed === 0 ? (order.packages.length === 1 ? "no has pasado su paquete" : `no has pasado ninguno de sus ${order.packages.length} paquetes`) : `tiene ${order.packages.length} paquetes y pasaste ${passed}. ${left.length === 1 ? "Falta el paquete" : "Faltan los paquetes"} ${left.map((item) => item.position).join(", ")}`}.</li>;
+                  return <li key={order.id}><strong>N.º {order.number} · {order.route}:</strong> {passed === 0 ? (order.packages.length === 1 ? "no has pasado su paquete" : `no has pasado ninguno de sus ${order.packages.length} paquetes`) : `tiene ${order.packages.length} paquetes y pasaste ${passed}. ${left.length === 1 ? "Falta el paquete" : "Faltan los paquetes"} ${left.map((item) => item.position).join(", ")}`}.</li>;
                 })}</ul>
               </div>
             ))}
@@ -234,10 +238,29 @@ export default function AdminDispatch() {
 
       {report && staff.role === "admin" && <AssignOrders key={driver} driver={driver} name={name} onAssigned={assigned} />}
 
-      {report && report.orders.length > 0 && (
+      {own && report && report.orders.length > 0 && (
         <section className="staff-card">
           <header className="dispatch-summary">
-            <h2>{everything ? `✓ Todo validado: ${plural(complete.length, "pedido", "pedidos")}${own ? "" : ". Falta su firma"}` : `${complete.length} de ${packed.length} pedidos validados${own ? "" : ` por ${name}`}`}</h2>
+            <h2>{everything ? `✓ Todo validado: ${plural(complete.length, "pedido", "pedidos")}` : `Tienes ${plural(report.orders.length, "pedido asignado", "pedidos asignados")}`}</h2>
+            <p>{everything ? "Fírmalos para ver los datos de los clientes." : "Los datos de los clientes salen cuando los valides todos y firmes."}</p>
+            {waiting.length > 0 && <p className="voucher-warning">{plural(waiting.length, "pedido todavía sin empacar", "pedidos todavía sin empacar")}: no {waiting.length === 1 ? "cuenta" : "cuentan"} para la firma.</p>}
+          </header>
+          <ul className="scan-items">
+            {[...new Set(report.orders.map((order) => order.route))].map((route) => {
+              const group = packed.filter((order) => order.route === route);
+              const all = report.orders.filter((order) => order.route === route).length;
+              const done = group.length === all && group.every(isComplete);
+              const sheets = group.reduce((sum, order) => sum + order.packages.length, 0);
+              return <li key={route} className={done ? "is-done" : undefined}><span className="scan-mark" aria-hidden="true">{done ? "✓" : ""}</span><span><strong>{route}</strong><small>{plural(all, "pedido", "pedidos")}</small></span><strong>{sheets - group.reduce((sum, order) => sum + missingOf(order).length, 0)} / {sheets}</strong></li>;
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!own && report && report.orders.length > 0 && (
+        <section className="staff-card">
+          <header className="dispatch-summary">
+            <h2>{everything ? `✓ Todo validado: ${plural(complete.length, "pedido", "pedidos")}. Falta su firma` : `${complete.length} de ${packed.length} pedidos validados por ${name}`}</h2>
             {missing > 0 && <p>{plural(missing, "paquete por validar", "paquetes por validar")}.</p>}
             {waiting.length > 0 && <p className="voucher-warning">{plural(waiting.length, "pedido todavía sin empacar", "pedidos todavía sin empacar")}: no {waiting.length === 1 ? "cuenta" : "cuentan"} para la firma.</p>}
           </header>
@@ -278,7 +301,7 @@ export default function AdminDispatch() {
           <div role="dialog" aria-modal="true" aria-labelledby="dispatch-title">
             <h2 id="dispatch-title">✓ Validaste {plural(complete.length, "pedido", "pedidos")}. Ahora firma</h2>
             <p className="dispatch-terms">{terms}</p>
-            <details><summary>Ver la lista: {plural(complete.length, "pedido", "pedidos")}, {plural(complete.reduce((sum, order) => sum + order.packages.length, 0), "paquete", "paquetes")}</summary><ul className="staff-list">{complete.map((order) => <li key={order.id}><span>N.º {order.number} · {order.customer}</span><span>{plural(order.packages.length, "paquete", "paquetes")}</span></li>)}</ul></details>
+            <details><summary>Ver la lista: {plural(complete.length, "pedido", "pedidos")}, {plural(complete.reduce((sum, order) => sum + order.packages.length, 0), "paquete", "paquetes")}</summary><ul className="staff-list">{complete.map((order) => <li key={order.id}><span>N.º {order.number} · {order.route}</span><span>{plural(order.packages.length, "paquete", "paquetes")}</span></li>)}</ul></details>
             <SignaturePad label={`Tu firma, ${name}`} onChange={setSignature} />
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy || !signature} onClick={() => void close()}>{busy ? "Guardando…" : "Acepto y firmo"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setSigning(false); setErrorMessage(""); }}>Volver</button></div>

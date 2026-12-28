@@ -31,8 +31,10 @@ const photoTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "
 const kindNames: Record<Kind, string> = { color: "Color", size: "Talla", design: "Diseño" };
 const maxDesigns = 50;
 const range = (from: number, to: number, step = 1) => Array.from({ length: (to - from) / step + 1 }, (_, index) => String(from + index * step));
+/** «S/M» y «L/XL» son de los conjuntos que traen dos tallas en una. «Talla única» es lo mismo que «One size». */
+export const clothingSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "S/M", "L/XL", "Talla única"];
 const sizeTypes: Record<string, string[]> = {
-  "Ropa (S, M, L, XL)": ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "Única"],
+  "Ropa (S, M, L, XL)": clothingSizes,
   "Pantalones (28, 30, 32…)": range(26, 46),
   "Calzado de adulto (35 a 46)": range(35, 46),
   "Calzado de niño (18 a 35)": range(18, 35),

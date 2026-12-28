@@ -11,6 +11,7 @@ import { chosenLanguage, useLanguage } from "@/lib/language";
 import { noteText, senderName, type StaffNote } from "@/lib/winky-voice";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { nextArrival, type Arrival } from "@/lib/winky-arrivals";
+import { playNotice } from "@/lib/notice-sound";
 import { lockVoice } from "@/lib/winky-audio";
 
 export type StaffPending = { messages: { id: string; sender: string | null }[]; /** Artículos que volvieron y un cliente de este empleado quería. */ back: { id: string; product: string; customer: string }[]; topics: { kind: string; keys: string[] }[] };
@@ -22,7 +23,7 @@ const waitingEveryMs = 30 * 60_000;
 /** Lo que se espera a que vaya a verlas. Después Winky sale en el centro, y otra vez cada tanto si sigue sin ir. */
 const lateMs = 15 * 60_000;
 const newsPage = "/admin/novedades";
-/** De un pedido confirmado Winky no sale al momento: entran muchos seguidos y no dejaría trabajar. Solo suena, y ella sale si pasa el rato y no los ven. */
+/** De un pedido confirmado Winky nunca sale ni habla: entran muchos seguidos y no dejaría trabajar. Solo suena, y vuelve a sonar cada 15 minutos si no los ven. */
 const quietKind = "confirmed";
 const ordersPage = "/admin/pedidos";
 
@@ -31,7 +32,7 @@ const kindsOf = (note: StaffNote) => note.senders.length > 0 ? ["message"] : not
 
 type Told = { keys: string[]; topicsAt: number; waitingAt: number };
 /** Desde cuándo está cada novedad sin que entre a verlas; cero es que ya fue. */
-type Unseen = { since: Record<string, number>; insistedAt: number; times: number };
+type Unseen = { since: Record<string, number>; insistedAt: number; times: number; /** La última vez que volvió a sonar por los confirmados. */ rungAt?: number };
 const unseenKey = (staffId: string) => `winkel-winky-sin-ver-${staffId}`;
 const nothingUnseen: Unseen = { since: {}, insistedAt: 0, times: 0 };
 
@@ -105,14 +106,17 @@ export default function StaffWinky({ staffId, pending }: { staffId: string; pend
     const saved = readSaved(key, nothingUnseen);
     const now = Date.now();
     const all = [...pending.messages.map(({ id }) => id), ...pending.back.map(({ id }) => id), ...pending.topics.flatMap(({ kind, keys }) => keys.map((item) => `${kind}:${item}`))];
-    const since = Object.fromEntries(all.map((item) => [item, onNews || (onOrders && item.startsWith(`${quietKind}:`)) ? 0 : saved.since[item] ?? now]));
+    const isQuiet = (item: string) => item.startsWith(`${quietKind}:`);
+    const since = Object.fromEntries(all.map((item) => [item, onNews || (onOrders && isQuiet(item)) ? 0 : saved.since[item] ?? now]));
     const isLate = (item: string) => since[item] > 0 && now - since[item] >= lateMs;
-    const insist = !onNews && now - saved.insistedAt >= lateMs && all.some(isLate);
-    window.localStorage.setItem(key, JSON.stringify({ since, insistedAt: insist ? now : saved.insistedAt, times: onNews || !all.some(isLate) ? 0 : saved.times + (insist ? 1 : 0) } satisfies Unseen));
-    if (onNews || onOrders) setNote((current) => current?.late && (onNews || (current.senders.length === 0 && current.topics.every((kind) => kind === quietKind))) ? null : current);
+    const insist = !onNews && now - saved.insistedAt >= lateMs && all.some((item) => isLate(item) && !isQuiet(item));
+    // Los confirmados que nadie ha visto vuelven a sonar, sin parar el trabajo.
+    const rungAt = !all.some((item) => isLate(item) && isQuiet(item)) || now - (saved.rungAt ?? 0) < lateMs || !playNotice() ? saved.rungAt : now;
+    window.localStorage.setItem(key, JSON.stringify({ since, insistedAt: insist ? now : saved.insistedAt, times: onNews || !all.some(isLate) ? 0 : saved.times + (insist ? 1 : 0), rungAt } satisfies Unseen));
+    if (onNews) setNote((current) => current?.late ? null : current);
     if (!insist) return;
     const messages = pending.messages.filter(({ id }) => isLate(id));
-    setNote((current) => current ?? { late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
+    setNote((current) => current ?? { late: true, arrival: nextArrival(), again: saved.times > 0, senders: [...new Set(messages.map(({ sender }) => senderName(sender)))], topics: pending.topics.filter(({ kind, keys }) => kind !== quietKind && keys.some((item) => isLate(`${kind}:${item}`))).map(({ kind }) => kind), turn: nextTurn() });
   }, [onNews, onOrders, pending, staffId, visible]);
 
   useEffect(() => {

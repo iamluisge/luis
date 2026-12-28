@@ -27,7 +27,7 @@ const quickActions = [
   { label: "Mis entregas", hint: "Entregar y cobrar", href: "/admin/entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["delivery"] },
   { label: "Registrar producto", hint: "Fotos, colores y tallas", href: "/admin/productos", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM12 9v6M9 12h6", roles: ["admin"] },
   { label: "Existencias", hint: "Qué se está agotando", href: "/admin/existencias", icon: "M4 20h16M6 16v-3M11 16V9M16 16V5M4 5l5 4", roles: ["admin", "seller"] },
-  { label: "Pagos de clientes", hint: "Por confirmar y saldos", href: "/admin/pagos", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", roles: ["admin"] },
+  { label: "Pagos y depósitos", hint: "Por confirmar y saldos", href: "/admin/pagos", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", roles: ["admin"] },
   { label: "Reportes", hint: "Ventas y ganancias", href: "/admin/reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", roles: ["admin"] },
   { label: "Empleados", hint: "Puestos y accesos", href: "/admin/empleados", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M18 8v6M15 11h6", roles: ["admin"] },
   { label: "Impresora", hint: "Papel y prueba", href: "/admin/impresora", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["admin", "packer"] },

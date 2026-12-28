@@ -18,6 +18,7 @@ import StoreMenu from "@/components/store-menu";
 import { bannerOf, isGender, storeSections, type StoreSection } from "@/lib/store-sections";
 import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
+import Arriving from "@/components/arriving";
 import { RejectedPayment } from "@/components/my-orders";
 import WinkyNews from "@/components/winky-news";
 import type { StockAlert } from "@/lib/winky-news";
@@ -994,6 +995,7 @@ export default function Storefront() {
         onCloseMobile={closeMenu}
         t={t}
       />
+      {customerCode && <Arriving t={t} />}
 
       {atHome && (
         <>

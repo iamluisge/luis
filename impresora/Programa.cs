@@ -5,7 +5,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -111,14 +110,13 @@ public static class Programa
     static List<Impresora> Impresoras()
     {
         var lista = new List<Impresora>();
-        using (var busqueda = new ManagementObjectSearcher("SELECT Name, DriverName, PortName, WorkOffline FROM Win32_Printer"))
-            foreach (ManagementObject una in busqueda.Get())
-            {
-                string programa = Convert.ToString(una["DriverName"]), puerto = Convert.ToString(una["PortName"]);
-                // Las que no son de papel no sirven aquí.
-                if (puerto == "nul:" || puerto == "PORTPROMPT:" || puerto == "AD_Port") continue;
-                lista.Add(new Impresora { name = Convert.ToString(una["Name"]), ready = !Convert.ToBoolean(una["WorkOffline"]), recibos = programa == "POS80", etiquetas = programa.StartsWith("4BARCODE") });
-            }
+        foreach (var una in Crudo.Impresoras())
+        {
+            string programa = una.programa ?? "", puerto = una.puerto ?? "";
+            // Las que no son de papel no sirven aquí.
+            if (puerto == "nul:" || puerto == "PORTPROMPT:" || puerto == "AD_Port") continue;
+            lista.Add(new Impresora { name = una.nombre, ready = (una.atributos & Crudo.SinConexion) == 0, recibos = programa == "POS80", etiquetas = programa.StartsWith("4BARCODE") });
+        }
         return lista;
     }
 
@@ -200,7 +198,18 @@ public static class Programa
         }
     }
 
+    static readonly Dictionary<string, PaperSize> Papeles = new Dictionary<string, PaperSize>();
+
+    /// <summary>Preguntarle sus papeles a la impresora tarda: se hace una vez por tamaño. Solo se llama con el turno tomado.</summary>
     static PaperSize Papel(PrinterSettings impresora, Pagina pagina)
+    {
+        string clave = impresora.PrinterName + "|" + pagina.width + "|" + pagina.height;
+        PaperSize papel;
+        if (!Papeles.TryGetValue(clave, out papel)) Papeles[clave] = papel = Buscar(impresora, pagina);
+        return papel;
+    }
+
+    static PaperSize Buscar(PrinterSettings impresora, Pagina pagina)
     {
         int ancho = (int)Math.Round(pagina.width / 25.4 * 100), alto = (int)Math.Round(pagina.height / 25.4 * 100);
         foreach (PaperSize una in impresora.PaperSizes) if (Math.Abs(una.Width - ancho) <= 4 && Math.Abs(una.Height - alto) <= 4) return una;
@@ -222,6 +231,42 @@ public static class Crudo
     static extern bool EndDocPrinter(IntPtr impresora);
     [DllImport("winspool.drv")]
     static extern bool ClosePrinter(IntPtr impresora);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool EnumPrinters(int cuales, string nombre, int nivel, IntPtr datos, int largo, out int hacenFalta, out int cuantas);
+
+    public const int SinConexion = 0x400;
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct Una
+    {
+        public string servidor, nombre, compartida, puerto, programa, comentario, lugar;
+        public IntPtr opciones;
+        public string separador, procesador, tipo, parametros;
+        public IntPtr seguridad;
+        public int atributos, prioridad, prioridadNormal, desde, hasta, estado, trabajos, velocidad;
+    }
+
+    /// <summary>Las de esta computadora y las de la red, sin pasar por WMI, que tarda más de medio segundo.</summary>
+    public static List<Una> Impresoras()
+    {
+        const int locales = 2, conectadas = 4, faltaEspacio = 122;
+        int largo = 0, cuantas = 0;
+        for (int intento = 0; ; intento++)
+        {
+            IntPtr datos = Marshal.AllocHGlobal(Math.Max(largo, 1));
+            try
+            {
+                if (EnumPrinters(locales | conectadas, null, 2, datos, largo, out largo, out cuantas))
+                {
+                    var lista = new List<Una>();
+                    for (int van = 0; van < cuantas; van++) lista.Add((Una)Marshal.PtrToStructure(new IntPtr(datos.ToInt64() + (long)van * Marshal.SizeOf(typeof(Una))), typeof(Una)));
+                    return lista;
+                }
+                int error = Marshal.GetLastWin32Error();
+                if (error != faltaEspacio || intento == 5) throw new System.ComponentModel.Win32Exception(error);
+            }
+            finally { Marshal.FreeHGlobal(datos); }
+        }
+    }
 
     /// <summary>Le manda las órdenes a la impresora tal cual, sin que su programa de Windows las cambie.</summary>
     public static void Imprimir(string nombre, string titulo, byte[] datos)

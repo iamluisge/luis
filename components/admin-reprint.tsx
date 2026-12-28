@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { logPrint } from "@/components/order-history";
-import { PackageJob } from "@/components/print";
+import { PackageJob, warmPrinter } from "@/components/print";
+import ReprintCode from "@/components/reprint-code";
 import { customerName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -15,9 +16,11 @@ export default function AdminReprint() {
   const [skipped, setSkipped] = useState<number[]>([]);
   const [fragile, setFragile] = useState("0");
   const [printing, setPrinting] = useState(false);
+  const [askingCode, setAskingCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(warmPrinter, []);
   if (staff.role !== "admin" && staff.role !== "packer") return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
 
   async function find(event: FormEvent) {
@@ -38,6 +41,13 @@ export default function AdminReprint() {
     setSkipped([]);
     setFragile(String(data.fragile_sheets));
     setOrder(data);
+  }
+
+  function print() {
+    if (!order) return;
+    setAskingCode(false);
+    void logPrint([order], "package");
+    setPrinting(true);
   }
 
   const sheets = order ? [...order.order_packages].sort((first, second) => first.position - second.position).map((item) => item.position) : [];
@@ -62,9 +72,10 @@ export default function AdminReprint() {
           </fieldset>
           <label className="staff-field">Hojas de «Frágil»<input type="number" inputMode="numeric" min={0} max={200} step={1} value={fragile} onChange={(event) => setFragile(event.target.value)} /></label>
           <p>Las hojas llevan los mismos códigos de barra de antes: siguen sirviendo para entregar al delivery.</p>
-          <button className="staff-button" type="button" disabled={total === 0} onClick={() => { void logPrint([order], "package"); setPrinting(true); }}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
+          <button className="staff-button" type="button" disabled={total === 0} onClick={() => staff.isOwner ? print() : setAskingCode(true)}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
         </section>
       )}
+      {order && askingCode && <ReprintCode orders={[order]} onClose={() => setAskingCode(false)} onAllowed={print} />}
       {order && printing && <PackageJob orders={[order]} positions={chosen} fragile={Number(fragile) || 0} onDone={() => { setPrinting(false); inputRef.current?.select(); }} />}
     </>
   );

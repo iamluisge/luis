@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useStaff } from "@/components/admin-shell";
 import { ReturnRow } from "@/components/admin-returns";
 import { DeliveryExpenseList, NewDeliveryExpense, type DeliveryExpense } from "@/components/delivery-expenses";
+import { DeliveryDepositList, NewDeliveryDeposit, type DeliveryDeposit } from "@/components/delivery-deposits";
 import ProofPhoto from "@/components/proof-photo";
 import { attemptText, type Attempt } from "@/lib/deliveries";
 import { invoiceName, money, shortDate } from "@/lib/orders";
@@ -11,9 +12,9 @@ import type { ReturnRequest } from "@/lib/returns";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Row = { id: string; number: number; invoice_number: number; collected_at: string; customer: string; payment_method: "cash" | "transfer" | "mixed"; cash: number; transfer: number; deposit: number; total: number };
-type Settlement = { id: string; number: number; created_at: string; cash: number; expenses?: number; receipts?: DeliveryExpense[]; received: number; note: string | null; created_by_name: string | null; rows: Row[] };
+type Settlement = { id: string; number: number; created_at: string; cash: number; expenses?: number; receipts?: DeliveryExpense[]; deposits?: number; slips?: DeliveryDeposit[]; received: number; note: string | null; created_by_name: string | null; rows: Row[] };
 type Undelivered = { id: string; number: number; customer: string; total: number; packages?: number; dispatched?: boolean; attempt: Attempt | null };
-type Report = { pending: Row[]; settlements: Settlement[]; undelivered: Undelivered[]; expenses?: DeliveryExpense[]; returns: ReturnRequest[] };
+type Report = { pending: Row[]; settlements: Settlement[]; undelivered: Undelivered[]; expenses?: DeliveryExpense[]; deposits?: DeliveryDeposit[]; returns: ReturnRequest[] };
 
 /** Todo en centavos, para que no queden decimales sueltos. */
 const minus = (one: number, other: number) => Math.round((one - other) * 100) / 100;
@@ -58,6 +59,8 @@ export default function AdminSettlements() {
   const [report, setReport] = useState<Report | null>(null);
   const [until, setUntil] = useState("");
   const [received, setReceived] = useState("");
+  /** Si el delivery está entregando efectivo. Nulo hasta que se elige. */
+  const [givesCash, setGivesCash] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
   const [seen, setSeen] = useState<Undelivered | null>(null);
   /** Pedidos que el delivery está devolviendo, por confirmar. */
@@ -113,10 +116,17 @@ export default function AdminSettlements() {
   /** Los que faltan por revisar ya le salen arriba a administración. */
   const receipts = isAdmin ? (report?.expenses ?? []).filter((expense) => expense.status !== "pending") : report?.expenses ?? [];
   const spent = Math.round(approved.reduce((total, expense) => total + Number(expense.amount) * 100, 0)) / 100;
-  /** Lo que queda por entregar después de los gastos. En negativo, la tienda le debe al delivery. */
-  const balance = minus(cash, spent);
+  const deposits = report?.deposits ?? [];
+  const confirmed = deposits.filter((deposit) => deposit.status === "approved");
+  const unconfirmed = deposits.filter((deposit) => deposit.status === "pending");
+  const deposited = Math.round(confirmed.reduce((total, deposit) => total + Number(deposit.amount) * 100, 0)) / 100;
+  /** Lo que queda por entregar después de los gastos y los depósitos. En negativo, la tienda le debe al delivery. */
+  const balance = minus(cash, spent + deposited);
   const due = Math.max(0, balance);
-  const difference = received.trim() === "" ? 0 : minus(Number(received), due);
+  /** Si ya lo depositó todo, no hay efectivo que recibir. */
+  const cashNow = givesCash ?? (due > 0 ? null : false);
+  const inHand = cashNow ? Number(received) : 0;
+  const difference = cashNow === null || (cashNow && received.trim() === "") ? 0 : minus(inHand, due);
   const refresh = (text: string) => { setNotice(text); setErrorMessage(""); void load(); void loadToReview(); };
 
   /** Los que reportó como no entregados y todavía no ha devuelto. */
@@ -140,9 +150,10 @@ export default function AdminSettlements() {
   async function close(event: FormEvent) {
     event.preventDefault();
     if (!supabase || pending.length === 0) return;
+    if (cashNow === null) return setErrorMessage("Elige si estás recibiendo dinero en efectivo.");
     setBusy(true);
     setErrorMessage("");
-    const { data, error } = await supabase.rpc("admin_close_settlement", { p_driver: driver, p_orders: pending.map((row) => row.id), p_received: Number(received), p_note: note, ...(approved.length > 0 ? { p_expenses: approved.map((expense) => expense.id) } : {}) });
+    const { data, error } = await supabase.rpc("admin_close_settlement", { p_driver: driver, p_orders: pending.map((row) => row.id), p_received: inHand, p_note: note, ...(approved.length > 0 ? { p_expenses: approved.map((expense) => expense.id) } : {}), ...(confirmed.length > 0 ? { p_deposits: confirmed.map((deposit) => deposit.id) } : {}) });
     setBusy(false);
     if (error) {
       console.error("No se pudo cerrar el cuadre.", error);
@@ -151,6 +162,7 @@ export default function AdminSettlements() {
     }
     setNotice(`Cuadre N.º ${data} cerrado. Sus pedidos quedaron facturados.`);
     setReceived("");
+    setGivesCash(null);
     setNote("");
     window.dispatchEvent(new Event("winkel-orders"));
     await load();
@@ -170,7 +182,7 @@ export default function AdminSettlements() {
       )}
       {isAdmin && (
         <section className="staff-card settlement-filters">
-          <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setReport(null); setNotice(""); setErrorMessage(""); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
+          <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setReport(null); setNotice(""); setErrorMessage(""); setReceived(""); setGivesCash(null); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
           <label className="staff-field">Cobrado hasta (opcional)<input type="date" value={until} onChange={(event) => setUntil(event.target.value)} /></label>
         </section>
       )}
@@ -179,13 +191,14 @@ export default function AdminSettlements() {
           <section className="staff-card">
             <div className="settlement-total">
               <span>{isAdmin ? "Debe entregar en efectivo" : "Debes entregar a la tienda"}<strong>{money(due)}</strong></span>
-              {spent > 0 && <span>Cobrado en efectivo<strong>{money(cash)}</strong></span>}
+              {spent + deposited > 0 && <span>Cobrado en efectivo<strong>{money(cash)}</strong></span>}
               {spent > 0 && <span>Gastos aprobados<strong>− {money(spent)}</strong></span>}
+              {deposited > 0 && <span>Depósitos confirmados<strong>− {money(deposited)}</strong></span>}
               <span>Por transferencia, ya confirmado<strong>{money(sum(pending, "transfer"))}</strong></span>
               <span>Entregados<strong>{pending.length}</strong></span>
               <span>Sin entregar<strong>{report.undelivered.length}</strong></span>
             </div>
-            {balance < 0 && <p className="voucher-warning">Los gastos aprobados pasan de lo cobrado: {isAdmin ? "la tienda le debe al delivery" : "la tienda te debe"} <strong>{money(-balance)}</strong>.</p>}
+            {balance < 0 && <p className="voucher-warning">Los gastos y depósitos confirmados pasan de lo cobrado: {isAdmin ? "la tienda le debe al delivery" : "la tienda te debe"} <strong>{money(-balance)}</strong>.</p>}
             {pending.length === 0 ? <p>No hay pedidos cobrados por entregar a la tienda.</p> : <Invoices rows={pending} />}
           </section>
           {(!isAdmin || receipts.length + unreviewed.length > 0) && (
@@ -195,6 +208,15 @@ export default function AdminSettlements() {
               {receipts.length > 0 && <DeliveryExpenseList expenses={receipts} canReview={staff.isOwner} canRemove={!isAdmin} onChanged={refresh} />}
               {unreviewed.length > 0 && <p className="voucher-warning">{unreviewed.length === 1 ? "Hay 1 recibo" : `Hay ${unreviewed.length} recibos`} por revisar: todavía no se {unreviewed.length === 1 ? "resta" : "restan"}.</p>}
               {!isAdmin && <NewDeliveryExpense onSaved={refresh} />}
+            </section>
+          )}
+          {(!isAdmin || deposits.length > 0) && (
+            <section className="staff-card">
+              <h2>{isAdmin ? "Depósitos del delivery" : "Mis depósitos"}</h2>
+              {!isAdmin && <p>¿Depositaste el dinero en el banco? Sube la foto del depósito. Cuando administración lo confirme, se resta de lo que debes entregar.</p>}
+              {deposits.length > 0 && <DeliveryDepositList deposits={deposits} canReview={isAdmin} canRemove={!isAdmin} onChanged={refresh} />}
+              {unconfirmed.length > 0 && <p className="voucher-warning">{unconfirmed.length === 1 ? "Hay 1 depósito" : `Hay ${unconfirmed.length} depósitos`} por confirmar: todavía no se {unconfirmed.length === 1 ? "resta" : "restan"}.</p>}
+              {!isAdmin && <NewDeliveryDeposit onSaved={refresh} />}
             </section>
           )}
           {report.returns.length > 0 && (
@@ -216,25 +238,37 @@ export default function AdminSettlements() {
           {isAdmin && pending.length > 0 && (
             <form className="staff-card staff-form" onSubmit={close}>
               <h2>Recibir el dinero y cerrar</h2>
-              <label>Dinero recibido (RD$)<input required type="number" inputMode="decimal" min={0} step="0.01" placeholder={String(due)} value={received} onChange={(event) => setReceived(event.target.value)} /></label>
-              <label>Nota (opcional)<input maxLength={500} placeholder="Por ejemplo: lo depositó en el banco" value={note} onChange={(event) => setNote(event.target.value)} /></label>
-              {spent > 0 && <p>Cobró {money(cash)} y se le aprobaron {money(spent)} en gastos: {balance < 0 ? <>no entrega nada y hay que darle <strong>{money(-balance)}</strong>. Escribe 0.</> : <>debe entregar <strong>{money(due)}</strong>.</>}</p>}
+              <div className="settlement-total">
+                <span>Cobró en efectivo<strong>{money(cash)}</strong></span>
+                {spent > 0 && <span>Gastos aprobados<strong>− {money(spent)}</strong></span>}
+                <span>Depósitos confirmados<strong>− {money(deposited)}</strong></span>
+                <span>Resta en efectivo<strong>{money(due)}</strong></span>
+              </div>
+              <fieldset className="cash-question"><legend>¿Estás recibiendo dinero en efectivo?</legend>
+                <button type="button" aria-pressed={cashNow === true} onClick={() => { setErrorMessage(""); setGivesCash(true); }}>Sí</button>
+                <button type="button" aria-pressed={cashNow === false} onClick={() => { setErrorMessage(""); setReceived(""); setGivesCash(false); }}>No</button>
+              </fieldset>
+              {cashNow && <label>¿Cuánto te da en efectivo? (RD$)<input autoFocus required type="number" inputMode="decimal" min={0.01} step="0.01" placeholder={String(due)} value={received} onChange={(event) => setReceived(event.target.value)} /></label>}
+              <label>Nota (opcional)<input maxLength={500} placeholder="Por ejemplo: trae el resto mañana" value={note} onChange={(event) => setNote(event.target.value)} /></label>
+              {balance < 0 && <p className="voucher-warning">No entrega nada: hay que darle <strong>{money(-balance)}</strong>.</p>}
               {difference !== 0 && <p className="order-due" role="status">{difference < 0 ? `Faltan ${money(-difference)}.` : `Sobran ${money(difference)}.`} Quedará anotado en el cuadre.</p>}
               {toReturn.length > 0 && <p className="voucher-warning">Antes de cerrar, confirma arriba que devolvió {toReturn.length === 1 ? "el pedido no entregado" : `los ${toReturn.length} pedidos no entregados`}.</p>}
-              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || toReturn.length > 0}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
+              {unconfirmed.length > 0 && <p className="voucher-warning">Antes de cerrar, confirma o rechaza arriba {unconfirmed.length === 1 ? "el depósito" : `los ${unconfirmed.length} depósitos`} del delivery.</p>}
+              <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || cashNow === null || toReturn.length > 0 || unconfirmed.length > 0}>{busy ? "Guardando…" : "Cerrar cuadre"}</button></div>
             </form>
           )}
           {report.settlements.length > 0 && (
             <section className="staff-card">
               <h2>Cuadres anteriores</h2>
               {report.settlements.map((settlement) => {
-                const gap = minus(Number(settlement.received), Math.max(0, minus(Number(settlement.cash), Number(settlement.expenses ?? 0))));
+                const gap = minus(Number(settlement.received), Math.max(0, minus(Number(settlement.cash), Number(settlement.expenses ?? 0) + Number(settlement.deposits ?? 0))));
                 return (
                   <details className="settlement-past" key={settlement.id}>
                     <summary><strong>N.º {settlement.number}</strong><span>{shortDate(settlement.created_at)}</span><span>{money(Number(settlement.received))} recibidos{gap !== 0 && <small className="order-due">{gap < 0 ? `Faltaron ${money(-gap)}` : `Sobraron ${money(gap)}`}</small>}</span></summary>
                     <p>Lo recibió {settlement.created_by_name}.{settlement.note && ` Nota: ${settlement.note}`}</p>
                     <Invoices rows={settlement.rows} />
                     {(settlement.receipts ?? []).length > 0 && <><h3>Gastos restados: {money(Number(settlement.expenses))}</h3><DeliveryExpenseList expenses={settlement.receipts!} /></>}
+                    {(settlement.slips ?? []).length > 0 && <><h3>Depósitos restados: {money(Number(settlement.deposits))}</h3><DeliveryDepositList deposits={settlement.slips!} /></>}
                   </details>
                 );
               })}

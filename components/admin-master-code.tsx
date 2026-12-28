@@ -8,10 +8,10 @@ import { masterCodeMissing } from "@/lib/master-code";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Use = { id: number; user_name: string | null; action: "pack" | "shipping"; order_number: number | null; worked: boolean; detail: string | null; created_at: string };
+type Use = { id: number; user_name: string | null; action: "pack" | "shipping" | "reprint"; order_number: number | null; worked: boolean; detail: string | null; created_at: string };
 type Revoked = { id: number; order_number: number; invoice_number: number; result: "packed" | "voided" | "cancelled"; reason: string; cash: number; settlement_number: number | null; created_at: string };
 const results: Record<Revoked["result"], string> = { packed: "Volvió a Empacado", voided: "Anulado", cancelled: "Cancelado" };
-const actions: Record<Use["action"], string> = { pack: "Empacar sin pasar los artículos", shipping: "Cambiar el costo de envío" };
+const actions: Record<Use["action"], string> = { pack: "Empacar sin pasar los artículos", shipping: "Cambiar el costo de envío", reprint: "Reimprimir hojas de embalaje" };
 
 export default function AdminMasterCode() {
   const { isOwner } = useStaff();

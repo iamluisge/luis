@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
-import { PackageJob } from "@/components/print";
+import { PackageJob, warmPrinter } from "@/components/print";
+import ReprintCode from "@/components/reprint-code";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
@@ -23,9 +25,15 @@ type Props = {
   /** El pedido que ya estaba en la lista: se muestra al instante y se pone al día por detrás. */
   initial?: Order;
   onBack?: (status: "packed" | "preparing") => void;
+  /** Recién empacado: la lista imprime sus hojas y vuelve a Recolectando, donde esperan los que faltan. */
+  onPacked?: (order: Order) => void;
 };
 
-export default function AdminPrepare({ id, initial, onBack }: Props) {
+/** Desde más de 3 hojas de embalaje o de «Frágil» se confirma la cantidad, para no gastar papel por un error. */
+const sheetsWithoutAsking = 3;
+
+export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
+  const router = useRouter();
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
   const [order, setOrder] = useState<Order | null>(() => initial ? { ...initial, status: initial.status === "collecting" ? "preparing" : initial.status } : null);
@@ -34,9 +42,15 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
   const [packages, setPackages] = useState("");
   const [fragile, setFragile] = useState("");
   const [isFragile, setIsFragile] = useState(false);
+  /** Pidió muchas hojas: se pregunta antes de imprimirlas. */
+  const [sure, setSure] = useState(false);
   /** El código máster, mientras se escribe; nulo si no se está usando. */
   const [master, setMaster] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  /** Al terminar de imprimir se vuelve a la lista; si solo se reimprime, no. */
+  const [leaving, setLeaving] = useState(false);
+  /** Reimprimir pide el código máster, menos al administrador principal. */
+  const [askingCode, setAskingCode] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -76,6 +90,7 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
     show(data);
   }, [id, show, supabase]);
 
+  useEffect(warmPrinter, []);
   useEffect(() => {
     // Las lecturas esperan a que el pedido esté abierto en el sistema.
     if (canUse) queueRef.current = load();
@@ -155,7 +170,9 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
 
   async function pack(event: FormEvent) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || busy) return;
+    if (!sure && (Number(packages) > sheetsWithoutAsking || (isFragile && Number(fragile) > sheetsWithoutAsking))) return setSure(true);
+    setSure(false);
     setBusy(true);
     setErrorMessage("");
     await queueRef.current;
@@ -168,9 +185,19 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
     }
     // Hacen falta los códigos de los paquetes para imprimir las hojas.
     await load();
+    window.dispatchEvent(new Event("winkel-orders"));
+    const packed = orderRef.current;
+    if (packed?.status !== "packed") return;
+    void logPrint([{ id }], "package");
+    if (onPacked) return onPacked(packed);
+    setLeaving(true);
+    setPrinting(true);
+  }
+
+  function reprint() {
+    setAskingCode(false);
     void logPrint([{ id }], "package");
     setPrinting(true);
-    window.dispatchEvent(new Event("winkel-orders"));
   }
 
   const done = order.units - pending;
@@ -190,7 +217,7 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
         <section className="staff-card" role="status">
           <h2>✓ Pedido empacado</h2>
           <p>{order.packages} {order.packages === 1 ? "hoja" : "hojas"} de embalaje, de «Paquete 1 de {order.packages}» a «Paquete {order.packages} de {order.packages}»{order.fragile_sheets > 0 && `, y ${order.fragile_sheets} de «Frágil»`}.</p>
-          <button className="staff-button" type="button" onClick={() => { void logPrint([{ id }], "package"); setPrinting(true); }}>Reimprimir hojas</button>
+          <button className="staff-button" type="button" onClick={() => staff.isOwner ? reprint() : setAskingCode(true)}>Reimprimir hojas</button>
         </section>
       )}
       {!isPacked && order.status !== "preparing" && <p className="staff-card">Este pedido está en «{orderStatuses[order.status]}». Para prepararlo, imprime antes su pre-factura en Pedidos.</p>}
@@ -236,7 +263,16 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
       )}
       {order.status === "preparing" && pending === 0 && (
         <div className="staff-dialog">
-          <form role="dialog" aria-modal="true" aria-labelledby="pack-title" onSubmit={pack}>
+          {sure ? (
+            <form role="alertdialog" aria-modal="true" aria-labelledby="sure-title" aria-describedby="sure-sheets" onSubmit={pack}>
+              <h2 id="sure-title">¿De verdad quieres imprimir tantas hojas?</h2>
+              <ul id="sure-sheets" className="sure-sheets">
+                <li className={Number(packages) > sheetsWithoutAsking ? "is-many" : undefined}><strong>{packages}</strong>{Number(packages) === 1 ? "hoja de embalaje" : "hojas de embalaje"}</li>
+                {isFragile && <li className={Number(fragile) > sheetsWithoutAsking ? "is-many" : undefined}><strong>{fragile}</strong>{Number(fragile) === 1 ? "hoja de «Frágil»" : "hojas de «Frágil»"}</li>}
+              </ul>
+              <div className="staff-form-buttons"><button className="staff-button is-light" type="button" autoFocus onClick={() => setSure(false)}>No, corregir</button><button className="staff-button" type="submit">Sí, imprimir</button></div>
+            </form>
+          ) : <form role="dialog" aria-modal="true" aria-labelledby="pack-title" onSubmit={pack}>
             <h2 id="pack-title">✓ Pedido completo</h2>
             <label className="staff-field">¿Cuántas bolsas o paquetes se prepararon?<input autoFocus required type="number" inputMode="numeric" min={1} max={200} step={1} value={packages} onChange={(event) => setPackages(event.target.value)} /></label>
             <p>Se imprime una hoja de embalaje por cada paquete, cada una con su propio código de barra.</p>
@@ -244,11 +280,12 @@ export default function AdminPrepare({ id, initial, onBack }: Props) {
             {isFragile && <label className="staff-field">¿Cuántas hojas de «Frágil» necesitas?<input required type="number" inputMode="numeric" min={1} max={200} step={1} value={fragile} onChange={(event) => setFragile(event.target.value)} /></label>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Imprimir hojas de embalaje"}</button>
-          </form>
+          </form>}
         </div>
       )}
       {showHistory && <OrderHistory order={order} onClose={() => setShowHistory(false)} />}
-      {printing && <PackageJob orders={[order]} onDone={() => setPrinting(false)} />}
+      {askingCode && <ReprintCode orders={[order]} onClose={() => setAskingCode(false)} onAllowed={reprint} />}
+      {printing && <PackageJob orders={[order]} onDone={() => { setPrinting(false); if (leaving) router.push("/admin/pedidos?estado=collecting"); }} />}
     </>
   );
 }

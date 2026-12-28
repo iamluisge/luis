@@ -19,7 +19,7 @@ import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { productColor } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type InventoryVariant = { color: string; design: string; size: string; stock: number };
+type InventoryVariant = { id: string; color: string; design: string; size: string; stock: number };
 type ProductPhoto = { color: string; url: string; sort_order: number };
 type WholesaleTier = { min_quantity: number; price: number };
 type InventoryProduct = {

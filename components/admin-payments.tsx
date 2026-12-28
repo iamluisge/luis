@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { DeliveryDepositList, type DeliveryDeposit } from "@/components/delivery-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { dueOf, money, orderStatuses, shortDate, type OrderStatus } from "@/lib/orders";
@@ -46,6 +47,8 @@ export default function AdminPayments() {
   const [limit, setLimit] = useState(pageSize);
   const [payments, setPayments] = useState<{ count: number; amount: number; rows: Payment[] } | null>(null);
   const [credits, setCredits] = useState<Credit[] | null>(null);
+  /** Lo que los delivery depositaron del efectivo que cobraron. */
+  const [deposits, setDeposits] = useState<DeliveryDeposit[]>([]);
   const [open, setOpen] = useState<Payment | null>(null);
   const [notice, setNotice] = useState("");
   const [rejected, setRejected] = useState<{ phone: string | null; text: string } | null>(null);
@@ -70,7 +73,12 @@ export default function AdminPayments() {
     }
     setErrorMessage("");
     if (tab === "credits") setCredits(data as Credit[]);
-    else setPayments(data as typeof payments);
+    else {
+      setPayments(data as typeof payments);
+      const { data: slips, error: slipsError } = await supabase.rpc("admin_delivery_deposits", { p_state: tab, p_search: search });
+      if (slipsError) console.error("No se pudieron cargar los depósitos de los delivery.", slipsError);
+      if (isCurrent()) setDeposits(slipsError ? [] : slips as DeliveryDeposit[]);
+    }
   }, [isAdmin, limit, search, source, tab]);
   useEffect(() => {
     let active = true;
@@ -85,6 +93,7 @@ export default function AdminPayments() {
     setLimit(pageSize);
     setPayments(null);
     setCredits(null);
+    setDeposits([]);
     setNotice("");
     setRejected(null);
   }
@@ -102,14 +111,22 @@ export default function AdminPayments() {
 
   return (
     <>
-      <div className="staff-heading"><h1>Pagos de clientes</h1></div>
+      <div className="staff-heading"><h1>Pagos y depósitos</h1></div>
       <nav className="order-tabs" aria-label="Pagos">
         {(Object.keys(tabs) as Tab[]).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => choose(key)}>{tabs[key]}</button>)}
       </nav>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {rejected && <p className="staff-card">El cliente verá el motivo en la página web y tiene 24 horas para enviar otro comprobante.{rejected.phone && <> <a href={`https://wa.me/1${rejected.phone}?text=${encodeURIComponent(rejected.text)}`} target="_blank" rel="noreferrer">Avisarle por WhatsApp</a></>}</p>}
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+      {tab !== "credits" && deposits.length > 0 && (
+        <section className="staff-card">
+          <h2>Depósitos de los delivery ({deposits.length})</h2>
+          <p>Es el efectivo que ya cobraron a los clientes. Al confirmarlo, se resta de su cuadre.</p>
+          <DeliveryDepositList deposits={deposits} showDriver canReview onChanged={(message) => { setNotice(message); setRejected(null); window.dispatchEvent(new Event("winkel-orders")); void load(); }} />
+        </section>
+      )}
       <section className="staff-card">
+        {tab !== "credits" && deposits.length > 0 && <h2>Pagos de los clientes</h2>}
         <div className="payment-filters">
           <label className="staff-field">Buscar<input type="search" autoComplete="off" placeholder={tab === "credits" ? "Nombre, código o teléfono" : "Cliente, código, pedido o referencia"} value={text} onChange={(event) => setText(event.target.value)} /></label>
           {tab !== "credits" && <label className="staff-field">Pedidos hechos en<select value={source} onChange={(event) => { setSource(event.target.value); setLimit(pageSize); }}><option value="">Todos</option><option value="web">Página web</option><option value="store">Sistema interno</option></select></label>}

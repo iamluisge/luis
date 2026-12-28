@@ -6,4 +6,5 @@ export const masterCodeErrors: Record<Exclude<MasterCodeResult, "ok">, string> =
 };
 /** Al administrador principal no se le pide: si aun así lo rechaza, el sistema no está al día. */
 export const ownerCodeMissing = "Falta un paso: administración debe ejecutar en Supabase el archivo 20261228260000_owner_without_master_code.sql.";
+export const reprintCodeMissing = "Falta un paso: administración debe ejecutar en Supabase el archivo 20261228270000_reprint_with_master_code.sql.";
 export const masterCodeMissing = "Falta un paso: administración debe ejecutar en Supabase el archivo 20261226360000_master_code.sql.";

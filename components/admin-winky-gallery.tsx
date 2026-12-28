@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { arrive, bark, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyFigure from "@/components/winky-figure";
+import WinkyRunner from "@/components/winky-runner";
 import WinkyStage from "@/components/winky-stage";
 import { currentDayPart, firstNameOf, greetingOf, welcomesOf } from "@/lib/greeting";
 import type { Language } from "@/lib/i18n";
@@ -63,7 +64,7 @@ export default function AdminWinkyGallery() {
         <h2>Animaciones: {allArrivals.length}</h2>
         <p>Pulsa una para verla en grande y con su sonido.</p>
         <ul>
-          {allArrivals.map((arrival) => <li key={arrival}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><i className={`winky-runner is-${arrival}`} /></span><strong>{arrivalNames[arrival]}</strong></button></li>)}
+          {allArrivals.map((arrival) => <li key={arrival}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><WinkyRunner arrival={arrival} /></span><strong>{arrivalNames[arrival]}</strong></button></li>)}
         </ul>
       </section>
       <section className="staff-card winky-hellos">

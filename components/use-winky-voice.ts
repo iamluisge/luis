@@ -80,7 +80,18 @@ export function useWinkyVoice(canMute = false) {
           audio.defaultPlaybackRate = audio.playbackRate = bark || sound || blob?.type.includes("natural") ? 1 : speechRate;
           await audio.play();
           setTalking(true);
-          await new Promise<void>((done) => { voiceTurn.release = done; audio.onended = audio.onpause = audio.onerror = () => done(); });
+          await new Promise<void>((done) => {
+            voiceTurn.release = done;
+            audio.onended = audio.onerror = () => done();
+            // El teléfono avisa tarde de la pausa anterior, o la para él mismo por una notificación: eso no es terminar.
+            let resumed = 0;
+            audio.onpause = () => {
+              if (turn !== voiceTurn.current || audio.ended) return done();
+              if (!audio.paused) return;
+              if ((resumed += 1) > 3) return done();
+              void whenVisible().then(() => { if (turn === voiceTurn.current) audio.play().catch(() => done()); });
+            };
+          });
         } finally {
           if (blob) URL.revokeObjectURL(url);
         }
@@ -131,7 +142,12 @@ export async function arrive({ arrival, active, audible, say, show }: { arrival:
   await wait(arrivalMs(arrival));
 }
 
-export async function fetchVoice(body: Record<string, unknown>, token?: string) {
+/** Una conexión floja, casi siempre la del teléfono, se intenta dos veces antes de dejarla solo por escrito. */
+export function fetchVoice(body: Record<string, unknown>, token?: string) {
+  return askVoice(body, token).catch(() => wait(800).then(() => askVoice(body, token)));
+}
+
+async function askVoice(body: Record<string, unknown>, token?: string) {
   const response = await fetch("/api/winky/voz", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },

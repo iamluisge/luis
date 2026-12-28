@@ -5,10 +5,10 @@ import FragileSheet from "@/components/fragile-sheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Barcode, { ProductBarcode, QrCode } from "@/components/barcode";
 import { packageLink } from "@/lib/barcode-reader";
-import { printDirect, type PageSize, type PrintProblem } from "@/lib/direct-print";
+import { printDirect, warmDirectPrint, type PageSize, type PrintProblem } from "@/lib/direct-print";
 import { formatPhone } from "@/lib/dominican-republic";
 import { staffWhatsapps } from "@/lib/staff-whatsapps";
-import { addressOf, chargesText, clockTime, customerName, dueOf, invoiceName, isTemporary, itemName, money, paymentText, plainDate, routeOf, sellerOf, type Order } from "@/lib/orders";
+import { addressOf, chargesText, clockTime, customerName, invoiceName, isTemporary, itemName, money, paymentText, plainDate, routeOf, sellerOf, type Order } from "@/lib/orders";
 
 export const papers = {
   "80mm": { label: "Recibo térmico de 80 mm", page: "auto", width: "72mm", margin: "0", size: { width: 72, padding: 0, dpi: 203 } },
@@ -41,6 +41,14 @@ const problems: Record<PrintProblem, (printer: string) => string> = {
   FAILED: (printer) => `No se pudo imprimir en ${printer}. Revisa el papel y prueba otra vez.`,
 };
 
+let whatsappsRead: ReturnType<typeof staffWhatsapps> | undefined;
+
+/** Deja listo lo que hace falta para imprimir, para que al pulsar el botón salga enseguida. */
+export function warmPrinter() {
+  whatsappsRead = staffWhatsapps();
+  warmDirectPrint(["/winkel-logo.svg"]);
+}
+
 // Se monta al pulsar imprimir: sale directo por la impresora elegida. Donde no está el programa, abre la ventana del navegador.
 export function PrintJob({ kind, onDone, children }: { kind: PrintKind; onDone: () => void; children: ReactNode }) {
   const [paper, setPaper] = useState<Paper | null>(null);
@@ -54,8 +62,10 @@ export function PrintJob({ kind, onDone, children }: { kind: PrintKind; onDone: 
     let active = true;
     // Una foto o un logo que no ha bajado saldría vacío en el papel.
     const images = Promise.all([...pagesRef.current!.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
-    const ready = Promise.all([new Promise((next) => window.setTimeout(next, 100)), Promise.race([images, new Promise((next) => window.setTimeout(next, imagesMs))])]);
-    void ready.then(() => active ? printDirect(kind, pagesRef.current!, papers[paper].size) : null).then((result) => {
+    const ready = Promise.all([Promise.race([images, new Promise((next) => window.setTimeout(next, imagesMs))])]);
+    // La espera corta evita imprimir dos veces si React monta y desmonta.
+    void ready.then(() => new Promise((next) => window.setTimeout(next, 10))).then(() => active ? printDirect(kind, pagesRef.current!, papers[paper].size) : null).then(async (result) => {
+      if (result === "browser") await new Promise((next) => window.setTimeout(next, 100));
       if (!active) return;
       if (result === null) return onDone();
       if (result !== "browser") return setProblem(result);
@@ -172,24 +182,10 @@ export const sampleOrder = {
   ],
 } as unknown as Order;
 
-/** Lo que el delivery cobra, en grande. */
-function PackagePayment({ order }: { order: Order }) {
-  const due = order.collected_at || order.delivery_method === "agency" ? 0 : dueOf(order);
-  const transfer = Number(order.transfer_amount);
-  const title = due === 0 ? "No cobrar" : order.payment_method === "transfer" ? "Cobrar por transferencia" : order.payment_method === "mixed" ? "Cobrar" : "Cobrar en efectivo";
-  return (
-    <p className="package-pay">
-      <span>{title}</span>
-      <strong>{due === 0 ? "PAGADO" : money(due)}</strong>
-      {due > 0 && order.payment_method === "mixed" && <span>{money(due - transfer)} en efectivo · {money(transfer)} por transferencia</span>}
-    </p>
-  );
-}
-
 /** Imprime las hojas de embalaje de uno o varios pedidos, con el WhatsApp de su vendedora. */
 export function PackageJob({ orders, positions, fragile, onDone }: { orders: Order[]; positions?: number[]; fragile?: number; onDone: () => void }) {
   const [whatsapps, setWhatsapps] = useState<Record<string, string> | null>(null);
-  useEffect(() => { void staffWhatsapps().then(setWhatsapps); }, []);
+  useEffect(() => { void (whatsappsRead ??= staffWhatsapps()).then(setWhatsapps); }, []);
   if (!whatsapps) return null;
   return <PrintJob kind="package" onDone={onDone}>{orders.map((order) => <PackageSheets key={order.id} order={order} positions={positions} fragile={fragile} whatsapps={whatsapps} />)}</PrintJob>;
 }
@@ -214,7 +210,6 @@ export function PackageSheets({ order, positions, fragile = order.fragile_sheets
       </div>
       <p className="package-customer"><strong>{customerName(order)}</strong><strong>{order.customers.phone ? formatPhone(order.customers.phone) : "Sin teléfono"}</strong></p>
       <p className="package-address">{addressOf(order)}{isTemporary(order) && " (dirección temporal)"}</p>
-      <PackagePayment order={order} />
       <div className="package-foot">
       <dl>
         <div><dt>Código</dt><dd>{order.customers.code}</dd></div>

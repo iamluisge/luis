@@ -815,6 +815,16 @@ body { background: #fff; }
 .product-editor legend { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
 .product-editor-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); align-items: end; gap: 12px; }
 .product-editor :is(input, select, textarea) { width: 100%; font-size: 16px; }
+.staff-dialog > .variant-editor { width: min(760px, 100%); }
+.variant-sizes .option-choices { flex-basis: 100%; margin: 0; }
+.variant-sizes { padding: 14px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; border-radius: 16px; background: #f7f3f5; }
+.variant-sizes .staff-field { flex: 1; min-width: 0; }
+.variant-rows { margin: 0; padding: 0; display: grid; gap: 8px; list-style: none; }
+.variant-rows li { display: grid; grid-template-columns: 1fr 1fr 1fr 96px 44px; align-items: center; gap: 8px; }
+.variant-rows li:first-child { color: #63636b; font-size: 13px; font-weight: 600; }
+.variant-rows input { min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid #d6d6db; border-radius: 10px; background: #fff; color: #111; font-family: inherit; }
+.variant-rows button { width: 44px; height: 44px; border: 0; border-radius: 10px; background: #f6e4e7; color: #a30d22; font-size: 16px; cursor: pointer; }
+@media (max-width: 600px) { .variant-rows li:first-child { display: none; } .variant-rows li { padding: 10px; grid-template-columns: 1fr 1fr 44px; border-radius: 14px; background: #f7f7f9; } .variant-rows li input:nth-of-type(1), .variant-rows li input:nth-of-type(2) { grid-row: 1; } .variant-rows li input:nth-of-type(2) { grid-column: 2 / 4; } .variant-sizes { flex-wrap: wrap; } }
 .product-editor .search-picker > label { color: #111; font-size: 13px; }
 .product-editor .search-picker input { min-height: 42px; padding: 0 12px; border: 1px solid #d6d6db; border-radius: 10px; background: #fff; color: #111; font-family: inherit; font-weight: 400; }
 .staff-button.is-danger { border-color: transparent; background: #fdecee; color: #a30d22; box-shadow: none; }
@@ -1047,24 +1057,20 @@ body { background: #fff; }
 .print-page.is-package header img { width: 36mm; height: auto; }
 .print-page.is-package header span { font-size: 13px; font-weight: 600; line-height: 1.1; text-align: right; }
 .print-page.is-package header strong { display: block; font-size: 25px; font-weight: 700; }
-.print-page.is-package .package-route { margin: 2mm 0; padding: 1.5mm 3mm; background: #000; color: #fff; font-size: 23px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.print-page.is-package .package-route { margin: 2mm 0; padding: 1.5mm 3mm; background: #000; color: #fff; font-size: 28px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .print-page.is-package .package-route small { font-size: 12px; font-weight: 500; }
 .print-page .package-scan { display: flex; align-items: center; border: 3px solid #000; }
 .print-page .package-scan p { flex: 1; font-size: 17px; font-weight: 700; line-height: 1.1; text-align: center; text-transform: uppercase; }
 .print-page .package-scan p strong { display: block; font-size: 42px; text-transform: none; white-space: nowrap; }
 .print-page .qr-code { width: 41.67mm; height: 41.67mm; flex: none; display: block; }
-.print-page.is-package .package-customer { margin-top: 2.5mm; font-size: 21px; line-height: 1.15; }
+.print-page.is-package .package-customer { margin-top: 4mm; font-size: 28px; line-height: 1.15; }
 .print-page.is-package .package-customer strong { display: block; }
-.print-page.is-package .package-address { margin: 1mm 0 0; font-size: 16px; font-weight: 600; }
+.print-page.is-package .package-address { margin: 2mm 0 4mm; font-size: 20px; font-weight: 600; }
 .print-page.is-package dl { margin: 0; }
 .print-page.is-package dl > div { display: flex; gap: 6px; }
 .print-page.is-package dl > div + div { margin-top: .8mm; }
 .print-page.is-package dt { width: 66px; flex: none; font-size: 12px; }
 .print-page.is-package dd { min-width: 0; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.print-page .package-pay { margin: 2mm 0; padding: 1.5mm 3mm; background: #000; color: #fff; text-align: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.print-page.is-package .package-pay { margin: 2mm 0; }
-.print-page .package-pay span { display: block; font-size: 15px; font-weight: 600; }
-.print-page .package-pay strong { display: block; font-size: 44px; line-height: 1.05; font-weight: 700; white-space: nowrap; }
 .print-page.is-package .package-web { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 2px solid #000; font-size: 19px; font-weight: 700; line-height: 1.1; text-align: center; }
 .print-page .package-foot { display: flex; align-items: center; justify-content: space-between; gap: 2mm; }
 .print-page .package-foot dl { flex: 1; min-width: 0; }
@@ -1334,7 +1340,7 @@ body { background: #fff; }
 .route-stops { margin: 14px 0; padding: 0; list-style: none; }
 .route-stops li { padding: 13px 0; display: flex; align-items: center; border-bottom: 1px solid #ececef; }
 .route-stops li > span:nth-child(2) { min-width: 0; flex: 1; }
-.route-stops .staff-form-buttons { margin-left: 14px; flex-wrap: nowrap; }
+.route-stops .staff-form-buttons { margin-left: 14px; }
 .signature-pad { margin-bottom: 16px; display: grid; gap: 8px; justify-items: start; font-size: 14px; }
 .signature-pad canvas { width: 100%; aspect-ratio: 800 / 360; border: 2px dashed #b9b9c1; border-radius: 12px; background: #fff; touch-action: none; cursor: crosshair; }
 .proof-photo img { width: 100%; max-height: 50vh; margin-bottom: 14px; display: block; object-fit: contain; border: 1px solid #e2e2e6; border-radius: 10px; background: #f4f4f6; }
@@ -2387,8 +2393,10 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-stage { position: fixed; z-index: 70; inset: 0; padding: 20px; display: grid; place-items: center; background: #0000009e; animation: fade-in .25s ease-out; }
 .winky-stage section { width: min(620px, 100%); max-height: 100%; padding: 30px 34px 30px 14px; display: flex; align-items: center; gap: 14px; overflow-y: auto; border-radius: 30px; background: radial-gradient(110% 150% at 100% 0, var(--look, #a30d22), transparent 68%), #0b0b0c; color: #fff; box-shadow: 0 30px 80px #0009; animation: winky-late-in .55s cubic-bezier(.3, 1.500, .5, 1) calc(var(--run) - 250ms) both; }
 /* Entra corriendo por la izquierda, frena derrapando en el centro y ahí se planta. Cuatro poses en una tira. */
-.winky-runner { width: min(400px, 74vw); aspect-ratio: 560 / 374; position: absolute; left: 50%; top: 50%; z-index: 1; background: url("/winky/corriendo.webp") 0 0 / 400% 100% no-repeat; pointer-events: none; animation: winky-gallop .36s steps(1) infinite, winky-run var(--run) linear both; }
-@keyframes winky-gallop { 0% { background-position: 0 0; } 25% { background-position: 33.333% 0; } 50% { background-position: 66.667% 0; } 75% { background-position: 100% 0; } }
+.winky-runner { width: min(400px, 74vw); aspect-ratio: 560 / 374; position: absolute; left: 50%; top: 50%; z-index: 1; --strip: url("/winky/corriendo.webp"); --beat: .36s; pointer-events: none; will-change: transform; animation: winky-run var(--run) linear both; }
+.winky-frame { position: absolute; inset: 0; overflow: hidden; contain: paint; }
+.winky-frame b { width: 400%; height: 100%; display: block; background: var(--strip) 0 0 / 100% 100% no-repeat; will-change: transform; animation: var(--steps, winky-gallop var(--beat, .4s) steps(1) infinite); }
+@keyframes winky-gallop { 0% { transform: translateX(0); } 25% { transform: translateX(-25%); } 50% { transform: translateX(-50%); } 75% { transform: translateX(-75%); } }
 @keyframes winky-run {
   0% { transform: translate(calc(-50vw - 110%), -50%); }
   14% { transform: translate(calc(-42vw - 90%), -57%) rotate(-3deg); }
@@ -2401,15 +2409,15 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   100% { opacity: 0; transform: translate(-62%, -50%) scale(.8); }
 }
 /* Las demás llegadas: cada una con su tira de cuatro poses, a su ritmo (--beat), y su camino. Todas terminan en el centro cuando sale el cuadro. */
-.winky-runner:not(.is-corre) { width: min(var(--size, 420px), var(--wide, 82vw)); aspect-ratio: var(--shape); background-image: var(--strip); transform-origin: var(--pivot, 50% 85%); animation: winky-gallop var(--beat, .4s) steps(1) infinite, var(--path) var(--run) var(--ease, linear) both; }
+.winky-runner:not(.is-corre) { --beat: .4s; width: min(var(--size, 420px), var(--wide, 82vw)); aspect-ratio: var(--shape); transform-origin: var(--pivot, 50% 85%); animation: var(--path) var(--run) var(--ease, linear) both; }
 .winky-runner.is-salta { --strip: url("/winky/salta.webp"); --shape: 440 / 413; --size: 300px; --wide: 62vw; --beat: calc(var(--run) * .28); --path: winky-leap; }
 .winky-runner.is-gira { --strip: url("/winky/gira.webp"); --shape: 440 / 426; --size: 300px; --wide: 62vw; --beat: .72s; --path: winky-roll; --ease: cubic-bezier(.2, .6, .3, 1); --pivot: 50% 50%; }
 .winky-runner.is-paracaidas { --strip: url("/winky/paracaidas.webp"); --shape: 440 / 602; --size: 330px; --wide: 66vw; --beat: 1s; --path: winky-float; --ease: ease-out; --pivot: 50% 0; }
 .winky-runner.is-moto { --strip: url("/winky/moto.webp"); --shape: 560 / 447; --size: 440px; --beat: .32s; --path: winky-moto; --pivot: 34% 92%; }
-.winky-runner.is-carro { --strip: url("/winky/carro.webp"); --shape: 560 / 405; --size: 480px; --wide: 86vw; --path: winky-stunt; --pivot: 30% 90%; animation: winky-driver var(--run) steps(1) both, winky-stunt var(--run) linear both, winky-engine .11s linear infinite; }
+.winky-runner.is-carro { --strip: url("/winky/carro.webp"); --shape: 560 / 405; --size: 480px; --wide: 86vw; --path: winky-stunt; --pivot: 30% 90%; --steps: winky-driver var(--run) steps(1) both; animation: winky-stunt var(--run) linear both, winky-engine .11s linear infinite; }
 .winky-runner.is-palito { --strip: url("/winky/palito.webp"); --shape: 440 / 612; --size: 340px; --wide: 66vw; --beat: 1.2s; --path: winky-vendor; --pivot: 50% 95%; }
 /* La camioneta de la chatarra se va desbaratando: avanza a tirones, se ahoga y vuelve a arrancar. */
-.winky-runner.is-chatarra { --strip: url("/winky/chatarra.webp"); --shape: 560 / 403; --size: 520px; --wide: 90vw; --beat: 1.1s; --path: winky-jalopy; --pivot: 45% 92%; animation: winky-gallop var(--beat) steps(1) infinite, winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
+.winky-runner.is-chatarra { --strip: url("/winky/chatarra.webp"); --shape: 560 / 403; --size: 520px; --wide: 90vw; --beat: 1.1s; --path: winky-jalopy; --pivot: 45% 92%; animation: winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
 @keyframes winky-rattle { 0%, 100% { translate: 0 0; } 30% { translate: 2px -4px; } 65% { translate: -2px 1px; } }
 @keyframes winky-jalopy {
   0% { transform: translate(calc(-50vw - 110%), -50%); }
@@ -2488,7 +2496,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   100% { opacity: 0; transform: translate(-55%, -50%) scale(.8); }
 }
 /* El gallo viene detrás, y cuando ella frena sigue de largo por encima. */
-.winky-runner.is-gallo::after { content: ""; width: 92%; aspect-ratio: 560 / 447; position: absolute; right: 88%; bottom: -6%; background: url("/winky/gallo.webp") 0 0 / 400% 100% no-repeat; animation: winky-gallop .3s steps(1) infinite, winky-rooster var(--run) linear both; }
+.winky-rooster { --strip: url("/winky/gallo.webp"); --beat: .3s; width: 92%; aspect-ratio: 560 / 447; inset: auto 88% -6% auto; will-change: transform; animation: winky-rooster var(--run) linear both; }
 @keyframes winky-rooster {
   0% { transform: translate(-30%, 0); }
   10% { transform: translate(-20%, -12%) rotate(-6deg); }
@@ -2616,7 +2624,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   93% { opacity: 1; transform: translate(-50%, -50%); }
   100% { opacity: 0; transform: translate(-58%, -50%) scale(.8); }
 }
-@keyframes winky-driver { 0% { background-position: 0 0; } 17% { background-position: 33.333% 0; } 36% { background-position: 0 0; } 42% { background-position: 66.667% 0; } 66% { background-position: 0 0; } 80% { background-position: 100% 0; } }
+@keyframes winky-driver { 0% { transform: translateX(0); } 17% { transform: translateX(-25%); } 36% { transform: translateX(0); } 42% { transform: translateX(-50%); } 66% { transform: translateX(0); } 80% { transform: translateX(-75%); } }
 @keyframes winky-engine { 0%, 100% { translate: 0 0; } 50% { translate: 1px -3px; } }
 @keyframes winky-trot {
   0% { transform: translate(calc(-50vw - 110%), -50%); }
@@ -2932,10 +2940,11 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .winky-gallery button { width: 100%; padding: 14px 12px; display: grid; gap: 10px; justify-items: center; border: 1px solid #e3dfea; border-radius: 22px; background: #fff; color: inherit; font-size: 16px; cursor: pointer; transition: transform .15s, box-shadow .15s; }
 .winky-gallery button:hover:enabled { transform: translateY(-3px); box-shadow: 0 12px 26px #a30d2226; }
 .winky-gallery button > span { width: 100%; height: 130px; display: grid; place-items: center; overflow: hidden; }
-.winky-gallery i.winky-runner { width: min(100%, calc(126px * (var(--shape, 560 / 374)))); aspect-ratio: var(--shape, 560 / 374); position: static; animation: winky-gallop var(--beat, .4s) steps(1) infinite; }
+.winky-gallery i.winky-runner { width: min(100%, calc(126px * (var(--shape, 560 / 374)))); aspect-ratio: var(--shape, 560 / 374); position: relative; left: 0; top: 0; animation: none; }
+.winky-gallery .winky-frame b { animation: winky-gallop var(--beat, .4s) steps(1) infinite; }
 .winky-gallery i.winky-runner.is-salta { --beat: .9s; }
 .winky-gallery i.winky-runner.is-marchanta { --beat: 1.1s; }
-.winky-gallery i.winky-runner::after { display: none; }
+.winky-gallery .winky-rooster { display: none; }
 .winky-hellos ol { margin: 18px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: hello; list-style: none; }
 .winky-hellos li { min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 14px; border-radius: 16px; background: #f7f5fa; counter-increment: hello; }
 .winky-hellos li::before { content: counter(hello); min-width: 24px; color: #a30d22; font-weight: 700; }
@@ -3080,12 +3089,12 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 @keyframes punch-bad { 0% { opacity: 0; transform: translateX(0); } 20% { opacity: 1; transform: translateX(-12px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-7px); } 80% { transform: translateX(4px); } 100% { transform: none; } }
 
 /* «En tiempo»: espera un compás de brazos cruzados y mete tres golpes, justo donde suenan. */
-.winky-runner.is-tiempo { --strip: url("/winky/tiempo.webp"); --shape: 440 / 546; --size: 360px; --wide: 68vw; --path: winky-on-time; --pivot: 50% 96%; animation: winky-three-hits var(--run) steps(1) both, winky-on-time var(--run) linear both; }
+.winky-runner.is-tiempo { --strip: url("/winky/tiempo.webp"); --shape: 440 / 546; --size: 360px; --wide: 68vw; --path: winky-on-time; --pivot: 50% 96%; --steps: winky-three-hits var(--run) steps(1) both; animation: winky-on-time var(--run) linear both; }
 @keyframes winky-three-hits {
-  0%, 46.2% { background-position: 0 0; }
-  23.1%, 69.3% { background-position: 33.333% 0; }
-  31.8%, 78% { background-position: 66.667% 0; }
-  40.4%, 86.7%, 100% { background-position: 100% 0; }
+  0%, 46.2% { transform: translateX(0); }
+  23.1%, 69.3% { transform: translateX(-25%); }
+  31.8%, 78% { transform: translateX(-50%); }
+  40.4%, 86.7%, 100% { transform: translateX(-75%); }
 }
 @keyframes winky-on-time {
   0% { transform: translate(calc(-50vw - 110%), -50%) rotate(-5deg); }
@@ -3113,12 +3122,12 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 }
 
 /* Pelea con el gato gordo: se miden, un manotazo cada uno, y terminan rodando hechos una bola. */
-.winky-runner.is-gato { --strip: url("/winky/gato.webp"); --shape: 560 / 320; --size: 540px; --wide: 94vw; --path: winky-scuffle; --pivot: 50% 54%; animation: winky-blows var(--run) steps(1) both, winky-scuffle var(--run) linear both; }
+.winky-runner.is-gato { --strip: url("/winky/gato.webp"); --shape: 560 / 320; --size: 540px; --wide: 94vw; --path: winky-scuffle; --pivot: 50% 54%; --steps: winky-blows var(--run) steps(1) both; animation: winky-scuffle var(--run) linear both; }
 @keyframes winky-blows {
-  0% { background-position: 0 0; }
-  28% { background-position: 33.333% 0; }
-  45% { background-position: 66.667% 0; }
-  52.5%, 100% { background-position: 100% 0; }
+  0% { transform: translateX(0); }
+  28% { transform: translateX(-25%); }
+  45% { transform: translateX(-50%); }
+  52.5%, 100% { transform: translateX(-75%); }
 }
 @keyframes winky-scuffle {
   0% { transform: translate(calc(-50vw - 110%), -50%); }
@@ -3142,3 +3151,32 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
   95% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
   100% { opacity: 0; transform: translate(-58%, -50%) scale(.75); }
 }
+
+/* Pedir la ubicación: máximo 5 clientes cada vez */
+.staff-app .ask-heading { margin: 20px 0 4px; font-size: 17px; }
+.ask-list { margin: 10px 0 0; padding: 0; list-style: none; border-top: 1px solid #ececef; }
+.ask-list li { border-bottom: 1px solid #ececef; overflow-wrap: anywhere; }
+.ask-list label { min-height: 56px; padding: 10px 0; display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.ask-list input { flex: none; width: 24px; height: 24px; accent-color: #8f0a1c; }
+.ask-list small { margin-top: 2px; display: block; color: #63636b; font-size: 13px; }
+.ask-list.is-done li { padding: 11px 0; display: flex; gap: 12px; color: #17603a; }
+.ask-send { width: 100%; margin-top: 16px; }
+
+/* Confirmar cuando se piden más de 3 hojas */
+.sure-sheets { margin: 14px 0 20px; padding: 0; display: grid; gap: 10px; list-style: none; }
+.sure-sheets li { padding: 12px 18px; display: flex; align-items: center; gap: 16px; border-radius: 16px; background: #f4f4f6; font-size: 18px; font-weight: 600; }
+.sure-sheets strong { min-width: 58px; font-size: 44px; line-height: 1; }
+.sure-sheets .is-many { background: #fbe5e7; color: #8f0a1c; }
+
+/* El pedido va de camino */
+.arriving { margin: 12px auto; width: min(100% - 28px, 1100px); padding: 16px 20px; display: flex; align-items: center; gap: 16px; border-radius: 20px; background: #111; color: #fff; font-size: 16px; line-height: 1.45; }
+.arriving > span:first-child { font-size: 34px; }
+.arriving strong { display: block; font-size: 18px; }
+.my-orders .arriving { width: 100%; }
+.staff-app .on-way { border: 2px solid #8f0a1c; }
+
+/* Cuadre: si entrega efectivo */
+.cash-question { margin: 0; padding: 0; display: flex; gap: 10px; border: 0; }
+.cash-question legend { margin-bottom: 10px; font-size: 17px; font-weight: 700; }
+.cash-question button { min-width: 96px; min-height: 52px; border: 2px solid #dcdce0; border-radius: 16px; background: #fff; color: #111; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+.cash-question button[aria-pressed="true"] { border-color: #8f0a1c; background: #8f0a1c; color: #fff; }

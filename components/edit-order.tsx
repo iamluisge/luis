@@ -98,7 +98,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
     }
     const result = data as { total: number; refund: number; repack: boolean };
     void askOrderNotices().then(() => window.dispatchEvent(new Event("winkel-orders")));
-    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos de clientes.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} Se le enviará la pre-factura nueva.`);
+    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos y depósitos.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} Se le enviará la pre-factura nueva.`);
   }
 
   return (

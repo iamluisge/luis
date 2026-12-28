@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Arriving from "@/components/arriving";
 import BankAccounts from "@/components/bank-accounts";
 import { VoucherField } from "@/components/delivery-fields";
 import MyPoints from "@/components/my-points";
@@ -154,6 +155,7 @@ export default function MyOrders({ t }: { t: Translate }) {
     <section className="my-orders">
       <MyPoints t={t} />
       <h3>{t("Mis pedidos")}</h3>
+      <Arriving t={t} />
       {credit > 0 && <p className="cart-price-note is-active" role="status">{t("Tienes {amount} a tu favor. Se descuentan solos en tu próximo pedido.", { amount: money(credit) })}</p>}
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}
       {orders?.length === 0 && <p>{t("Todavía no has hecho pedidos.")}</p>}

@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { after, NextResponse } from "next/server";
-import { cleanDay, locationText, publicSite } from "@/lib/deliveries";
+import { cleanDay, locationText, maxLocationAsk, publicSite } from "@/lib/deliveries";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures } from "@/lib/whaticket";
 import { queueWhatsApp, sendQueued } from "@/lib/whatsapp-queue";
@@ -25,7 +25,8 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null) as { orders?: unknown; driver?: unknown; day?: unknown } | null;
   const orders = Array.isArray(body?.orders) ? body.orders : [];
-  if (orders.length === 0 || orders.length > 300 || !orders.every(isId)) return jsonError("Elige los pedidos.", 400);
+  if (orders.length === 0 || !orders.every(isId)) return jsonError("Elige los pedidos.", 400);
+  if (orders.length > maxLocationAsk) return jsonError(`Elige máximo ${maxLocationAsk} clientes cada vez, para que WhatsApp no bloquee el número.`, 400);
   const driver = isId(body?.driver) ? body.driver : null;
   const day = typeof body?.day === "string" ? cleanDay(body.day) : "";
   if (!day) return jsonError("Escribe cuándo entregas, en pocas palabras y sin enlaces.", 400);

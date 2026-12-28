@@ -11,8 +11,16 @@ export type PrinterSetup = { printers: { name: string; ready: boolean }[]; chose
 export type PageSize = { width: number; height?: number; padding: number; dpi: number };
 export type PrintProblem = "OFFLINE" | "NOT_CHOSEN" | "FAILED";
 
+/** Lo último que contestó el programa: buscar las impresoras tarda, y al imprimir él mismo vuelve a comprobar la suya. */
+let known: PrinterSetup | null = null;
+
 /** null: el programa no está en este equipo. */
 export async function printerSetup(chosen?: Record<string, string>): Promise<PrinterSetup | null> {
+  known = await askSetup(chosen);
+  return known;
+}
+
+async function askSetup(chosen?: Record<string, string>): Promise<PrinterSetup | null> {
   try {
     if (chosen) await fetch(`${helper}/elegir`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chosen) });
     const response = await fetch(`${helper}/`, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
@@ -47,6 +55,24 @@ function loadFonts() {
   })();
   fonts.catch(() => { fonts = undefined; });
   return fonts.catch(() => "");
+}
+
+const images = new Map<string, Promise<string>>();
+function loadImage(url: string) {
+  let image = images.get(url);
+  if (!image) {
+    image = load(url).then((response) => response.blob()).then(dataUrl);
+    images.set(url, image);
+    image.catch(() => images.delete(url));
+  }
+  return image;
+}
+
+/** Se llama al abrir una pantalla que imprime: baja la letra y el logo, y busca la impresora, antes de que haga falta. */
+export function warmDirectPrint(pictures: string[]) {
+  void loadFonts();
+  for (const picture of pictures) void loadImage(new URL(picture, window.location.href).href).catch(() => {});
+  if (!known) void printerSetup();
 }
 
 function styles() {
@@ -89,7 +115,7 @@ async function drawPages(job: HTMLElement, size: PageSize) {
 
 async function draw(page: Element, className: string, css: string, { width, height, padding, dpi }: Required<PageSize>, zoom: number) {
   const copy = page.cloneNode(true) as HTMLElement;
-  await Promise.all([...copy.querySelectorAll("img")].map(async (image) => { image.src = await dataUrl(await (await load(image.src)).blob()); }));
+  await Promise.all([...copy.querySelectorAll("img")].map(async (image) => { image.src = await loadImage(image.src); }));
   const box = document.createElement("div");
   box.className = className;
   box.style.cssText = `position:static;box-sizing:border-box;width:${width * pxPerMm * zoom}px;padding:${padding * pxPerMm * zoom}px;background:#fff`;
@@ -119,7 +145,8 @@ async function draw(page: Element, className: string, css: string, { width, heig
 
 /** "browser": que imprima el navegador, porque aquí no está el programa. null: ya va saliendo. */
 export async function printDirect(kind: string, job: HTMLElement, size: PageSize): Promise<{ problem: PrintProblem; printer: string } | "browser" | null> {
-  const setup = await printerSetup();
+  const remembered = known?.chosen[kind] ? known : null;
+  const setup = remembered ?? await printerSetup();
   if (!setup) return "browser";
   const printer = setup.chosen[kind] ?? "";
   if (!printer) return { problem: "NOT_CHOSEN", printer };
@@ -132,6 +159,8 @@ export async function printDirect(kind: string, job: HTMLElement, size: PageSize
     return { problem: error === "OFFLINE" || error === "NOT_CHOSEN" ? error : "FAILED", printer };
   } catch (error) {
     console.error("No se pudo imprimir directo.", error);
+    // El programa se pudo cerrar después de haberlo encontrado.
+    if (remembered && !await printerSetup()) return "browser";
     return { problem: "FAILED", printer };
   }
 }

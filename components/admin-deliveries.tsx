@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { OnWayDialog, OnWayStrip } from "@/components/on-way";
+import RoutesToValidate from "@/components/routes-to-validate";
 import DangerNote from "@/components/danger-note";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
 import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
-import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, type AttemptReason, type Delivery } from "@/lib/deliveries";
+import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, tripOrder, type AttemptReason, type Delivery } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
 import { depositText, dueOf, invoiceName, itemName, money, shortDate } from "@/lib/orders";
 import { returnKinds } from "@/lib/returns";
@@ -34,6 +36,8 @@ export default function AdminDeliveries() {
   /** El que se acaba de entregar: se pregunta si le manda otra vez la factura. */
   const [finished, setFinished] = useState<{ id: string; number: number; invoice: number; customer: string; change: number; phone: string | null } | null>(null);
   const [sending, setSending] = useState("");
+  /** A quién le va a avisar que sale de camino. */
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [voucher, setVoucher] = useState<File | null>(null);
   const [signature, setSignature] = useState<File | null>(null);
   const [reason, setReason] = useState<AttemptReason | "">("");
@@ -52,7 +56,8 @@ export default function AdminDeliveries() {
       reportBackground("No se pudieron cargar las entregas.", error);
       setErrorMessage(loadFailed);
     } else {
-      setDeliveries(data as Delivery[]);
+      // Lo que no ha validado y firmado no se detalla.
+      setDeliveries(tripOrder((data as Delivery[]).filter((delivery) => delivery.dispatched !== false)));
       setErrorMessage((current) => current === loadFailed ? "" : current);
     }
     const { data: done, error: doneError } = await supabase.rpc("my_delivered_today");
@@ -70,10 +75,20 @@ export default function AdminDeliveries() {
     return () => window.clearInterval(timer);
   }, [canUse, load, waiting]);
 
+  // Desde «Organizar ruta» se llega directo al pedido que tocó.
+  const ready = deliveries !== null;
+  useEffect(() => {
+    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
+
   const outside = useMemo(() => deliveries && outsideRoute(savedStart() ?? palace, deliveries), [deliveries]);
 
   if (!canUse) return <p>Esta pantalla es para los delivery.</p>;
 
+  const canLeave = (delivery: Delivery) => delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt;
+  const leavingTo = deliveries?.find((delivery) => delivery.id === leaving);
+  /** El que toca ahora: ya vienen en el orden de la ruta. */
+  const next = deliveries?.find(canLeave);
   const current = deliveries?.find((delivery) => delivery.id === open?.id);
 
   /** Manda por WhatsApp la factura al teléfono registrado del cliente. */
@@ -97,6 +112,24 @@ export default function AdminDeliveries() {
       setErrorMessage(error instanceof Error && error.message ? error.message : "No se pudo enviar la factura. Inténtalo otra vez.");
     }
     setSending("");
+  }
+
+  /** El cliente no pudo recibir en su turno: pasa al final, para entregarle cuando el delivery vuelva a pasar. */
+  async function defer(delivery: Delivery, later: boolean) {
+    if (!supabase) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { error } = await supabase.rpc("defer_delivery", { p_order: delivery.id, p_later: later });
+    if (error) {
+      console.error("No se pudo cambiar el turno de la entrega.", error);
+      setErrorMessage("No se pudo cambiar el turno. Pulsa Actualizar e inténtalo otra vez.");
+    } else {
+      const following = later ? deliveries?.find((other) => other.id !== delivery.id && !other.deferred_at && !other.attempt) : undefined;
+      setNotice(later ? `${delivery.customer} queda para el retorno.${following ? ` Ahora sigue ${following.customer}.` : ""}` : `${delivery.customer} volvió a su turno.`);
+      await load();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    setBusy(false);
   }
 
   function start(delivery: Delivery, action: Action) {
@@ -166,13 +199,14 @@ export default function AdminDeliveries() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !open && !finished && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!deliveries && !errorMessage && <p>Cargando…</p>}
-      {deliveries?.some((delivery) => delivery.status === "packed" && delivery.dispatched === false) && <p className="staff-card voucher-warning" role="status"><strong>Tienes pedidos por validar.</strong> Pasa sus paquetes y firma antes de salir. <Link className="staff-button" href="/admin/despacho">Recibir pedidos</Link></p>}
-      {deliveries?.length === 0 && <p className="staff-card">No tienes pedidos por entregar.</p>}
-      {deliveries?.map((delivery) => {
+      <OnWayStrip deliveries={deliveries} driver={staff.name} onChange={load} />
+      <RoutesToValidate staffId={staff.id} refresh={deliveries} />
+      {deliveries?.length === 0 && <p className="staff-card">No tienes pedidos firmados por entregar.</p>}
+      {deliveries?.map((delivery, index) => {
         const due = dueOf(delivery);
         return (
-          <section className="staff-card delivery-card" key={delivery.id}>
-            <header><h2>{delivery.position !== null && <b className="stop-number">{delivery.position}</b>}N.º {delivery.number} · {delivery.customer}</h2><span className="staff-pill is-route">{delivery.route}</span></header>
+          <section className="staff-card delivery-card" id={delivery.id} key={delivery.id}>
+            <header><h2>{delivery.position !== null && !delivery.attempt && <b className="stop-number">{index + 1}</b>}N.º {delivery.number} · {delivery.customer}</h2><span className="staff-pill is-route">{delivery.route}</span></header>
             <p>{delivery.address}{delivery.note && <><br /><strong>Nota:</strong> {delivery.note}</>}</p>
             <p>
               {due === 0 ? <strong>Ya está pagado: no cobres nada</strong> : <><strong>Cobrar {money(due)}</strong> · {plans[delivery.payment_method]}</>}
@@ -190,8 +224,11 @@ export default function AdminDeliveries() {
             {delivery.returns.length > 0 && <div className="voucher-warning"><strong>Recoge esto al entregar:</strong><ul>{delivery.returns.flatMap((request) => request.items.map((item) => <li key={`${request.id}${item.variant_id}`}>{item.quantity} × <ItemPhoto variantId={item.variant_id} name={itemName(item)}>{itemName(item)}</ItemPhoto> · {returnKinds[request.kind].toLowerCase()} de la {invoiceName(request.invoice_number)}</li>))}</ul></div>}
             {delivery.pending_transfer !== null && <p className="voucher-warning" role="status">Transferencia de {money(Number(delivery.pending_transfer))} en revisión. No entregues hasta que administración la confirme.</p>}
             {delivery.rejected_reason !== null && delivery.pending_transfer === null && due > 0 && <p className="voucher-alert" role="alert"><strong>Administración rechazó la transferencia.</strong>{delivery.rejected_reason && ` Motivo: ${delivery.rejected_reason}.`} Sube otro comprobante o cobra en efectivo.</p>}
+            {index === 0 && delivery.position !== null && !delivery.attempt && <p className="voucher-good" role="status"><strong>Esta es la entrega que sigue.</strong></p>}
+            {delivery.deferred_at && !delivery.attempt && <p className="voucher-warning" role="status"><strong>Entregar al retorno.</strong> No pudo recibir cuando le tocaba: entrégale cuando vuelvas a pasar.</p>}
             {delivery.attempt && <p className="voucher-warning" role="status"><strong>No entregado: devuélvelo a la tienda</strong>. Lo reportaste el {shortDate(delivery.attempt.created_at)}. {attemptText(delivery.attempt)}. Saldrá de tu lista cuando la tienda confirme que lo recibió. Si el cliente aparece antes, todavía puedes entregarlo.</p>}
             <div className="staff-form-buttons">
+              {canLeave(delivery) && !delivery.on_way_at && <button className={`staff-button${index === 0 ? "" : " is-light"}`} type="button" onClick={() => setLeaving(delivery.id)}>🚚 Salir de camino</button>}
               {delivery.status !== "packed" ? <span className="staff-pill">Todavía se está preparando</span> : delivery.dispatched === false ? <Link className="staff-button" href="/admin/despacho">Valida y firma para recibirlo</Link> : delivery.pending_transfer === null && <>
                 <button className="staff-button" type="button" onClick={() => start(delivery, "cash")}>{due === 0 ? "Entregar pedido" : "Cobrar y entregar"}</button>
                 {due > 0 && <button className="staff-button is-light" type="button" onClick={() => start(delivery, "transfer")}>Pagó por transferencia</button>}
@@ -199,6 +236,7 @@ export default function AdminDeliveries() {
               {delivery.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(delivery)}>{sending === delivery.id ? "Enviando…" : "Enviar factura"}</button>}
               <a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Cómo llegar</a>
               <WriteCustomer delivery={delivery} />
+              {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void defer(delivery, !delivery.deferred_at)}>{delivery.deferred_at ? "Volver a su turno" : "Entregar al retorno"}</button>}
               {delivery.status === "packed" && delivery.dispatched !== false && !delivery.attempt && <button className="staff-button is-failed" type="button" onClick={() => start(delivery, "failed")}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" /></svg>No entregado</button>}
             </div>
           </section>
@@ -220,15 +258,19 @@ export default function AdminDeliveries() {
         </section>
       )}
 
-      {finished && !open && (
+      {leavingTo && !open && <OnWayDialog key={leavingTo.id} delivery={leavingTo} driver={staff.name} onClose={() => setLeaving(null)} onChange={load} />}
+
+      {finished && !open && !leavingTo && (
         <div className="staff-dialog">
           <div role="dialog" aria-modal="true" aria-labelledby="finished-title">
             <h2 id="finished-title">✓ Pedido N.º {finished.number} entregado</h2>
             <p>{finished.customer} · Factura {invoiceName(finished.invoice)}</p>
             {finished.change > 0 && <p className="cash-change is-enough">Devuélvele al cliente <strong>{money(finished.change)}</strong></p>}
             {finished.phone ? <p>¿Quieres enviarle la factura otra vez por WhatsApp? No es obligatorio: el cliente ya la tiene.</p> : <p>Este cliente no tiene teléfono registrado: no se le puede enviar la factura.</p>}
+            {next && <p className="voucher-good">Sigue <strong>{next.customer}</strong>, N.º {next.number}.</p>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons">
+              {next && <button className="staff-button" type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); setLeaving(next.id); }}>🚚 Salir de camino al próximo</button>}
               {finished.phone && <button className="staff-button" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(finished)}>{sending ? "Enviando…" : "Sí, enviar factura"}</button>}
               <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); }}>{finished.phone ? "No, terminar" : "Terminar"}</button>
             </div>

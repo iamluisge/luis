@@ -34,7 +34,7 @@ const menu: MenuItem[] = [
   { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
   { label: "Buscar por foto", icon: "M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", href: "/admin/buscar", roles: ["seller"] },
   { label: "Winky puntos y cupones", icon: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4ZM10 9l4 6M10 9.5h.01M14 14.5h.01", href: "/admin/puntos" },
-  { label: "Pagos de clientes", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
+  { label: "Pagos y depósitos", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
   { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
   { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
   { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes esperando", href: "/admin/esperando", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Asignar pedidos al delivery", href: "/admin/despacho", roles: ["packer"] }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
@@ -206,11 +206,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const { data, error } = await client.rpc("order_counts");
       if (error) return reportBackground("No se pudieron contar los pedidos.", error);
       if (!active) return;
-      const counts = data as { confirmed?: number; payment_review?: number; due: number; transfers: number };
+      const counts = data as { confirmed?: number; payment_review?: number; due: number; transfers: number; deposits?: number };
       // Preparar los confirmados no le toca a la vendedora.
       setPendingOrders(packs ? counts.confirmed ?? 0 : 0);
       setDueOrders(counts.due);
-      setPaymentsToReview(counts.payment_review ?? 0);
+      setPaymentsToReview((counts.payment_review ?? 0) + (counts.deposits ?? 0));
       setTransfersToReview(counts.transfers);
       if (!isAdmin) return;
       const { count: failed, error: failedError } = await client.from("delivery_attempts").select("id", { count: "exact", head: true }).is("reviewed_at", null);

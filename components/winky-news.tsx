@@ -43,6 +43,8 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
   const [news, setNews] = useState<PriceNews[]>([]);
   const [guestNews, setGuestNews] = useState<PriceChange[]>([]);
   const [arrival, setArrival] = useState<Arrival | null>(null);
+  /** Terminó de hablar: ya se puede cerrar. */
+  const [heard, setHeard] = useState(false);
   const { talking, say, hush, audible } = useWinkyVoice(true);
   const actions = useRef({ onLook, onPrices });
   actions.current = { onLook, onPrices };
@@ -92,6 +94,7 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
     if (!mode) return;
     let active = true;
     setArrival(null);
+    setHeard(false);
     async function speak() {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const voice = fetchVoice({ news: mode, language }, data.session?.access_token);
@@ -112,7 +115,7 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
         }
       }
     }
-    speak().catch((error: unknown) => console.warn("No se pudo oír a Winky.", error));
+    speak().catch((error: unknown) => console.warn("No se pudo oír a Winky.", error)).finally(() => { if (active) setHeard(true); });
     return () => { active = false; hush(); };
   }, [audible, hush, language, mode, say, subject]);
 
@@ -129,13 +132,13 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
 
   if (!mode) return null;
   if (mode === "back") return (
-    <WinkyStage key={subject} arrival={arrival} talking={talking} title={t("¡Ya está disponible!")} text={t("Volvió lo que estabas esperando. Añádelo a tu carrito antes de que se agote.")}
-      list={<ul>{alerts.map((alert) => <li key={alert.id}><span><strong>{t(alert.product_name)}</strong>{[alert.color, alert.design, alert.size].filter(Boolean).map((text) => t(text)).join(" · ")}</span><button type="button" onClick={() => onSee(alert)}>{t("Ver producto")}</button></li>)}</ul>}>
+    <WinkyStage key={subject} arrival={arrival} talking={talking} done={heard} title={t("¡Ya está disponible!")} text={t("Volvió lo que estabas esperando. Añádelo a tu carrito antes de que se agote.")}
+      list={<ul>{alerts.map((alert) => <li key={alert.id}><span><strong>{t(alert.product_name)}</strong>{[alert.color, alert.design, alert.size].filter(Boolean).map((text) => t(text)).join(" · ")}</span>{heard && <button type="button" onClick={() => onSee(alert)}>{t("Ver producto")}</button>}</li>)}</ul>}>
       <button type="button" onClick={onCloseAlerts}>{t("Entendido")}</button>
     </WinkyStage>
   );
   return (
-    <WinkyStage key={subject} arrival={arrival} talking={talking} title={t(prices.length === 1 ? "Cambió un precio en tu carrito" : "Cambiaron precios en tu carrito")} text={t("Revísalo antes de finalizar tu pedido.")}
+    <WinkyStage key={subject} arrival={arrival} talking={talking} done={heard} title={t(prices.length === 1 ? "Cambió un precio en tu carrito" : "Cambiaron precios en tu carrito")} text={t("Revísalo antes de finalizar tu pedido.")}
       list={<ul>{prices.map((change) => <li key={change.product_id}><span><strong>{t(change.product_name)}</strong>{change.offer_kind && <em>{t(offerNames[change.offer_kind])}</em>}</span><span className="winky-price"><del>{formatPrice(Number(change.old_price))}</del><b>{formatPrice(Number(change.new_price))}</b></span></li>)}</ul>}>
       <button className="is-main" type="button" onClick={() => { void closePrices(); onCart(); }}>{t("Ver mi carrito")}</button>
       <button type="button" onClick={() => void closePrices()}>{t("Entendido")}</button>

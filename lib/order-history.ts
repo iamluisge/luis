@@ -52,6 +52,8 @@ function entryText(entry: HistoryEntry): string {
     case "assigned": return detail.to ? `Asignó el pedido a ${text(detail.to)}${detail.from ? `; antes lo tenía ${text(detail.from)}` : ""}` : `Le quitó el pedido a ${text(detail.from) || "el delivery"}`;
     case "package": return `Validó el paquete ${detail.position}`;
     case "dispatched": return `Firmó que recibió ${detail.packages ? `los paquetes (${detail.packages})` : "el pedido"} para entregarlo`;
+    case "deferred": return detail.later ? "No se pudo entregar en su turno: lo dejó para el retorno" : "Lo volvió a poner en su turno de la ruta";
+    case "on_way": return `Salió de camino a entregarlo${detail.minutes ? `, a unos ${detail.minutes} minutos` : ""}`;
     case "undelivered": return `No pudo entregarlo: ${[from(attemptReasons, detail.reason), text(detail.text)].filter(Boolean).join(". ")}`;
     case "came_back": return `Recibió de vuelta en la tienda el pedido que tenía ${text(detail.driver) || "el delivery"}`;
     case "attempt_reviewed": return "Revisó por qué no se entregó";

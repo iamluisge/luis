@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { OnWayStrip } from "@/components/on-way";
+import RoutesToValidate from "@/components/routes-to-validate";
 import DangerNote from "@/components/danger-note";
 import LocationMap from "@/components/location-map";
 import RouteWatch from "@/components/route-watch";
 import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
-import { cleanDay, hereName, inCountry, locationText, longestDay, mapsLink, orderStops, outsideRoute, palace, parsePoint, placeOf, roadKm, routeLinks, savedStart, startKey, stopsPerLink, type Delivery, type Start } from "@/lib/deliveries";
+import { cleanDay, hereName, inCountry, locationText, maxLocationAsk, longestDay, mapsLink, orderStops, outsideRoute, palace, parsePoint, placeOf, roadKm, routeLinks, savedStart, startKey, stopsPerLink, tripOrder, type Delivery, type Start } from "@/lib/deliveries";
 import { dueOf, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -50,6 +52,8 @@ export default function AdminDayRoute() {
   const [locating, setLocating] = useState(false);
   const [startError, setStartError] = useState("");
   const [asking, setAsking] = useState(false);
+  /** A quiénes se les va a pedir la ubicación ahora: máximo 5 cada vez. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [placing, setPlacing] = useState<Delivery | null>(null);
   const [placeText, setPlaceText] = useState("");
   const [start, setStart] = useState<Start | null>(null);
@@ -87,7 +91,8 @@ export default function AdminDayRoute() {
       reportBackground("No se pudieron cargar las entregas.", error);
       setErrorMessage(loadFailed);
     } else {
-      setDeliveries(data as Delivery[]);
+      // El delivery solo organiza lo que ya validó y firmó.
+      setDeliveries((data as Delivery[]).filter((delivery) => isAdmin || delivery.dispatched !== false));
       setErrorMessage((current) => current === loadFailed ? "" : current);
     }
   }, [driver, isAdmin, supabase]);
@@ -113,14 +118,17 @@ export default function AdminDayRoute() {
   if (!canUse) return <p>Esta pantalla es para los delivery y administración.</p>;
 
   const listed = groups.flatMap(([, group]) => group);
-  const chosen = listed.filter((delivery) => !skipped.has(delivery.id));
+  // Lo reportado como no entregado vuelve a la tienda: no entra en la ruta.
+  const chosen = listed.filter((delivery) => !skipped.has(delivery.id) && !delivery.attempt);
   const outsideIds = new Map((outside?.stops ?? []).map((stop) => [stop.delivery.id, stop]));
   /** Lo que Winky todavía no ha preguntado. */
   const toWarn = outside && { ...outside, stops: outside.stops.filter(({ delivery }) => !kept.has(delivery.id)) };
-  const toAsk = chosen.filter((delivery) => delivery.latitude === null && delivery.phone);
-  const stops = (deliveries ?? []).filter((delivery) => delivery.position !== null);
+  // Quien no ha mandado su ubicación sigue en la lista hasta que llegue: primero a quien todavía no se le ha pedido.
+  const missing = chosen.filter((delivery) => delivery.latitude === null).sort((a, b) => (a.requested_at ?? "").localeCompare(b.requested_at ?? ""));
+  const received = chosen.filter((delivery) => delivery.latitude !== null);
+  const toAsk = missing.filter((delivery) => delivery.phone && picked.has(delivery.id)).slice(0, maxLocationAsk);
+  const stops = tripOrder((deliveries ?? []).filter((delivery) => delivery.position !== null && !delivery.attempt));
   const places = stops.map(placeOf);
-  const located = chosen.filter((delivery) => delivery.latitude !== null).length;
   // Cambia cuando llega o se corrige una ubicación de la ruta ya organizada.
   const placesKey = (list: Delivery[]) => list.map((delivery) => `${delivery.id}${delivery.latitude}${delivery.longitude}`).sort().join();
   const outdated = organized !== "" && organized !== placesKey((deliveries ?? []).filter((delivery) => organized.includes(delivery.id)));
@@ -212,7 +220,8 @@ export default function AdminDayRoute() {
       });
       const result = await response.json() as { sent?: number; error?: string };
       if (!response.ok) throw new Error(result.error);
-      setNotice(result.sent === 1 ? "Se está enviando 1 mensaje. La ubicación aparecerá aquí sola." : `${result.sent} mensajes en fila: salen de uno en uno, 5 cada 5 minutos, para que WhatsApp no bloquee el número. Las ubicaciones aparecerán aquí solas.`);
+      setPicked(new Set());
+      setNotice(result.sent === 1 ? "Se está enviando 1 mensaje. La ubicación aparecerá aquí sola." : `${result.sent} mensajes en fila: salen de uno en uno. Las ubicaciones aparecerán aquí solas. Ya puedes elegir otros ${maxLocationAsk}.`);
       await load();
     } catch (error) {
       setErrorMessage(error instanceof Error && error.message ? error.message : "No se pudieron enviar los mensajes.");
@@ -252,11 +261,16 @@ export default function AdminDayRoute() {
     setBusy(true);
     setNotice("");
     setErrorMessage("");
-    const mapped = list.flatMap((delivery) => { const place = placeOf(delivery); return place ? [{ delivery, place }] : []; });
+    // Si solo quedan las del retorno, ya le toca a cada una: se ordenan como las demás.
+    const returning = list.every((delivery) => delivery.deferred_at);
+    if (returning) await Promise.all(list.map((delivery) => supabase.rpc("defer_delivery", { p_order: delivery.id, p_later: false })));
+    const later = returning ? [] : list.filter((delivery) => delivery.deferred_at);
+    const mapped = list.filter((delivery) => !later.includes(delivery)).flatMap((delivery) => { const place = placeOf(delivery); return place ? [{ delivery, place }] : []; });
     const order = [
       ...orderStops(from, mapped.map(({ place }) => place), far).map((index) => mapped[index].delivery),
       // Sin provincia no hay cómo ubicarlos: van al final.
-      ...list.filter((delivery) => !placeOf(delivery)),
+      ...list.filter((delivery) => !placeOf(delivery) && !later.includes(delivery)),
+      ...later,
     ];
     const { error } = await supabase.rpc("save_route", { p_orders: order.map((delivery) => delivery.id), p_driver: driver || null });
     if (error) {
@@ -266,6 +280,21 @@ export default function AdminDayRoute() {
       setOrganized(placesKey(list));
       await load();
       window.setTimeout(() => document.getElementById("route-stops")?.scrollIntoView({ behavior: "smooth" }), 100);
+    }
+    setBusy(false);
+  }
+
+  async function defer(delivery: Delivery, later: boolean) {
+    if (!supabase) return;
+    setBusy(true);
+    setErrorMessage("");
+    const { error } = await supabase.rpc("defer_delivery", { p_order: delivery.id, p_later: later });
+    if (error) {
+      console.error("No se pudo cambiar el turno de la entrega.", error);
+      setErrorMessage("No se pudo cambiar el turno. Pulsa Actualizar e inténtalo otra vez.");
+    } else {
+      setNotice(later ? `${delivery.customer} queda para el retorno: pasó al final de tu ruta.` : `${delivery.customer} volvió a su turno.`);
+      await load();
     }
     setBusy(false);
   }
@@ -292,8 +321,10 @@ export default function AdminDayRoute() {
           <label className="staff-field">Delivery<select value={driver} onChange={(event) => { setDeliveries(null); setSkipped(new Set(readDecided().removed)); setOrganized(""); setNotice(""); setErrorMessage(""); setDriver(event.target.value); }}><option value="" disabled>Elige el delivery</option>{drivers.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
         </section>
       )}
+      {!isAdmin && <OnWayStrip deliveries={deliveries} driver={staff.name} onChange={load} />}
+      {!isAdmin && <RoutesToValidate staffId={staff.id} refresh={deliveries} />}
       {!deliveries && !errorMessage && (!isAdmin || driver) && <p>Cargando…</p>}
-      {deliveries?.length === 0 && <p className="staff-card">No hay pedidos asignados por entregar.</p>}
+      {deliveries?.length === 0 && <p className="staff-card">{isAdmin ? "No hay pedidos asignados por entregar." : "No tienes pedidos firmados por entregar."}</p>}
       {toWarn && toWarn.stops.length > 0 && !asking && !placing && <RouteWatch found={toWarn} busy={busy} onRemove={() => decide(toWarn.stops.map(({ delivery }) => delivery.id), true)} onKeep={() => decide(toWarn.stops.map(({ delivery }) => delivery.id), false)} />}
       {outside && <DangerNote>
         <strong>{outside.stops.length === 1 ? "1 cliente está fuera de ruta" : `${outside.stops.length} clientes están fuera de ruta`}</strong>
@@ -334,14 +365,33 @@ export default function AdminDayRoute() {
 
           <section className="staff-card">
             <h2>2. Pide la ubicación</h2>
-            <p>{chosen.length === 0 ? "No llevas ninguna entrega." : `${located} de ${chosen.length} ya tienen ubicación.`}</p>
+            <p>{chosen.length === 0 ? "No llevas ninguna entrega." : `${received.length} de ${chosen.length} ya mandaron su ubicación.`}</p>
             <div className="route-choose">
               <label>¿Cuándo entregas?<select value={when} onChange={(event) => setWhen(event.target.value as When)}><option value="hoy">Hoy</option><option value="mañana">Mañana</option><option value="fecha">Elegir un día</option><option value="texto">Escribirlo yo</option></select></label>
               {when === "fecha" && <label>¿Qué día?<input type="date" min={storeDate()} value={date} onChange={(event) => setDate(event.target.value)} /></label>}
               {when === "texto" && <label className="is-wide">Escríbelo como lo leerá el cliente<input type="text" maxLength={longestDay} placeholder="Por ejemplo: el viernes en la tarde" value={dayText} onChange={(event) => setDayText(event.target.value)} /></label>}
-              <button className="staff-button" type="button" disabled={busy || !day || toAsk.length === 0} onClick={() => setAsking(true)}>Pedir ubicación por WhatsApp ({toAsk.length})</button>
             </div>
             {(when === "fecha" || when === "texto") && <p role="status">{day ? <>El cliente leerá: «Tu pedido sale para entrega <strong>{day}</strong>».</> : when === "fecha" ? "Elige el día." : "Escribe cuándo entregas, sin enlaces."}</p>}
+            {missing.length > 0 && <>
+              <h3 className="ask-heading">Falta la ubicación ({missing.length})</h3>
+              <p>Elige hasta {maxLocationAsk} clientes cada vez, para que WhatsApp no bloquee el número. Cuando envíes, eliges otros {maxLocationAsk}. Cada uno sigue aquí hasta que llegue su ubicación.</p>
+              <ul className="ask-list">
+                {missing.map((delivery) => {
+                  const on = toAsk.includes(delivery);
+                  return (
+                    <li key={delivery.id}><label>
+                      <input type="checkbox" checked={on} disabled={busy || !delivery.phone || (!on && toAsk.length >= maxLocationAsk)} onChange={() => setPicked(new Set(on ? toAsk.filter((other) => other !== delivery).map(({ id }) => id) : [...toAsk.map(({ id }) => id), delivery.id]))} />
+                      <span><strong>{delivery.customer} · N.º {delivery.number}</strong><small>{!delivery.phone ? "No tiene teléfono registrado" : delivery.requested_at ? `Pedida el ${shortDate(delivery.requested_at)}. Todavía no la manda.` : "No se le ha pedido"}</small></span>
+                    </label></li>
+                  );
+                })}
+              </ul>
+              <button className="staff-button ask-send" type="button" disabled={busy || !day || toAsk.length === 0} onClick={() => setAsking(true)}>{toAsk.length === 0 ? "Elige los clientes" : `Pedir ubicación por WhatsApp (${toAsk.length} de ${maxLocationAsk})`}</button>
+            </>}
+            {received.length > 0 && <>
+              <h3 className="ask-heading">Ya mandaron su ubicación ({received.length})</h3>
+              <ul className="ask-list is-done">{received.map((delivery) => <li key={delivery.id}><span aria-hidden="true">✓</span><strong>{delivery.customer} · N.º {delivery.number}</strong></li>)}</ul>
+            </>}
           </section>
 
           <section className="staff-card">
@@ -384,8 +434,8 @@ export default function AdminDayRoute() {
             {stops.map((delivery, index) => (
               <li key={delivery.id}>
                 <b className={`stop-number${places[index]?.exact ? "" : " is-approximate"}`}>{index + 1}</b>
-                <span><strong>{delivery.customer} · N.º {delivery.number}</strong><small>{delivery.address}</small><small>{dueOf(delivery) === 0 ? "Ya está pagado" : `Cobrar ${money(dueOf(delivery))}`}{legs[index] >= 1 && ` · a unos ${Math.round(legs[index])} km de la anterior`}{!places[index]?.exact && " · ubicación aproximada"}</small></span>
-                <span className="staff-form-buttons"><a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Llevarme</a><WriteCustomer delivery={delivery} /></span>
+                <span><strong>{delivery.customer} · N.º {delivery.number}</strong><small>{delivery.address}</small><small>{dueOf(delivery) === 0 ? "Ya está pagado" : `Cobrar ${money(dueOf(delivery))}`}{legs[index] >= 1 && ` · a unos ${Math.round(legs[index])} km de la anterior`}{!places[index]?.exact && " · ubicación aproximada"}</small>{delivery.deferred_at ? <span className="staff-pill">Entregar al retorno</span> : index === 0 && <span className="staff-pill is-done">Sigue esta</span>}</span>
+                <span className="staff-form-buttons"><a className="staff-button is-light" href={mapsLink(delivery)} target="_blank" rel="noreferrer">Llevarme</a><WriteCustomer delivery={delivery} />{!isAdmin && <Link className="staff-button is-light" href={`/admin/entregas#${delivery.id}`}>Entregar o reportar</Link>}{delivery.status === "packed" && delivery.dispatched !== false && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void defer(delivery, !delivery.deferred_at)}>{delivery.deferred_at ? "Volver a su turno" : "Entregar al retorno"}</button>}</span>
               </li>
             ))}
           </ol>

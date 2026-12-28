@@ -37,6 +37,11 @@ export type Delivery = {
   requested_at: string | null;
   /** Lugar en la ruta organizada. */
   position: number | null;
+  /** No pudo recibir en su turno: se le entrega cuando el delivery vuelva a pasar. */
+  deferred_at?: string | null;
+  /** Salió hacia este cliente, y a qué hora llega más o menos. */
+  on_way_at?: string | null;
+  eta_at?: string | null;
   /** Ya validó sus paquetes y firmó que lo recibió. */
   dispatched?: boolean;
   latitude: number | null;
@@ -53,6 +58,15 @@ export type Delivery = {
 };
 
 export const attemptText = (attempt: Attempt) => [attemptReasons[attempt.reason], attempt.detail].filter(Boolean).join(": ");
+
+/**
+ * El orden de las entregas que quedan: primero las que siguen, después las del retorno y al final las que vuelven a la tienda.
+ * Al retornar se pasa primero por la última que se dejó.
+ */
+export function tripOrder(deliveries: Delivery[]) {
+  const turn = (delivery: Delivery) => delivery.attempt ? 2 : delivery.deferred_at ? 1 : 0;
+  return [...deliveries].sort((first, second) => turn(first) - turn(second) || (turn(first) === 1 ? second.deferred_at!.localeCompare(first.deferred_at!) : 0));
+}
 
 /** El punto que mandó el cliente o, si falta, el aproximado de su municipio. */
 export function placeOf({ latitude, longitude, province, municipality }: Pick<Delivery, "latitude" | "longitude" | "province" | "municipality">): (Point & { exact: boolean }) | null {
@@ -249,3 +263,19 @@ export const cleanDay = (text: string) => {
 };
 export const locationText = (name: string, number: number, day: string, token: string) =>
   `Hola, ${name}. Somos Winkel. Tu pedido N.º ${number} sale para entrega ${day}. Toca este enlace y envíanos la ubicación donde lo vas a recibir, para llegar más rápido: ${publicSite()}/ubicacion/${token}`;
+
+/** Minutos que tarda en llegar, de 5 en 5: despacio dentro de la ciudad y más rápido por carretera. */
+export function arrivalMinutes(from: Point, to: Point) {
+  const km = roadKm(from, to);
+  return Math.max(5, Math.ceil((3 + Math.min(km, 8) * 3 + Math.max(0, km - 8) * 1.2) / 5) * 5);
+}
+/** Ya termina en punto: «3:40 p. m.» */
+export const clockTime = (at: string) => new Intl.DateTimeFormat("es-DO", { hour: "numeric", minute: "2-digit", timeZone: "America/Santo_Domingo" }).format(new Date(at));
+/** Lo manda el delivery desde su propio WhatsApp. Dice cuánto falta, nunca por dónde va. */
+export function onWayText(name: string, driver: string, number: number, eta: string | null) {
+  const minutes = eta ? Math.max(5, Math.ceil((new Date(eta).getTime() - Date.now()) / 300_000) * 5) : null;
+  return `Hola, ${name}. Soy ${driver}, del delivery de Winkel. Ya voy de camino a llevarle su pedido N.º ${number}.${minutes && eta ? ` Tiempo estimado de llegada: ${minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} minutos`}, cerca de las ${clockTime(eta)}` : ""} Por favor, esté pendiente.`;
+}
+
+/** Para que WhatsApp no bloquee el número, la ubicación se pide a pocos clientes cada vez. */
+export const maxLocationAsk = 5;
