@@ -124,7 +124,7 @@ export const bark = { bark: true, source: barkFile };
 /** Lo que dice al llegar, en el idioma de quien la oye, y sus dibujos: se bajan antes para que empiecen juntos. */
 async function loadArrival(arrival: Arrival) {
   const language = chosenLanguage();
-  const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"] }[arrival as string] ?? [arrival];
+  const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
   const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
     arrival === "moto" || arrival === "hombro" ? sung(arrival, language, recorded) : recorded(),

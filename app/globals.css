@@ -3629,8 +3629,6 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 }
 /* En la tienda no sale ningún cuadro: se queda tocando y, al dar el mensaje, mueve la boca. */
 @keyframes winky-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
-.winky-stage.is-party { background: radial-gradient(70% 60% at 50% 45%, #1b2f8fcc, #07071af2); cursor: pointer; }
-.winky-stage.is-party > strong { position: absolute; left: 50%; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom))); width: max-content; max-width: calc(100vw - 32px); padding: 16px 28px; border-radius: 999px; background: linear-gradient(100deg, #e5122d, #7a1bff 52%, #1e6bff); box-shadow: 0 0 40px #7a1bff99; color: #fff; font-size: clamp(20px, 5vw, 30px); text-align: center; translate: -50% 0; animation: winky-late-in .5s cubic-bezier(.3, 1.5, .5, 1) .9s both; }
 .winky-fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .firework { position: absolute; width: 0; height: 0; pointer-events: none; }
 .firework b { --a: hsl(var(--hue) 100% 65%); --b: hsl(calc(var(--hue) + 50) 100% 72%); width: 7px; height: 7px; margin: -3.5px; position: absolute; border-radius: 50%; opacity: 0; box-shadow: 0 -90px var(--a), 45px -78px var(--b), 78px -45px var(--a), 90px 0 var(--b), 78px 45px var(--a), 45px 78px var(--b), 0 90px var(--a), -45px 78px var(--b), -78px 45px var(--a), -90px 0 var(--b), -78px -45px var(--a), -45px -78px var(--b); animation: firework 1.5s cubic-bezier(.12, .7, .3, 1) var(--at) both; }
@@ -3759,3 +3757,71 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .used-payment p { margin: 0; line-height: 1.45; }
 .used-payment .is-whatsapp { width: 100%; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: linear-gradient(120deg, #0b7a3e, #12a150); color: #fff; font-weight: 700; text-align: center; text-decoration: none; }
 .staff-app .repeated-photo, .staff-app .expense-form > .staff-error { margin: 12px 0 0; padding: 14px 16px; border: 2px solid #c81e33; border-radius: 14px; background: #fff1f2; color: #8f0a1c; font-size: 16px; font-weight: 600; line-height: 1.45; }
+/* Margaret, la más barrial: camina como en pasarela, pisando fuerte; se baja los lentes, se presenta y se ríe. */
+.winky-runner.is-margaret { --strip: url("/winky/margaret.webp"); --shape: 440 / 535; --size: 420px; --wide: 58vw; left: calc(50% - min(150px, 19vw)); --beat: 1.2s; --pivot: 50% 96%; --steps: margaret-poses var(--run) steps(1) both; animation: margaret-strut var(--run) linear both; }
+@keyframes margaret-poses { 0%, 5.8%, 12.6%, 19.4%, 26.3% { transform: translateX(0); } 3.4%, 10.2%, 17%, 23.9%, 30.7% { transform: translateX(-25%); } 34%, 52%, 63% { transform: translateX(-50%); } 45%, 58%, 68%, 100% { transform: translateX(-75%); } }
+@keyframes margaret-strut {
+  0% { transform: translate(calc(-50vw - 110%), -53%) rotate(-3deg); }
+  3.4% { transform: translate(calc(-40vw - 98%), -49%) rotate(-2deg) scale(1.07, .92); }
+  4.7%, 5.8% { transform: translate(calc(-40vw - 98%), -50%) rotate(-2deg); }
+  8.0% { transform: translate(calc(-35vw - 92%), -56%) rotate(3deg) scale(.98, 1.03); }
+  10.2% { transform: translate(calc(-30vw - 86%), -49%) rotate(2deg) scale(1.07, .92); }
+  11.5%, 12.6% { transform: translate(calc(-30vw - 86%), -50%) rotate(2deg); }
+  14.8% { transform: translate(calc(-25vw - 80%), -56%) rotate(-3deg) scale(.98, 1.03); }
+  17% { transform: translate(calc(-20vw - 74%), -49%) rotate(-2deg) scale(1.07, .92); }
+  18.3%, 19.4% { transform: translate(calc(-20vw - 74%), -50%) rotate(-2deg); }
+  21.6% { transform: translate(calc(-15vw - 68%), -56%) rotate(3deg) scale(.98, 1.03); }
+  23.9% { transform: translate(calc(-10vw - 62%), -49%) rotate(2deg) scale(1.07, .92); }
+  25.2%, 26.3% { transform: translate(calc(-10vw - 62%), -50%) rotate(2deg); }
+  28.5% { transform: translate(calc(-5vw - 56%), -56%) rotate(-3deg) scale(.98, 1.03); }
+  30.7% { transform: translate(calc(0vw - 50%), -49%) rotate(-2deg) scale(1.07, .92); }
+  32.0%, 33.1% { transform: translate(calc(0vw - 50%), -50%) rotate(-2deg); }
+  37%, 43%, 49%, 55%, 61% { transform: translate(-51%, -50%) rotate(-2deg) scale(1.02); }
+  40%, 46%, 52%, 58%, 64% { transform: translate(-49%, -51%) rotate(2deg) scale(1.05); }
+  68% { transform: translate(-50%, -49%) scale(1.1, 1); }
+  71%, 77%, 83% { transform: translate(-50%, -52%) rotate(-2deg) scale(1.1); }
+  74%, 80%, 88% { transform: translate(-50%, -50%) rotate(1deg) scale(1.1, 1.07); }
+  90% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(.8); }
+}
+/* Winky la mira pasar, muda del asombro. */
+.winky-watcher { --strip: url("/winky/mirona.webp"); --steps: watcher-poses var(--run) steps(1) both; width: min(250px, 36vw); aspect-ratio: 440 / 608; position: absolute; left: calc(50% + min(75px, 13vw)); bottom: calc(50% - .608 * min(420px, 58vw)); pointer-events: none; transform-origin: 40% 100%; animation: watcher-stare var(--run) linear both; }
+@keyframes watcher-poses { 0% { transform: translateX(0); } 12%, 45% { transform: translateX(-25%); } 26%, 68% { transform: translateX(-50%); } 56%, 84%, 100% { transform: translateX(-75%); } }
+@keyframes watcher-stare {
+  0% { opacity: 0; transform: translateY(30%) scale(.7); }
+  3% { opacity: 1; transform: translateY(0) scale(1.04, .97); }
+  5%, 11.9%, 15%, 25.9%, 30%, 44.9%, 48%, 55.9%, 59%, 67.9%, 72%, 83.9%, 87%, 90% { opacity: 1; transform: none; }
+  12.8%, 27%, 69% { transform: translateY(-9%) scale(.95, 1.08); }
+  45.8%, 56.8%, 84.8% { transform: translateY(-3%) scale(.98, 1.03); }
+  100% { opacity: 0; transform: translateY(10%) scale(.8); }
+}
+.winky-stage.is-speaking .winky-watcher { animation-play-state: paused; }
+.winky-gallery button > span:has(.winky-watcher) { grid-template-columns: auto auto; place-content: end center; align-items: end; }
+.winky-gallery .winky-watcher { width: 62px; position: relative; left: 0; bottom: 0; order: 1; animation: none; }
+.winky-gallery i.winky-runner.is-margaret { width: 98px; }
+@media (prefers-reduced-motion: reduce) { .winky-stage .winky-watcher { display: none; } }
+/* Al pasar el mouse por la foto, van saliendo los demás colores o diseños. */
+.card-slides { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.product-art .card-slides img { opacity: 0; transition: opacity .35s; }
+.product-art .card-slides img.is-shown { opacity: 1; }
+.card-slides > span { max-width: calc(100% - 130px); padding: 7px 13px; position: absolute; left: 12px; bottom: 12px; overflow: hidden; border-radius: 999px; background: #0f0f11d9; color: #fff; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; animation: fade-in .2s; }
+.card-slides small { margin-left: 4px; opacity: .75; font-size: 12px; font-weight: 500; }
+/* Estrenando el carrito: entra aburrida, le cae la funda en la cabeza, brinca y arranca en una rueda. */
+.cart-ride { position: fixed; z-index: 70; inset: 0; overflow: hidden; pointer-events: none; }
+.winky-runner.is-carrito { --strip: url("/winky/carrito.webp"); --shape: 440 / 646; --size: 330px; --wide: 62vw; --beat: 1.2s; --pivot: 40% 96%; --steps: cart-ride-poses var(--run) steps(1) both; filter: drop-shadow(0 14px 22px #0006); animation: cart-ride var(--run) linear both; }
+@keyframes cart-ride-poses { 0% { transform: translateX(0); } 21% { transform: translateX(-25%); } 37% { transform: translateX(-50%); } 66%, 100% { transform: translateX(-75%); } }
+@keyframes cart-ride {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  6% { transform: translate(calc(-28vw - 80%), -50%) rotate(-1.5deg); }
+  12% { transform: translate(calc(-10vw - 60%), -50%) rotate(1.5deg); }
+  17%, 20.9% { transform: translate(-50%, -50%); }
+  21.5% { transform: translate(-50%, -47%) scale(1.1, .86); }
+  27% { transform: translate(-50%, -51%) scale(.97, 1.04); }
+  32%, 36.9% { transform: translate(-50%, -50%); }
+  42%, 54% { transform: translate(-50%, -60%) rotate(-4deg) scale(1.04); }
+  48%, 60% { transform: translate(-50%, -48%) rotate(3deg) scale(1.06, .95); }
+  66% { transform: translate(-58%, -50%) rotate(-9deg); }
+  72% { transform: translate(-62%, -50%) rotate(-14deg); }
+  76% { opacity: 1; transform: translate(-40%, -50%) rotate(-4deg) skewX(-8deg); }
+  96%, 100% { opacity: 1; transform: translate(calc(50vw + 30%), -50%) skewX(-14deg); }
+}

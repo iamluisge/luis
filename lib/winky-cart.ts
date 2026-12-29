@@ -27,12 +27,6 @@ export const emptyCartLines: Record<Language, string[]> = {
     "Gade se gratis, men mennen l lakay ou pi bon.",
   ],
 };
-/** Al poner lo primero en el carrito. */
-export const firstItemLines: Record<Language, string[]> = {
-  es: ["¡Se rompió el hielo! 🎉", "¡Ese carrito ya no está solo! 🎆", "¡Qué buen gusto tienes! 🥳", "¡Guardé el violín! 🎻", "¡Arrancó la fiesta! 🎇", "¡Uno adentro! ¿Quién dijo miedo? 🚀"],
-  en: ["The ice is broken! 🎉", "That cart isn't lonely anymore! 🎆", "You have great taste! 🥳", "I put the violin away! 🎻", "Let the party begin! 🎇", "One in! Who said fear? 🚀"],
-  ht: ["Glas la kase! 🎉", "Panye a pa poukont li ankò! 🎆", "Ala bon gou ou genyen! 🥳", "Mwen sere vyolon an! 🎻", "Fèt la kòmanse! 🎇", "Youn antre! Kiyès ki di pè? 🚀"],
-};
 export const orderSentText: Record<Language, string> = {
   es: "¡Misión cumplida! Tu pedido fue enviado con éxito. ¡Gracias por comprar en Winkel!",
   en: "Mission accomplished! Your order was sent successfully. Thank you for shopping at Winkel!",
@@ -40,8 +34,8 @@ export const orderSentText: Record<Language, string> = {
 };
 
 /** La próxima de una lista, en orden, para que nunca repita la anterior. Lo recuerda cada dispositivo. */
-export function nextTurn(list: "violin" | "fiesta") {
-  const key = `winkel-winky-${list}`;
+export function nextTurn() {
+  const key = "winkel-winky-violin";
   const turn = (Number(window.localStorage.getItem(key)) || 0) + 1;
   window.localStorage.setItem(key, String(turn));
   return turn;

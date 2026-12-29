@@ -3,17 +3,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Confetti } from "@/components/confetti";
 import WinkyFigure from "@/components/winky-figure";
-import { Firework } from "@/components/winky-fireworks";
+import WinkyFireworks, { Firework } from "@/components/winky-fireworks";
 import WinkyRunner from "@/components/winky-runner";
 import { arriveAndTalk, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
-import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
+import { arrivalMs } from "@/lib/winky-arrivals";
 
 const steps = [["📨", "Recibido"], ["📦", "Preparando"], ["🚚", "En camino"], ["🏠", "Entregado"]] as const;
 
-/** El pedido salió bien: Winky llega de una de sus maneras, y después sale la tarjeta. Se inclina con el dedo o el mouse, y donde la toquen revienta un fuego artificial. */
+const arrival = "fiesta";
+
+/** El pedido salió bien: Winky lo celebra con fuegos artificiales y confeti, y después sale la tarjeta. Se inclina con el dedo o el mouse, y donde la toquen revienta un fuego artificial. */
 export default function OrderSent({ order, total, arrives, inReview, language, onClose, onOrders, t }: { order: number; total: string; /** El día aproximado de entrega. */ arrives: string; inReview: boolean; language: Language; onClose: () => void; onOrders: () => void; t: Translate }) {
-  const [arrival, setArrival] = useState<Arrival | null>(null);
+  const [shown, setShown] = useState(false);
   const [sparks, setSparks] = useState<{ id: number; x: number; y: number }[]>([]);
   const { talking, say, hush, audible } = useWinkyVoice(true);
   const card = useRef<HTMLElement>(null);
@@ -21,12 +23,11 @@ export default function OrderSent({ order, total, arrives, inReview, language, o
 
   useEffect(() => {
     let active = true;
-    const coming = nextArrival();
-    arriveAndTalk({ arrival: coming, voice: () => fetchVoice({ cart: "sent", language }), active: () => active, audible, say, show: () => setArrival(coming) })
+    arriveAndTalk({ arrival, voice: () => fetchVoice({ cart: "sent", language }), active: () => active, audible, say, show: () => setShown(true) })
       .catch((error: unknown) => console.warn("No se pudo oír a Winky.", error));
     return () => { active = false; hush(); };
   }, [audible, hush, language, say]);
-  useEffect(() => { if (arrival) main.current?.focus({ preventScroll: true }); }, [arrival]);
+  useEffect(() => { if (shown) main.current?.focus({ preventScroll: true }); }, [shown]);
 
   function tilt(event: PointerEvent) {
     const box = card.current!.getBoundingClientRect();
@@ -38,12 +39,13 @@ export default function OrderSent({ order, total, arrives, inReview, language, o
     style.rotate = `${0.5 - y} ${x - 0.5} 0 ${Math.min(8, Math.hypot(x - 0.5, y - 0.5) * 12)}deg`;
   }
 
-  if (!arrival) return null;
+  if (!shown) return null;
   return (
     <div className="winky-stage order-sent" style={{ "--run": `${arrivalMs(arrival)}ms` } as CSSProperties} onPointerMove={tilt}
       onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("button")) setSparks((current) => [...current.slice(-5), { id: (current.at(-1)?.id ?? 0) + 1, x: event.clientX, y: event.clientY }]); }}>
+      <WinkyFireworks />
       <WinkyRunner arrival={arrival} />
-      <Confetti pops={[arrivalMs(arrival) * .6, arrivalMs(arrival)]} pourMs={arrivalMs(arrival) + 11_000} />
+      <Confetti pops={[650, arrivalMs(arrival) * .5, arrivalMs(arrival)]} pourMs={arrivalMs(arrival) + 11_000} />
       <section ref={card} role="alertdialog" aria-modal="true" aria-labelledby="order-sent-title" aria-describedby="order-sent-text">
         <div className="order-sent-core">
           <svg className="order-sent-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" /><circle cx="60" cy="60" r="52" /><path d="M37 62l16 16 31-34" /></svg>

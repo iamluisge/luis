@@ -28,6 +28,7 @@ import OrderSent from "@/components/order-sent";
 import WinkyNews from "@/components/winky-news";
 import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
+import CardSlides from "@/components/card-slides";
 import ColorCircle, { isSingleColor } from "@/components/color-circle";
 import { usedVoucher } from "@/lib/payments";
 import { compressPhoto } from "@/lib/photo";
@@ -680,6 +681,13 @@ export default function Storefront() {
     setSelectionByProduct((current) => ({ ...current, [product.id]: selectionFor(product, selection) }));
   }
 
+  /** Abre la ficha desde la foto, en el color o diseño que esté pasando por ella. */
+  function openFromPhoto(product: Product, kind: "color" | "design" | undefined, see: HTMLButtonElement) {
+    const name = see.parentElement?.querySelector<HTMLElement>("[data-shown]")?.dataset.shown;
+    if (kind && name) updateProductSelection(product, { [kind]: name });
+    openQuickView(product, see);
+  }
+
   function openQuickView(product: Product, trigger: HTMLButtonElement) {
     quickViewTriggerRef.current = trigger;
     setQuickViewQuantity(1);
@@ -845,6 +853,9 @@ export default function Storefront() {
     const selectedPhoto = colorPhotos[selection.photoIndex];
     const productImage = selectedPhoto?.url ?? productPhotos[product.id];
     const options = cardOptions(product);
+    // Al pasar el mouse por la foto van saliendo todos, empezando por el que ya se ve.
+    const first = Math.max(0, options.findIndex(({ kind, name }) => selection[kind] === name));
+    const slides = [...options.slice(first), ...options.slice(0, first)].map(({ name, photo }) => ({ name, label: t(name), url: photo.url }));
     const price = unitPrice(product, 1);
 
     return (
@@ -853,11 +864,12 @@ export default function Storefront() {
         <div className="product-art" onClick={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           const see = event.currentTarget.querySelector<HTMLButtonElement>(".card-see");
-          if (see) openQuickView(product, see);
+          if (see) openFromPhoto(product, options[0]?.kind, see);
         }}>
           {productImage
             ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
             : <span className="product-emoji">{product.emoji}</span>}
+          {slides.length > 1 && <CardSlides key={slides[0].name} slides={slides} />}
           {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
             ? <span className="product-badge is-exact">{t("El mismo artículo")}</span>
             : !best && <div className="product-badges">{badgesOf(product).map((badge) => <span className={`product-badge ${badgeStyles[badge]?.style ?? ""}`} key={badge}>{badgeStyles[badge]?.icon && <span aria-hidden="true">{badgeStyles[badge].icon}</span>}{t(badge)}</span>)}</div>}
@@ -870,7 +882,7 @@ export default function Storefront() {
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
-          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openQuickView(product, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
+          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openFromPhoto(product, options[0]?.kind, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
         </div>
         <div className="product-info">
           <div className="product-title-row"><h3>{t(product.name)}</h3></div>
@@ -1301,7 +1313,7 @@ export default function Storefront() {
       />
       {hasSession && <NewYear hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onDone={endNewYear} t={t} />}
       {customerCode && newYearDone && <OfferNews key={`ofertas-${customerCode}`} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onSee={() => { chooseSection(storeSections.find((section) => section.name === "Ofertas")!); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} t={t} />}
-      <CartWinky waiting={customerCode !== null && cartLoaded && itemCount === 0 && !justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} t={t} onShop={() => { chooseSection(storeSections[0]); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      <CartWinky waiting={hasSession && (customerCode ? cartLoaded : !pricesLoading) && itemCount === 0 && !justBought} filled={itemCount > 0 || justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} t={t} onShop={() => { chooseSection(storeSections[0]); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} />
       {placedOrder && <OrderSent key={placedOrder.number} order={placedOrder.number} total={formatPrice(placedOrder.total)} arrives={placedOrder.date ? longDay(placedOrder.date, language) : ""} inReview={placedOrder.inReview} language={language} onClose={closeCart} onOrders={() => { closeCart(); openAccount(); }} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">
