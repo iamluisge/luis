@@ -8,9 +8,11 @@ import type { Translate } from "@/lib/i18n";
 /** El nombre de un campo obligatorio, con su asterisco. */
 export const Must = ({ children }: { children: ReactNode }) => <span>{children} <i className="required-mark" aria-hidden="true">*</i></span>;
 
-type CustomerFieldsProps = { value: CustomerForm; onChange: (value: CustomerForm) => void; t: Translate };
+/** Los datos que le faltan a quien ya era cliente. La provincia incluye su municipio. */
+export type MissingField = "last_name" | "province" | "sector" | "address";
+type CustomerFieldsProps = { value: CustomerForm; onChange: (value: CustomerForm) => void; t: Translate; /** Si ya es cliente, solo se le pide lo que falta. */ missing?: MissingField[]; /** Lo que se dice debajo del teléfono. */ note?: ReactNode };
 
-export default function CustomerFields({ value, onChange, t }: CustomerFieldsProps) {
+export default function CustomerFields({ value, onChange, t, missing, note }: CustomerFieldsProps) {
   const set = (change: Partial<CustomerForm>) => onChange({ ...value, ...change });
 
   // Al pegar un número completo se separa solo; al escribir se aceptan 7 dígitos.
@@ -33,7 +35,8 @@ export default function CustomerFields({ value, onChange, t }: CustomerFieldsPro
         </label>
         <label><Must>{t("Teléfono (7 dígitos)")}</Must><input required type="tel" inputMode="numeric" autoComplete="tel-local" pattern="[0-9]{7}" title={t("Escribe los 7 dígitos del teléfono.")} placeholder="1234567" value={value.phoneNumber} onChange={(event) => setPhone(event.target.value)} /></label>
       </div>
-      <AddressFields value={value} onChange={set} t={t} />
+      {note}
+      <AddressFields value={value} onChange={set} t={t} missing={missing} />
     </>
   );
 }
@@ -42,17 +45,18 @@ const listOf = (names: readonly string[] = []) => names.map((name) => ({ id: nam
 
 export type AddressForm = Pick<CustomerForm, "province" | "municipality" | "sector" | "address">;
 
-export function AddressFields({ value, onChange: set, t }: { value: AddressForm; onChange: (change: Partial<AddressForm>) => void; t: Translate }) {
+export function AddressFields({ value, onChange: set, t, missing }: { value: AddressForm; onChange: (change: Partial<AddressForm>) => void; t: Translate; missing?: MissingField[] }) {
+  const asks = (field: MissingField) => !missing || missing.includes(field);
   return (
     <>
-      <SearchPicker label={<Must>{t("Provincia")}</Must>} name={t("Provincia")} options={listOf(provinces)} value={value.province}
+      {asks("province") && <><SearchPicker label={<Must>{t("Provincia")}</Must>} name={t("Provincia")} options={listOf(provinces)} value={value.province}
         placeholder={t("Elige la provincia")} searching={t("Escribe para buscar")} empty={t("No hay ninguna zona con ese nombre.")}
         onChange={(province) => set({ province, municipality: "" })} />
       <SearchPicker label={<Must>{t("Municipio o zona")}</Must>} name={t("Municipio o zona")} options={listOf(zones[value.province])} value={value.municipality} disabled={!value.province}
         placeholder={value.province ? t("Elige el municipio o zona") : t("Elige primero la provincia")} searching={t("Escribe para buscar")} empty={t("No hay ninguna zona con ese nombre.")}
-        onChange={(municipality) => set({ municipality })} />
-      <label><Must>{t("Sector o barrio")}</Must><input required minLength={2} maxLength={80} value={value.sector} onChange={(event) => set({ sector: event.target.value })} /></label>
-      <label><Must>{t("Dirección de entrega")}</Must><input required minLength={5} maxLength={250} autoComplete="street-address" value={value.address} onChange={(event) => set({ address: event.target.value })} /></label>
+        onChange={(municipality) => set({ municipality })} /></>}
+      {asks("sector") && <label><Must>{t("Sector o barrio")}</Must><input required minLength={2} maxLength={80} value={value.sector} onChange={(event) => set({ sector: event.target.value })} /></label>}
+      {asks("address") && <label><Must>{t("Dirección de entrega")}</Must><input required minLength={5} maxLength={250} autoComplete="street-address" value={value.address} onChange={(event) => set({ address: event.target.value })} /></label>}
     </>
   );
 }

@@ -3458,3 +3458,9 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .work-place button small { color: #6c6266; font-weight: 400; }
 .work-place button[aria-pressed="true"] { border-color: #7a1022; background: #fbeff1; }
 .work-place p { margin: 0; }
+
+/* Al crear la cuenta: si el teléfono ya es de un cliente. */
+.order-form .known-customer { margin: 0; padding: 12px 16px; border: 1px solid #a9dcbc; border-radius: 14px; background: #e9f8ef; color: #125c34; font-size: 14px; line-height: 1.45; }
+.order-form .known-customer.is-hint { border-color: #ead9dd; background: #faf4f5; color: #5c4a4f; }
+.order-form .known-customer.is-taken { border-color: #f0c3c9; background: #fdeef0; color: #8d1226; }
+.known-customer button { margin-top: 8px; padding: 8px 16px; display: block; border: 0; border-radius: 999px; background: #8d1226; color: #fff; font: inherit; font-weight: 700; }

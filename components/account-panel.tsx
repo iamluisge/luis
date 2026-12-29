@@ -8,7 +8,7 @@ import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount,
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
 import FaceAccess, { FaceIcon } from "@/components/face-access";
-import CustomerFields, { Must } from "@/components/customer-fields";
+import CustomerFields, { AddressFields, Must, type MissingField } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
@@ -24,6 +24,9 @@ const usernameErrors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ.",
 };
+
+/** Lo que se sabe del teléfono escrito: ya tiene cuenta, o ya era cliente y le faltan esos datos. */
+type Known = { phone: string; account?: true; missing?: MissingField[] };
 
 type AccountPanelProps = {
   open: boolean;
@@ -93,6 +96,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cancelledCode, setCancelledCode] = useState<CancelledCode | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
+  /** Ya entró con su código, pero le faltan estos datos. */
+  const [incomplete, setIncomplete] = useState<MissingField[] | null>(null);
+  const [known, setKnown] = useState<Known | null>(null);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -118,6 +124,19 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setConfirmPassword("");
     setBlockedField("");
   }, [mode]);
+
+  // Quien ya compraba en la tienda se reconoce por su teléfono: no se registra dos veces y solo llena lo que falta.
+  const typedPhone = (mode === "register" && !user) || (needsCode && !incomplete) ? customerPhone(customer) : null;
+  useEffect(() => {
+    if (!supabase || !typedPhone) return;
+    let active = true;
+    const timer = window.setTimeout(() => void supabase.rpc("known_customer", { p_phone: typedPhone }).then(({ data, error }) => {
+      // Sin respuesta se piden todos los datos, y al guardar tampoco se duplica.
+      if (error) console.warn("No se pudo comprobar el teléfono.", error);
+      if (active) setKnown(data && !error ? { ...data as Omit<Known, "phone">, phone: typedPhone } : null);
+    }), 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [supabase, typedPhone]);
 
   useEffect(() => {
     setRemember(shouldRememberSession());
@@ -159,7 +178,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         return;
       }
       if (!active) return;
-      const missingCode = !codeError && codeStatus === null && data?.role === "customer";
+      const { data: lacking } = data?.role === "customer" && codeStatus ? await supabase.rpc("my_missing_data") : { data: null };
+      if (!active) return;
+      const lacks = (lacking as MissingField[] | null)?.length ? lacking as MissingField[] : null;
+      setIncomplete(lacks);
+      const missingCode = data?.role === "customer" && ((!codeError && codeStatus === null) || lacks !== null);
       setNeedsCode(missingCode);
       if (missingCode) {
         const { data: account } = await supabase.auth.getUser();
@@ -252,6 +275,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     event.preventDefault();
     setBlockedField(event.currentTarget.id);
   };
+  const match = known && known.phone === typedPhone ? known : null;
+  const missing = incomplete ?? match?.missing;
+  const phoneNote = !typedPhone ? mode === "register" && !user && <p className="known-customer is-hint">{t("¿Ya comprabas con nosotros, también cuando éramos Yanges? Escribe el mismo teléfono de siempre y no tendrás que llenar todo otra vez.")}</p>
+    : match?.account ? <p className="known-customer is-taken" role="status"><strong>{t("Ese teléfono ya tiene una cuenta.")}</strong> {t("Entra con ella: no hace falta crear otra.")}{!user && <button type="button" onClick={() => { setMode("login"); setErrorMessage(""); }}>{t("Iniciar sesión")}</button>}</p>
+    : match?.missing && <p className="known-customer" role="status"><strong>{t("¡Ya eres cliente de Winkel! 🎉")}</strong> {match.missing.some((field) => field !== "last_name") ? t("Guardamos los datos que ya teníamos: solo completa los que faltan.") : t("Ya tenemos tu dirección: solo falta crear tu acceso.")}</p>;
   const typedByHand = { onCopy: block, onCut: block, onPaste: block, onDrop: block, onDragStart: block };
   const hintOf = (id: string) => blockedField === id ? t("Aquí no se puede copiar ni pegar. Escríbelo con el teclado.") : undefined;
 
@@ -265,7 +293,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     try {
       let normalizedEmail = mode === "login" ? loginEmail(email) : email.trim().toLowerCase();
       if (mode === "register") {
-        if ([customer.firstName, customer.lastName, customer.sector, customer.address].some((text) => text.trim().length < 2) || !customer.province || !customer.municipality) {
+        const asked = (field: MissingField, text: string) => !missing || missing.includes(field) ? text : "guardado";
+        if ([customer.firstName, customer.lastName, asked("sector", customer.sector), asked("address", customer.address), asked("province", customer.province), asked("province", customer.municipality)].some((text) => text.trim().length < 2)) {
           showError("Completa todos los datos marcados con asterisco.");
           return;
         }
@@ -307,10 +336,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               first_name: customer.firstName.trim(),
               last_name: customer.lastName.trim(),
               phone,
-              province: customer.province,
-              municipality: customer.municipality,
-              sector: customer.sector.trim(),
-              address: customer.address.trim(),
+              // Lo que ya estaba guardado no se manda.
+              ...(customer.province && customer.municipality && { province: customer.province, municipality: customer.municipality }),
+              ...(customer.sector.trim() && { sector: customer.sector.trim() }),
+              ...(customer.address.trim() && { address: customer.address.trim() }),
               ...(wanted && { username: wanted }),
             },
           },
@@ -477,7 +506,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     event.preventDefault();
     if (!supabase) return;
     const phone = customerPhone(customer);
-    if (!phone) {
+    if (!phone && !incomplete) {
       showError(activationErrors.INVALID_PHONE);
       return;
     }
@@ -488,7 +517,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       const { error } = await supabase.rpc("activate_my_customer", {
         p_first_name: customer.firstName.trim(),
         p_last_name: customer.lastName.trim(),
-        p_phone: phone,
+        p_phone: phone ?? "",
         p_province: customer.province,
         p_municipality: customer.municipality,
         p_sector: customer.sector.trim(),
@@ -496,6 +525,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       });
       if (error) throw error;
       setNeedsCode(false);
+      setIncomplete(null);
       setNotice("¡Listo! Tu código de cliente está activo. Ya puedes hacer pedidos.");
       onActivated();
     } catch (error) {
@@ -630,9 +660,12 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
             {needsCode && (
               <form className="order-form account-form" onSubmit={activateCode}>
-                <strong>{t("Completa tus datos para activar tu código de cliente")}</strong>
-                <CustomerFields value={customer} onChange={setCustomer} t={t} />
-                <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Activar mi código")}</button>
+                <strong>{t(incomplete ? "Completa los datos que faltan para poder comprar" : "Completa tus datos para activar tu código de cliente")}</strong>
+                {incomplete ? <>
+                  {incomplete.includes("last_name") && <label><Must>{t("Apellido")}</Must><input required minLength={2} maxLength={60} autoComplete="family-name" value={customer.lastName} onChange={(event) => setCustomer({ ...customer, lastName: event.target.value })} /></label>}
+                  <AddressFields value={customer} onChange={(change) => setCustomer({ ...customer, ...change })} t={t} missing={incomplete} />
+                </> : <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={phoneNote} />}
+                <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t(incomplete ? "Guardar mis datos" : "Activar mi código")}</button>
               </form>
             )}
             {onBackToCart
@@ -687,7 +720,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               {mode === "register" && (
                 <>
                   <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
-                  <CustomerFields value={customer} onChange={setCustomer} t={t} />
+                  <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={phoneNote} />
                   <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
                   <ClearableField id="account-email" marked label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} {...typedByHand} hint={hintOf("account-email")} />
                   <ClearableField id="account-confirm" marked label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} {...typedByHand} hint={hintOf("account-confirm")} />
