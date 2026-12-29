@@ -95,7 +95,7 @@ export function WhatsappCode({ phone, mine = false, account, onPassed, onStuck }
 
 const laterKey = "winkel-whatsapp-despues";
 
-/** Al entrar, el empleado registra su WhatsApp y lo confirma. Es obligatorio: solo deja seguir si el código no le llega, y se le vuelve a pedir la próxima vez. */
+/** Al entrar, quien trabaja en la tienda y marca asistencia registra su WhatsApp y lo confirma. Es obligatorio: solo deja seguir si el código no le llega, y se le vuelve a pedir la próxima vez. */
 export default function WhatsappGate({ onOpen }: { onOpen: (open: boolean) => void }) {
   const [phone, setPhone] = useState<string | null>(null);
   const [stuck, setStuck] = useState(false);
@@ -104,8 +104,12 @@ export default function WhatsappGate({ onOpen }: { onOpen: (open: boolean) => vo
   useEffect(() => {
     if (window.sessionStorage.getItem(laterKey)) return;
     let active = true;
-    void getSupabaseBrowserClient()!.rpc("my_staff_whatsapp").then(({ data, error }) => {
-      if (error) return console.warn("No se pudo saber si su WhatsApp está confirmado.", error);
+    const supabase = getSupabaseBrowserClient()!;
+    void Promise.all([supabase.rpc("my_staff_whatsapp"), supabase.rpc("my_attendance")]).then(([{ data, error }, { data: attendance, error: attendanceError }]) => {
+      if (error || attendanceError) return console.warn("No se pudo saber si su WhatsApp está confirmado.", error ?? attendanceError);
+      // Los remotos y los deliveries no marcan almuerzo: no hay nada que avisarles.
+      const { works, remote } = attendance as { works: boolean; remote?: number | null };
+      if (!works || remote) return;
       const mine = data as { whatsapp: string | null; needed: boolean };
       if (active && mine.needed) setPhone(mine.whatsapp ? formatPhone(mine.whatsapp) : "");
     });
@@ -122,13 +126,13 @@ export default function WhatsappGate({ onOpen }: { onOpen: (open: boolean) => vo
         {done ? (
           <>
             <h2 id="whatsapp-title">✓ WhatsApp confirmado</h2>
-            <p>Por ahí te llegarán los avisos de Winkel, como el de que tu hora de almuerzo está por terminar.</p>
+            <p>Por ahí te avisaremos 5 minutos antes de que termine tu hora de almuerzo.</p>
             <button className="staff-button" type="button" autoFocus onClick={() => setPhone(null)}>Continuar</button>
           </>
         ) : (
           <>
             <h2 id="whatsapp-title">Registra tu WhatsApp</h2>
-            <p>Es obligatorio para todos los empleados. Por ahí te llegarán los avisos de Winkel, como el de que tu hora de almuerzo está por terminar.</p>
+            <p>Es obligatorio para quienes trabajan en la tienda. Por ahí te avisaremos 5 minutos antes de que termine tu hora de almuerzo.</p>
             <label className="staff-field">Tu número de WhatsApp<input type="tel" inputMode="tel" autoComplete="tel-national" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
             <WhatsappCode mine phone={phone} onPassed={() => setDone(true)} onStuck={() => setStuck(true)} />
             {stuck && <button className="phone-check-other" type="button" onClick={() => { window.sessionStorage.setItem(laterKey, "1"); setPhone(null); }}>No me llega el código: confirmarlo más tarde</button>}

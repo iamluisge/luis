@@ -8,7 +8,6 @@ import Barcode, { ProductBarcode, QrCode } from "@/components/barcode";
 import { packageLink } from "@/lib/barcode-reader";
 import { printDirect, warmDirectPrint, type PageSize, type PrintProblem } from "@/lib/direct-print";
 import { formatPhone } from "@/lib/dominican-republic";
-import { staffWhatsapps } from "@/lib/staff-whatsapps";
 import { addressOf, chargesText, clockTime, customerName, invoiceName, isTemporary, itemName, money, paymentText, plainDate, routeOf, sellerOf, type Order } from "@/lib/orders";
 
 export const papers = {
@@ -42,11 +41,8 @@ const problems: Record<PrintProblem, (printer: string) => string> = {
   FAILED: (printer) => `No se pudo imprimir en ${printer}. Revisa el papel y prueba otra vez.`,
 };
 
-let whatsappsRead: ReturnType<typeof staffWhatsapps> | undefined;
-
 /** Deja listo lo que hace falta para imprimir, para que al pulsar el botón salga enseguida. */
 export function warmPrinter() {
-  whatsappsRead = staffWhatsapps();
   warmDirectPrint(["/winkel-logo.svg"]);
 }
 
@@ -184,20 +180,16 @@ export const sampleOrder = {
   ],
 } as unknown as Order;
 
-/** Imprime las hojas de embalaje de uno o varios pedidos, con el WhatsApp de su vendedora. */
+/** Imprime las hojas de embalaje de uno o varios pedidos. */
 export function PackageJob({ orders, positions, fragile, onDone }: { orders: Order[]; positions?: number[]; fragile?: number; onDone: () => void }) {
-  const [whatsapps, setWhatsapps] = useState<Record<string, string> | null>(null);
-  useEffect(() => { void (whatsappsRead ??= staffWhatsapps()).then(setWhatsapps); }, []);
-  if (!whatsapps) return null;
-  return <PrintJob kind="package" onDone={onDone}>{orders.map((order) => <PackageSheets key={order.id} order={order} positions={positions} fragile={fragile} whatsapps={whatsapps} />)}</PrintJob>;
+  return <PrintJob kind="package" onDone={onDone}>{orders.map((order) => <PackageSheets key={order.id} order={order} positions={positions} fragile={fragile} />)}</PrintJob>;
 }
 
 /** "positions" imprime solo esos paquetes; "fragile", otra cantidad de hojas de «Frágil». */
-export function PackageSheets({ order, positions, fragile = order.fragile_sheets, whatsapps = {} }: { order: Order; positions?: number[]; fragile?: number; whatsapps?: Record<string, string> }) {
+export function PackageSheets({ order, positions, fragile = order.fragile_sheets }: { order: Order; positions?: number[]; fragile?: number }) {
   const total = order.packages ?? 0;
   const now = new Date().toISOString();
   // Lo que se vendió en la página, o sin vendedora con número, lleva el de la tienda.
-  const whatsapp = (order.source === "store" && order.seller_id && whatsapps[order.seller_id]) || storePhone;
   const sheets = order.order_packages.filter(({ position }) => !positions || positions.includes(position)).sort((first, second) => first.position - second.position).map(({ position, barcode }) => (
     <article className="print-page is-package" key={position}>
       <header>
@@ -216,7 +208,7 @@ export function PackageSheets({ order, positions, fragile = order.fragile_sheets
       <dl>
         <div><dt>Código</dt><dd>{order.customers.code}</dd></div>
         <div><dt>Vendedora</dt><dd>{sellerOf(order)}</dd></div>
-        {whatsapp && <div><dt>WhatsApp</dt><dd>{formatPhone(whatsapp)}</dd></div>}
+        {storePhone && <div><dt>WhatsApp</dt><dd>{formatPhone(storePhone)}</dd></div>}
         <div><dt>Fecha</dt><dd>{plainDate(now)}</dd></div>
         <div><dt>Hora</dt><dd>{clockTime(now)}</dd></div>
         {order.assigned_name && <div><dt>Delivery</dt><dd>{order.assigned_name}</dd></div>}
