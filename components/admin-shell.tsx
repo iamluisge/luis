@@ -16,6 +16,7 @@ import CreditAlerts, { type CreditMessage } from "@/components/credit-alerts";
 import { isCreditAlert, messageKind } from "@/lib/news-looks";
 import { playNotice, prepareNotice } from "@/lib/notice-sound";
 import { loadNews } from "@/lib/staff-news";
+import { justLeft } from "@/lib/passkeys";
 import { closeSession, getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
 
@@ -367,6 +368,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     }
     window.sessionStorage.removeItem(welcomeKey);
     markStaffDevice(false);
+    justLeft();
     window.location.replace("/?account=login");
   }
 

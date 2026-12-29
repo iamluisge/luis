@@ -20,6 +20,23 @@ export function faceLoginReady() {
   return ready;
 }
 
+const usedKey = "winkel-entra-con-rostro";
+const leftKey = "winkel-acaba-de-salir";
+
+/** Recuerda si en este dispositivo se entra con el rostro, para ofrecerlo solo la próxima vez. */
+export function rememberFace(used: boolean) {
+  if (used) window.localStorage.setItem(usedKey, "si");
+  else window.localStorage.removeItem(usedKey);
+}
+/** Quien acaba de cerrar su sesión no quiere que le pidan el rostro en ese momento. */
+export const justLeft = () => window.sessionStorage.setItem(leftKey, "si");
+/** Si el reconocimiento facial se abre solo al llegar a «Iniciar sesión». A quien sacó Winky por inactividad, no. */
+export function faceOpensAlone() {
+  const left = window.sessionStorage.getItem(leftKey);
+  window.sessionStorage.removeItem(leftKey);
+  return !left && window.localStorage.getItem(usedKey) === "si" && new URLSearchParams(window.location.search).get("account") !== "inactividad";
+}
+
 /** Qué pasó cuando el dispositivo o el servidor no lo aceptaron. */
 export function faceError(error: unknown, entering: boolean) {
   const { name, code, status, cause } = error as { name?: string; code?: string; status?: number; cause?: { name?: string } };

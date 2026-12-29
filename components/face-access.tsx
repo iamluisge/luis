@@ -2,7 +2,7 @@
 
 import { createClient, type PasskeyListItem } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { faceError, faceLoginReady } from "@/lib/passkeys";
+import { faceError, faceLoginReady, rememberFace } from "@/lib/passkeys";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /** Comprueba la contraseña aparte, sin tocar la sesión abierta. */
@@ -53,6 +53,7 @@ export default function FaceAccess({ email, t }: { email: string; t: (text: stri
       if (!await isMyPassword(email, password)) return setErrorMessage("La contraseña no es correcta.");
       const { error } = await getSupabaseBrowserClient()!.auth.registerPasskey();
       if (error) throw error;
+      rememberFace(true);
       setAdding(false);
       setPassword("");
       setNotice("✓ Activado. La próxima vez toca «Entrar con reconocimiento facial».");
@@ -74,6 +75,7 @@ export default function FaceAccess({ email, t }: { email: string; t: (text: stri
       console.error("No se pudo quitar el reconocimiento facial.", error);
       setErrorMessage("No se pudo quitar. Inténtalo otra vez.");
     } else {
+      rememberFace(false);
       setNotice("Quitado: con ese dispositivo ya no se entra sin contraseña.");
       await load();
     }

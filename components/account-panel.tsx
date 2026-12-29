@@ -16,7 +16,7 @@ import PhoneCheck from "@/components/phone-check";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
-import { faceError, faceLoginReady } from "@/lib/passkeys";
+import { faceError, faceLoginReady, faceOpensAlone, rememberFace } from "@/lib/passkeys";
 import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
@@ -269,6 +269,22 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   useEffect(() => {
     if (open) void faceLoginReady().then(setCanUseFace);
   }, [open]);
+
+  // Donde ya se entró con el rostro, se abre solo una vez al llegar a «Iniciar sesión».
+  const enterAlone = useRef(() => {});
+  enterAlone.current = () => void enterWithFace(true);
+  const offered = useRef(false);
+  useEffect(() => {
+    if (!open) offered.current = false;
+    if (!open || !canUseFace || mode !== "login" || offered.current || !supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      offered.current = true;
+      if (!data.session && faceOpensAlone()) enterAlone.current();
+    });
+    return () => { active = false; };
+  }, [canUseFace, mode, open, supabase]);
 
   const isStaff = user !== null && isStaffRole(profile?.role);
   const choosingPassword = mode === "new-password";
@@ -613,24 +629,31 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   }
 
   /** El dispositivo reconoce a la persona y dice qué cuenta es. Según la cuenta, sigue en la tienda o pasa al sistema interno. */
-  async function enterWithFace() {
+  async function enterWithFace(alone = false) {
     if (!supabase) return;
-    setBusy(true);
-    setNotice("");
-    setErrorMessage("");
+    // Si se abrió solo, la contraseña y las cuentas guardadas siguen a mano.
+    if (!alone) {
+      setBusy(true);
+      setNotice("");
+      setErrorMessage("");
+    }
     try {
       setRememberSession(remember);
       const { data, error } = await supabase.auth.signInWithPasskey();
       if (error) throw error;
+      rememberFace(true);
       const entered = data.user?.email;
       if (entered) setAccounts(remember ? saveAccount({ email: entered, name: "", token: "" }) : forgetAccount(entered));
       setPassword("");
       setNotice("Sesión iniciada.");
     } catch (error) {
       console.warn("No se entró con reconocimiento facial.", error);
-      showError(faceError(error, true));
+      const removed = (error as { code?: string }).code === "webauthn_credential_not_found";
+      if (removed) rememberFace(false);
+      // Nadie lo pidió: si se cerró o el teléfono no lo dejó abrir, no es un error.
+      if (!alone || removed) showError(faceError(error, true));
     } finally {
-      setBusy(false);
+      if (!alone) setBusy(false);
     }
   }
 
@@ -638,6 +661,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     if (!supabase) return;
     try {
       await signOutOfDevice(supabase, profile?.full_name ?? "");
+      // Se queda en esta misma pantalla: no se le vuelve a pedir el rostro ahora.
+      offered.current = true;
     } catch (error) {
       console.error("No se pudo cerrar la sesión de Winkel.", error);
       showError("No se pudo cerrar la sesión. Inténtalo otra vez.");
