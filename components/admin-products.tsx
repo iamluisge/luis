@@ -16,7 +16,7 @@ import { colorSamples } from "@/lib/colors";
 import SeasonPanel from "@/components/season-panel";
 import { isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
-import { productColor } from "@/lib/photo";
+import { colorFolder, productColor } from "@/lib/photo";
 import { repeatedPhotoIn } from "@/lib/repeated-photos";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -49,11 +49,6 @@ type AdminProductsProps = { signInLink: ReactNode };
 type PageStatus = "loading" | "unauthenticated" | "forbidden" | "ready" | "unavailable";
 
 const listSize = 40;
-function colorFolder(color: string) {
-  return color.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "general";
-}
-
 function formatPrice(price: number) {
   return new Intl.NumberFormat("es-DO", {
     style: "currency",
@@ -390,16 +385,15 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   async function reload() {
-    if (!supabase) return false;
+    if (!supabase) return null;
     const { data } = await supabase.auth.getSession();
     const response = await fetch("/api/inventory/products", { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" }).catch(() => null);
     const result: unknown = await response?.json().catch(() => null);
-    const updated = response?.ok && isRecord(result) && Array.isArray(result.products);
-    if (updated) {
-      setInventory(result.products as InventoryProduct[]);
-      setHiddenSeasons((result.hiddenSeasons ?? []) as Season[]);
-    }
-    return updated;
+    if (!response?.ok || !isRecord(result) || !Array.isArray(result.products)) return null;
+    const products = result.products as InventoryProduct[];
+    setInventory(products);
+    setHiddenSeasons((result.hiddenSeasons ?? []) as Season[]);
+    return products;
   }
 
   async function edited(product: InventoryProduct) {
@@ -641,7 +635,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               </div>
             </div>
           )}
-          {editing && <ProductEditor key={editing.id} product={editing} suppliers={suppliers} onClose={() => setEditing(null)} onSaved={() => edited(editing)} />}
+          {editing && <ProductEditor key={editing.id} product={editing} suppliers={suppliers} onClose={() => setEditing(null)} onSaved={() => edited(editing)} onPhotosSaved={reload} />}
         </div>
       )}
     </div>

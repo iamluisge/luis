@@ -24,9 +24,9 @@ export type ProductOptionsValue = {
 
 export const emptyOptions: ProductOptionsValue = { kinds: null, color: [], design: [], size: [], sizeType: "", photos: {}, unplaced: [] };
 
-const maxPhotos = 8;
-const maxTotalPhotos = 50;
-const maxPhotoSize = 8 * 1024 * 1024;
+export const maxPhotos = 8;
+export const maxTotalPhotos = 50;
+export const maxPhotoSize = 8 * 1024 * 1024;
 const photoTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
 const kindNames: Record<Kind, string> = { color: "Color", size: "Talla", design: "Diseño" };
 const maxDesigns = 50;

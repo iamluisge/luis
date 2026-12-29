@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { departments } from "@/app/data/products";
 import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
+import PhotoEditor from "@/components/photo-editor";
 import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
@@ -26,6 +27,7 @@ type Editable = {
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
   photos: SavedPhoto[];
 };
+type PhotosOf = { id: string; photos: SavedPhoto[] };
 type Kind = "color" | "design" | "size";
 
 const kinds: { kind: Kind; title: string }[] = [{ kind: "color", title: "Colores" }, { kind: "design", title: "Diseños" }, { kind: "size", title: "Tallas" }];
@@ -39,11 +41,13 @@ const problems: Record<string, string> = {
 };
 
 /** Corrige un producto ya registrado. Solo se manda lo que cambió. */
-export default function ProductEditor({ product, suppliers, onClose, onSaved }: {
+export default function ProductEditor({ product, suppliers, onClose, onSaved, onPhotosSaved }: {
   product: Editable;
   suppliers: { id: string; name: string }[];
   onClose: () => void;
   onSaved: () => Promise<void>;
+  /** Trae otra vez los productos; null si no se pudo. */
+  onPhotosSaved: () => Promise<PhotosOf[] | null>;
 }) {
   const [name, setName] = useState(product.name);
   const [description, setDescription] = useState(product.description);
@@ -56,10 +60,20 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
   /** Los nombres nuevos, por el nombre que tenían: «color:Rojo». */
   const [names, setNames] = useState<Record<string, string>>({});
   const [editingVariants, setEditingVariants] = useState(false);
+  const [photos, setPhotos] = useState(product.photos);
+  const [photoStep, setPhotoStep] = useState<"" | "editing" | "saved">("");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const options = kinds.map(({ kind, title }) => ({ kind, title, values: [...new Set(product.inventory_variants.map((variant) => variant[kind]).filter(Boolean))] })).filter(({ values }) => values.length > 0);
   const known = departments.some((department) => department.categories.some((item) => item === product.category));
+
+  async function photosSaved() {
+    const updated = (await onPhotosSaved())?.find((item) => item.id === product.id);
+    // Sin la lista nueva no se puede seguir: guardar otra vez las fotos partiría de las viejas.
+    if (!updated) return onSaved();
+    setPhotos(updated.photos);
+    setPhotoStep("saved");
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -122,11 +136,19 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
   }
 
   if (editingVariants) return <VariantEditor product={product} onClose={() => setEditingVariants(false)} onSaved={onSaved} />;
+  // Lo que ya se escribió en este formulario no se pierde al ir a las fotos.
+  if (photoStep === "editing") return <PhotoEditor product={product} photos={photos} onClose={() => setPhotoStep("")} onSaved={() => void photosSaved()} />;
   return (
     <div className="staff-dialog">
       <form data-trabajo className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
         <h2 id="edit-product-title">Editar producto</h2>
-        <MissingPhotos photos={product.photos} />
+        <MissingPhotos photos={photos} />
+        <button className="photo-strip" type="button" onClick={() => setPhotoStep("editing")}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {photos.slice(0, 4).map((photo) => <img key={photo.url} src={photo.url} alt="" />)}
+          <span>📷 Cambiar las fotos</span>
+        </button>
+        {photoStep === "saved" && <p role="status">✓ Las fotos quedaron guardadas.</p>}
         <label className="staff-field">Nombre<input maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <div className="product-editor-row">
           <label className="staff-field">Costo (RD$)<input type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></label>

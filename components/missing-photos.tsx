@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { photoPath } from "@/lib/photo-path";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type SavedPhoto = { color: string; url: string };
-
-const pathOf = (url: string) => decodeURIComponent(url.split("/product-images/")[1] ?? "");
 
 /** Las fotos que el producto tiene anotadas pero cuyo archivo ya no está: en la web salen vacías. Aquí se suben otra vez, en su mismo lugar. */
 export default function MissingPhotos({ photos }: { photos: SavedPhoto[] }) {
@@ -27,7 +26,7 @@ export default function MissingPhotos({ photos }: { photos: SavedPhoto[] }) {
     if (!supabase || !file) return;
     setSending(photo.url);
     setErrorMessage("");
-    const { error } = await supabase.storage.from("product-images").upload(pathOf(photo.url), file, { contentType: file.type, upsert: true });
+    const { error } = await supabase.storage.from("product-images").upload(photoPath(photo.url), file, { contentType: file.type, upsert: true });
     setSending("");
     if (error) {
       console.error("No se pudo subir la foto que faltaba.", error);

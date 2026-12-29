@@ -816,6 +816,19 @@ body { background: #fff; }
 .product-editor-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); align-items: end; gap: 12px; }
 .product-editor :is(input, select, textarea) { width: 100%; font-size: 16px; }
 .staff-dialog > .variant-editor { width: min(760px, 100%); }
+.staff-dialog > .photo-editor { width: min(760px, 100%); }
+.photo-strip { width: 100%; min-height: 84px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 2px solid #a30d22; border-radius: 16px; background: #fdf4f5; color: #8f0a1c; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.photo-strip img { width: 62px; height: 62px; border-radius: 10px; object-fit: cover; }
+.photo-editor-list { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; list-style: none; }
+.photo-editor-list li { position: relative; min-width: 0; padding: 10px; display: grid; align-content: start; gap: 8px; border-radius: 16px; background: #f7f3f5; }
+.photo-editor-list input { width: 1px; }
+.photo-editor-list img { width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover; }
+.photo-editor-list .staff-pill { min-height: 44px; display: grid; place-items: center; }
+.photo-editor-list .staff-button { width: 100%; min-height: 44px; padding: 0 8px; justify-content: center; text-align: center; }
+.photo-editor-list label:focus-within { outline: 3px solid #111; outline-offset: 2px; }
+.photo-editor-list .is-new { min-height: 150px; padding: 0; align-content: stretch; border: 2px dashed #a30d22; background: #fff; }
+.photo-editor-list .is-new label { padding: 12px; display: grid; place-items: center; color: #8f0a1c; font-weight: 700; text-align: center; cursor: pointer; }
+@media (max-width: 480px) { .photo-editor-list { grid-template-columns: 1fr 1fr; } }
 .variant-sizes .option-choices { flex-basis: 100%; margin: 0; }
 .variant-sizes { padding: 14px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; border-radius: 16px; background: #f7f3f5; }
 .variant-sizes .staff-field { flex: 1; min-width: 0; }
@@ -3585,14 +3598,38 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 /* La guagua: el mismo camino de la camioneta, más repleta. */
 .winky-runner.is-guagua { --strip: url("/winky/guagua.webp"); --shape: 560 / 448; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 45% 92%; animation: winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
 /* El violín: baja despacio, con todo el drama. */
-.winky-runner.is-violin { --shape: 380 / 366; --size: 440px; --wide: 84vw; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
+.winky-runner.is-violin { --strip: url("/winky/violin.webp"); --shape: 440 / 493; --size: 390px; --wide: 74vw; --beat: 2.8s; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
+@keyframes winky-serenade {
+  0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
+  10% { opacity: 1; transform: translate(-50%, -50%); }
+  22% { transform: translate(-53%, -50%) rotate(-5deg); }
+  36% { transform: translate(-47%, -50%) rotate(5deg); }
+  50% { transform: translate(-53%, -50%) rotate(-5deg); }
+  64% { transform: translate(-47%, -50%) rotate(5deg); }
+  78% { transform: translate(-50%, -50%) scale(1.06); }
+  92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
 .winky-stage:has(.is-violin)::before { content: ""; position: absolute; inset: 0; background: radial-gradient(46% 60% at 50% 42%, #7da2ff4d, transparent 72%); pointer-events: none; }
 .winky-stage:has(.is-violin) section { position: relative; z-index: 1; }
 /* La celebración: brinca, y revientan los fuegos artificiales. */
-.winky-runner.is-fiesta { --shape: 330 / 406; --size: 400px; --wide: 76vw; --pivot: 50% 96%; animation: winky-party var(--run) linear both; }
+.winky-runner.is-fiesta { --strip: url("/winky/fiesta.webp"); --shape: 440 / 503; --size: 400px; --wide: 74vw; --beat: 1.2s; --pivot: 50% 96%; animation: winky-party var(--run) linear both; }
+@keyframes winky-party {
+  0% { transform: translate(-50%, 80vh) scale(.7); }
+  7% { transform: translate(-50%, -78%) scale(1.05); }
+  11% { transform: translate(-50%, -46%) scale(1.08, .9); }
+  15%, 31%, 47%, 63%, 79% { transform: translate(-50%, -50%) rotate(-3deg); }
+  20%, 52%, 84% { transform: translate(-56%, -72%) rotate(-7deg); }
+  25%, 41%, 57%, 73% { transform: translate(-50%, -48%) scale(1.06, .93); }
+  36%, 68% { transform: translate(-44%, -72%) rotate(7deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
+}
 /* En la tienda no sale ningún cuadro: se queda tocando y, al dar el mensaje, mueve la boca. */
 .winky-stage.is-sad { cursor: pointer; background: #050a1fd9; }
-.is-sad .winky-runner.is-violin { --size: 520px; --wide: 94vw; animation: winky-drop-in .9s ease-out both; }
+.is-sad .winky-runner.is-violin { --size: 460px; --wide: 86vw; animation: winky-drop-in .9s ease-out both, winky-sway 3.2s ease-in-out .9s infinite; }
+.is-sad.is-telling .winky-runner.is-violin { --steps: winky-wail .46s steps(1) infinite; }
+@keyframes winky-wail { 0% { transform: translateX(-50%); } 50% { transform: translateX(-75%); } }
 @keyframes winky-drop-in { from { opacity: 0; transform: translate(-50%, 10%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes winky-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
 .winky-stage.is-party { background: radial-gradient(70% 60% at 50% 45%, #1b2f8fcc, #07071af2); cursor: pointer; }
@@ -3659,7 +3696,20 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
 }
 /* Con el megáfono: entra dando zancadas y pregona, estirándose con cada grito. */
-.winky-runner.is-megafono { --shape: 370 / 376; --size: 480px; --wide: 90vw; --pivot: 45% 96%; animation: winky-shoulder var(--run) linear both; }
+.winky-runner.is-megafono { --strip: url("/winky/megafono.webp"); --shape: 534 / 515; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 40% 96%; --steps: winky-crier-poses var(--run) steps(1) both; animation: winky-crier var(--run) linear both; }
+@keyframes winky-crier-poses { 0%, 12% { transform: translateX(-25%); } 6% { transform: translateX(0); } 18%, 42%, 60% { transform: translateX(-50%); } 23%, 47%, 65% { transform: translateX(-75%); } 80%, 100% { transform: translateX(0); } }
+@keyframes winky-crier {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  6% { transform: translate(calc(-32vw - 85%), -55%) rotate(-4deg); }
+  12% { transform: translate(calc(-12vw - 62%), -50%) rotate(3deg); }
+  18%, 42%, 60% { transform: translate(-54%, -50%) rotate(-5deg) scale(.97); }
+  23%, 47%, 65% { transform: translate(-46%, -51%) rotate(4deg) scale(1.09); }
+  27%, 33%, 39%, 51%, 57%, 69%, 75% { transform: translate(-47%, -50%) rotate(3deg) scale(1.05); }
+  30%, 36%, 54%, 72% { transform: translate(-46%, -51%) rotate(4deg) scale(1.08); }
+  82% { transform: translate(-50%, -50%); }
+  91% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
 /* Ajustes de inventario */
 .staff-list li.adjust-row { display: grid; justify-content: stretch; gap: 12px; }
 .adjust-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -3671,33 +3721,37 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .adjust-more { color: #17803d; font-weight: 700; }
 .adjust-less { color: #a30d22; font-weight: 700; }
 /* Cantando «Dame hombro»: llega bailando y mueve un hombro y después el otro. */
-.winky-runner.is-hombro { --shape: 342 / 450; --size: 360px; --wide: 68vw; --pivot: 48% 96%; animation: winky-shoulder var(--run) linear both; }
-/* El cuerpo ya se mueve en la película: aquí solo entra y se va. */
-@keyframes winky-serenade {
-  0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
-  10%, 92% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
-}
-@keyframes winky-party {
-  0% { transform: translate(-50%, 80vh) scale(.7); }
-  8% { transform: translate(-50%, -62%) scale(1.04); }
-  13% { transform: translate(-50%, -48%) scale(1.05, .94); }
-  17%, 90% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
-}
-@keyframes winky-year {
-  0% { transform: translate(-50%, calc(-55% - 90vh)); animation-timing-function: ease-in; }
-  7%, 90% { opacity: 1; transform: translate(-50%, -55%); }
-  100% { opacity: 0; transform: translate(-50%, -66%) scale(.8); }
-}
+.winky-runner.is-hombro { --strip: url("/winky/hombro.webp"); --shape: 440 / 590; --size: 340px; --wide: 66vw; --beat: 1s; --pivot: 48% 96%; --steps: winky-shoulder-poses var(--run) steps(1) both; animation: winky-shoulder var(--run) linear both; }
+@keyframes winky-shoulder-poses { 0%, 8%, 16%, 24%, 32%, 40%, 72%, 80% { transform: translateX(0); } 4%, 12%, 20%, 28%, 36%, 44%, 76%, 84% { transform: translateX(-25%); } 48% { transform: translateX(-50%); } 88%, 100% { transform: translateX(-75%); } }
 @keyframes winky-shoulder {
-  0% { transform: translate(calc(-50vw - 110%), -50%); animation-timing-function: ease-out; }
-  12%, 86% { transform: translate(-50%, -50%); }
-  92% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; }
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  7% { transform: translate(calc(-28vw - 80%), -54%) rotate(-5deg); }
+  14% { transform: translate(calc(-10vw - 60%), -50%) rotate(5deg); }
+  20%, 28%, 36%, 72%, 80% { transform: translate(-54%, -50%) rotate(-6deg) skewX(6deg); }
+  24%, 32%, 40%, 76%, 84% { transform: translate(-46%, -52%) rotate(6deg) skewX(-6deg); }
+  48%, 66% { transform: translate(-50%, -50%) scale(1.06); }
+  54%, 60% { transform: translate(-50%, -53%) rotate(-3deg) scale(1.1); }
+  88% { transform: translate(-50%, -50%) scale(1.08); }
+  92% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
   100% { transform: translate(-50%, -62%) scale(.8); opacity: 0; }
 }
 /* Feliz Año Nuevo 2027: llega saltando entre confeti, sopla la corneta y abre los brazos. */
-.winky-runner.is-anonuevo { --shape: 330 / 492; --size: 460px; --wide: 90vw; --pivot: 50% 98%; animation: winky-year var(--run) linear both; }
+.winky-runner.is-anonuevo { --strip: url("/winky/anonuevo.webp"); --shape: 516 / 602; --size: 400px; --wide: 76vw; --beat: 1.2s; --pivot: 50% 96%; --steps: winky-year-poses var(--run) steps(1) both; animation: winky-year var(--run) linear both; }
+@keyframes winky-year-poses { 0%, 26%, 62% { transform: translateX(0); } 13%, 36% { transform: translateX(-50%); } 48% { transform: translateX(-25%); } 71%, 100% { transform: translateX(-75%); } }
+@keyframes winky-year {
+  0% { transform: translate(-50%, calc(-50% - 90vh)) rotate(-14deg); }
+  9% { transform: translate(-50%, -44%) scale(1.08, .9); }
+  14% { transform: translate(-50%, -62%) rotate(6deg); }
+  19%, 29%, 41% { transform: translate(-50%, -48%) scale(1.04, .95); }
+  24% { transform: translate(-54%, -66%) rotate(-7deg); }
+  35% { transform: translate(-46%, -64%) rotate(7deg); }
+  46%, 52%, 58% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.05); }
+  49%, 55% { transform: translate(-50%, -52%) rotate(4deg) scale(1.09); }
+  64% { transform: translate(-50%, -68%) rotate(-4deg); }
+  70% { transform: translate(-50%, -48%) scale(1.06, .94); }
+  78%, 90% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(.8); }
+}
 .confetti { position: fixed; z-index: 75; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .new-year-sign { position: fixed; z-index: 71; top: max(4vh, env(safe-area-inset-top)); left: 0; right: 0; pointer-events: none; background: linear-gradient(100deg, #b8860b, #fff3c4 28%, #ffd24a 45%, #fff 55%, #ffd24a 68%, #b8860b); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px #ffb800a6); font-family: "Playfair Display", Georgia, serif; font-size: clamp(76px, 19vw, 190px); font-weight: 800; line-height: 1; letter-spacing: .04em; text-align: center; animation: new-year-sign var(--run) ease-out both, new-year-shine 2.2s linear infinite; }
 @keyframes new-year-sign { 0%, 8% { opacity: 0; transform: scale(.3) rotate(-8deg); } 16% { opacity: 1; transform: scale(1.14); } 21%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-40px); } }

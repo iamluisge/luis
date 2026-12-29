@@ -1,6 +1,12 @@
 const MAX_SOURCE_IMAGE_SIZE = 20 * 1024 * 1024;
 const MAX_COMPRESSED_IMAGE_SIZE = 3 * 1024 * 1024;
 
+/** La carpeta de las fotos de un color. */
+export function colorFolder(color: string) {
+  return color.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "general";
+}
+
 /** Reduce la foto en el navegador antes de enviarla a analizar. */
 export async function compressPhoto(file: File, maxDimension = 1200): Promise<Blob> {
   if (!file.type.startsWith("image/")) {
