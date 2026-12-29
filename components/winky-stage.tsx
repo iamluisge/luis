@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import YearParty from "@/components/confetti";
 import WinkyFigure from "@/components/winky-figure";
 import WinkyName from "@/components/winky-name";
 import WinkyRunner from "@/components/winky-runner";
@@ -22,6 +23,7 @@ export default function WinkyStage({ arrival, title, text, list, color, talking,
   return (
     <div className="winky-stage" style={{ "--run": `${arrivalMs(arrival)}ms`, ...(color && { "--look": color }) } as CSSProperties}>
       <WinkyRunner arrival={arrival} />
+      {arrival === "anonuevo" && <YearParty />}
       <section role="alertdialog" aria-modal="true" aria-labelledby="winky-stage-title" aria-describedby="winky-stage-text">
         <WinkyFigure talking={talking} />
         <div>

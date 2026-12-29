@@ -71,6 +71,8 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
   const [errorCode, setErrorCode] = useState("");
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(0);
+  /** Cuántas veces puso el cliente lo primero en un carrito vacío. */
+  const [firstAdds, setFirstAdds] = useState(0);
   const cartRef = useRef<Cart>({});
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingRef = useRef(0);
@@ -168,12 +170,14 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
 
   function setQuantity(key: string, quantity: number) {
     const next = { ...cartRef.current };
+    const isFirst = quantity > 0 && Object.keys(next).length === 0 && (!customerCode || isReserved);
     if (quantity <= 0) delete next[key];
     else next[key] = quantity;
     show(next);
     setErrorCode("");
     if (!customerCode) {
       window.localStorage.setItem(storageKey, JSON.stringify(next));
+      if (isFirst) setFirstAdds((count) => count + 1);
       return;
     }
     // Lo que agregó la tienda puede no estar en el catálogo de la web.
@@ -183,6 +187,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
       try {
         const server = await save(variantId, Math.max(0, quantity));
         if (pendingRef.current === 1) showServer(server);
+        if (isFirst && server) setFirstAdds((count) => count + 1);
       } catch (error) {
         console.error("No se pudo apartar el artículo.", error);
         setErrorCode((error as { message?: string }).message || "SAVE_FAILED");
@@ -220,6 +225,9 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
   return {
     cart,
     reserved: isReserved ? reserved : null,
+    /** Ya se sabe lo que el cliente tiene apartado. */
+    loaded: isReserved,
+    firstAdds,
     available,
     errorCode,
     saving: saving > 0,

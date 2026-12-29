@@ -12,6 +12,14 @@ import { allArrivals, arrivalNames, type Arrival } from "@/lib/winky-arrivals";
 
 const languages: [Language, string][] = [["es", "Español"], ["en", "Inglés"], ["ht", "Criollo"]];
 
+const whenShown: Partial<Record<Arrival, string>> = {
+  policia: "Así sale cuando alguien lleva 5 minutos sin actividad.",
+  violin: "Así sale cuando un cliente lleva 5 minutos con el carrito vacío.",
+  anonuevo: "Así les sale a cada cliente y a cada persona del equipo, una sola vez, del 1 al 10 de enero.",
+  megafono: "Así le sale a cada cliente, una sola vez, cuando hay ofertas nuevas.",
+  fiesta: "Así sale cuando un cliente pone lo primero en el carrito.",
+};
+
 /** El dueño ve todas las llegadas de Winky y oye todas sus bienvenidas, sin esperar a que salgan solas. */
 export default function AdminWinkyGallery() {
   const { isOwner, name } = useStaff();
@@ -81,7 +89,7 @@ export default function AdminWinkyGallery() {
         </ol>
       </section>
       {playing?.seen && (
-        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={playing.arrival === "policia" ? "Así sale cuando alguien lleva 5 minutos sin actividad." : "Así sale cuando hay un aviso."}>
+        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={whenShown[playing.arrival] ?? "Así sale cuando hay un aviso o un cliente hace un pedido."}>
           <button className="is-main" type="button" onClick={() => watch(playing.arrival)}>Repetir</button>
           <button type="button" onClick={() => watch(allArrivals[(allArrivals.indexOf(playing.arrival) + 1) % allArrivals.length])}>Ver la próxima</button>
           <button type="button" onClick={stop}>Cerrar</button>

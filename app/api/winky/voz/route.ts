@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { isLanguage } from "@/lib/greeting";
 import { isStaffRole } from "@/lib/staff";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
-import { isSealed, winkySays } from "@/lib/winky-speaker";
+import { isSealed, winkySays, winkySings } from "@/lib/winky-speaker";
 import { backSpeech, guestSpeech, mergePrices, pricesSpeech, type PriceNews, type StockAlert } from "@/lib/winky-news";
+import { emptyCartLines, orderSentText } from "@/lib/winky-cart";
 import { cleanName, helloText, noteText, outsideText, policeText, punchedText, senderName } from "@/lib/winky-voice";
 
 export const runtime = "nodejs";
@@ -16,15 +17,21 @@ const backOf = (value: unknown) => Array.isArray(value) ? value.slice(0, 15).map
 
 /** La voz de Winky: lo que acaba de contestar en la página, o el aviso de una novedad para el equipo. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; punched?: unknown; news?: unknown; back?: unknown; police?: unknown; outside?: { main?: unknown; places?: unknown; count?: unknown } };
+  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; punched?: unknown; news?: unknown; back?: unknown; police?: unknown; cart?: unknown; song?: unknown; outside?: { main?: unknown; places?: unknown; count?: unknown } };
   if (!process.env.OPENAI_API_KEY) return jsonError("Falta conectar la voz.", 503);
   let text: string;
   let language: Parameters<typeof winkySays>[1] = "es";
+  if (body.song !== undefined) return (isLanguage(body.language) && await winkySings(body.song, body.language)) || jsonError("Ahora no puede cantar.", 503);
   // Frases fijas: no hace falta saber quién las oye.
   if (body.hello === true || body.punched === "good" || body.punched === "bad") {
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
     ({ language } = body as { language: typeof language });
     text = (body.punched === "good" || body.punched === "bad" ? punchedText[body.punched] : helloText)[language];
+  } else if (body.cart === "empty" || body.cart === "sent") {
+    if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
+    ({ language } = body as { language: typeof language });
+    const lines = emptyCartLines[language];
+    text = body.cart === "sent" ? orderSentText[language] : lines[(Math.abs(Math.trunc(Number(body.turn))) || 0) % lines.length];
   } else if (body.news === "prices" || body.news === "back") {
     // Lo que cambió para este cliente sale de la base de datos, no de quien lo pide.
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);

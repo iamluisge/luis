@@ -5,10 +5,10 @@ import { hasWhaticket, sendWhatsApp } from "@/lib/whaticket";
 
 type Claimed = { id: string; number: number; body: string; contact: string | null; customer_name: string | null; page: string | null; device: string | null };
 
-/** Avisa a cada administrador de los problemas reportados: por correo o, si no está configurado, por WhatsApp. */
+/** Avisa al administrador principal de los problemas reportados: por correo o, si no está configurado, por WhatsApp. */
 export async function sendProblemNotices(client: SupabaseClient) {
   if (!hasEmail() && !hasWhaticket()) return 0;
-  const { data: admins, error: adminsError } = await client.from("profiles").select("id, full_name, phone_normalized").eq("role", "admin").returns<{ id: string; full_name: string; phone_normalized: string | null }[]>();
+  const { data: admins, error: adminsError } = await client.from("profiles").select("id, full_name, phone_normalized").eq("is_owner", true).returns<{ id: string; full_name: string; phone_normalized: string | null }[]>();
   if (adminsError) throw adminsError;
   const phoneOf = (admin: { phone_normalized: string | null }) => admin.phone_normalized?.replace(/^1(?=\d{10}$)/, "") ?? "";
   const { data, error } = await client.rpc("claim_problem_reports");

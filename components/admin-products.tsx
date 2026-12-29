@@ -98,6 +98,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [hiddenSeasons, setHiddenSeasons] = useState<Season[]>([]);
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
   const [onlyWithoutGender, setOnlyWithoutGender] = useState(false);
+  const [onlyWithoutPrice, setOnlyWithoutPrice] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
 
   useEffect(() => {
@@ -460,7 +461,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -554,6 +555,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
             <label className="staff-check"><input type="checkbox" checked={onlyWithoutGender} onChange={(event) => { setOnlyWithoutGender(event.target.checked); setLimit(listSize); }} />Solo los que faltan por marcar género</label>
+            <label className="staff-check"><input type="checkbox" checked={onlyWithoutPrice} onChange={(event) => { setOnlyWithoutPrice(event.target.checked); setLimit(listSize); }} />Solo los que les falta el precio</label>
             {listNotice && <p className="inventory-message inventory-success" role="status">{listNotice}</p>}
             {visible.length === 0 ? (
               <p className="inventory-empty">{inventory.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>

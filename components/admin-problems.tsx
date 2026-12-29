@@ -39,7 +39,7 @@ function Attachments({ id }: { id: string }) {
 
 export default function AdminProblems() {
   const staff = useStaff();
-  const isAdmin = staff.role === "admin";
+  const isAdmin = staff.isOwner;
   const [problems, setProblems] = useState<Problem[] | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,7 +54,7 @@ export default function AdminProblems() {
     } else setProblems(data);
   }, [showResolved]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
-  if (!isAdmin) return <p>Solo la administración ve los problemas reportados.</p>;
+  if (!isAdmin) return <p>Solo el administrador principal ve los problemas reportados.</p>;
 
   async function resolve(problem: Problem) {
     setBusy(true);

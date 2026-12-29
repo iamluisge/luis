@@ -14,9 +14,10 @@ import ProfilePhoto from "@/components/profile-photo";
 import FaceAccess, { FaceIcon } from "@/components/face-access";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import PhoneCheck from "@/components/phone-check";
+import PhoneRecovery, { askRecovery, recoveryProblems, type Recovery } from "@/components/phone-recovery";
 import { canReadFaces, forgetFace, hasFace, isFaceOf, saveFace } from "@/lib/device-face";
 import ProblemReport from "@/components/problem-report";
-import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
+import { customerPhone, emptyCustomer, formatPhone, zones, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
 import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
@@ -117,6 +118,13 @@ async function sendEmailLink(to: { account: string } | { email: string } | { rec
   return response?.ok ? (await response.json() as { state: "sent" | "asked" | "wait" | "many" | "confirmed" | "unknown" }).state : "failed";
 }
 
+/** Quita el teclado del teléfono y sube hasta la cámara. */
+function showCamera(camera: HTMLElement | null) {
+  if (!camera) return;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  camera.closest(".account-drawer")?.scrollTo({ top: 0 });
+}
+
 export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -125,6 +133,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   /** Ya entró con su código, pero le faltan estos datos. */
   const [incomplete, setIncomplete] = useState<MissingField[] | null>(null);
   const [newAccount, setNewAccount] = useState("");
+  /** Solo se acuerda de su teléfono: el que va a recibir el código, y lo que se recuperó al escribirlo. */
+  const [recovering, setRecovering] = useState("");
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [known, setKnown] = useState<Known | null>(null);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
@@ -158,6 +169,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setFacing(null);
     setWantsFace(false);
     setFaceHint("");
+    setRecovering("");
+    setRecovery(null);
   }, [mode, open]);
 
   // Quien ya compraba en la tienda se reconoce por su teléfono: no se registra dos veces y solo llena lo que falta.
@@ -316,12 +329,63 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setBlockedField(event.currentTarget.id);
   };
   const match = known && known.phone === typedPhone ? known : null;
-  const missing = incomplete ?? match?.missing;
+  const missing = incomplete ?? (recovery ? undefined : match?.missing);
   const phoneNote = !typedPhone ? mode === "register" && !user && <p className="known-customer is-hint">{t("¿Ya comprabas con nosotros, también cuando éramos Yanges? Escribe el mismo teléfono de siempre y no tendrás que llenar todo otra vez.")}</p>
-    : match?.account ? <p className="known-customer is-taken" role="status"><strong>{t("Ese teléfono ya tiene una cuenta.")}</strong> {t("Entra con ella: no hace falta crear otra.")}{!user && <button type="button" onClick={() => { setMode("login"); setErrorMessage(""); }}>{t("Iniciar sesión")}</button>}</p>
+    : match?.account ? <p className="known-customer is-taken" role="status"><strong>{t("Ese teléfono ya tiene una cuenta.")}</strong> {t("Entra con ella: no hace falta crear otra.")}{!user && <><button type="button" onClick={() => { setMode("login"); setErrorMessage(""); }}>{t("Iniciar sesión")}</button><button className="is-whatsapp" type="button" onClick={() => { setRecovering(typedPhone); setErrorMessage(""); setNotice(""); }}>{t("No recuerdo mi correo: envíame un código por WhatsApp")}</button></>}</p>
     : match?.missing && <p className="known-customer" role="status"><strong>{t("¡Ya eres cliente de Winkel! 🎉")}</strong> {match.missing.some((field) => field !== "last_name") ? t("Guardamos los datos que ya teníamos: solo completa los que faltan.") : t("Ya tenemos tu dirección: solo falta crear tu acceso.")}</p>;
   const typedByHand = { onCopy: block, onCut: block, onPaste: block, onDrop: block, onDragStart: block };
   const hintOf = (id: string) => blockedField === id ? t("Aquí no se puede copiar ni pegar. Escríbelo con el teclado.") : undefined;
+
+  /** El código era correcto: el formulario sale con lo que ya estaba guardado, para corregirlo. */
+  function phoneRecovered(found: Recovery) {
+    const { saved } = found;
+    const [firstName = "", ...lastName] = (saved.full_name ?? "").trim().split(/\s+/);
+    const placed = saved.province && saved.municipality && zones[saved.province]?.includes(saved.municipality);
+    setCustomer((current) => ({
+      ...current,
+      firstName: saved.first_name || firstName,
+      lastName: saved.last_name || lastName.join(" "),
+      province: placed ? saved.province! : "",
+      municipality: placed ? saved.municipality! : "",
+      sector: saved.sector ?? "",
+      address: saved.address ?? "",
+    }));
+    setEmail("");
+    setConfirmEmail("");
+    setPassword("");
+    setConfirmPassword("");
+    setRecovery(found);
+  }
+
+  /** Guarda los datos nuevos en la cuenta de siempre y entra con ella. */
+  async function finishRecovery(found: Recovery, newEmail: string) {
+    const { state } = await askRecovery({
+      id: found.id, code: found.code, email: newEmail, password,
+      data: { first_name: customer.firstName.trim(), last_name: customer.lastName.trim(), province: customer.province, municipality: customer.municipality, sector: customer.sector.trim(), address: customer.address.trim() },
+    });
+    if (state === "expired") {
+      setRecovery(null);
+      return showError("Pasó mucho tiempo y el código ya no sirve. Pide otro para continuar.");
+    }
+    if (state !== "saved") return showError(recoveryProblems[state] ?? "No se pudieron guardar tus datos. Inténtalo otra vez.");
+    setRememberSession(remember);
+    const { error } = await supabase!.auth.signInWithPassword({ email: newEmail, password });
+    if (error) {
+      console.error("No se pudo entrar después de recuperar la cuenta.", error);
+      setMode("login");
+      return setNotice("Tus datos se guardaron. Entra con tu correo y tu contraseña nuevos.");
+    }
+    if (remember) {
+      setAccounts(saveAccount({ email: newEmail, name: "", token: "" }));
+      void offerToSavePassword(newEmail, password);
+    }
+    setPassword("");
+    setConfirmPassword("");
+    setRecovering("");
+    setRecovery(null);
+    setMode("login");
+    setNotice("¡Listo! Tus datos quedaron actualizados y ya entraste en tu cuenta.");
+  }
 
   /** Pasó más de una hora sin confirmar: la cuenta se borró y hay que crearla de nuevo. Lo que ya se escribió sigue ahí. */
   function registrationGone() {
@@ -363,6 +427,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           showError("Las contraseñas no coinciden. Escríbelas otra vez.");
           return;
         }
+
+        if (recovery) return await finishRecovery(recovery, normalizedEmail);
 
         const wanted = username.trim().toLowerCase();
         if (wanted) {
@@ -613,7 +679,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     if (ready.length > 0) return setFacing({ accounts: ready });
     setWantsFace(known.length === 0);
     setFaceHint(known.length > 0 ? "Por seguridad, escribe tu contraseña una vez más. Después podrás volver a entrar sin ella." : "Tu rostro todavía no está guardado en este dispositivo. Escribe tu usuario y tu contraseña esta vez, y enseguida lo escaneas. La próxima vez entras solo con tu rostro.");
-    document.getElementById(email ? "account-password" : "account-email")?.focus();
+    // En el teléfono el teclado taparía la explicación.
+    if (window.matchMedia("(pointer: fine)").matches) document.getElementById(email ? "account-password" : "account-email")?.focus();
   }
 
   async function faceRead(capture: FaceCapture) {
@@ -691,7 +758,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   }
 
   const title = mode === "register"
-    ? t("Crear cuenta de cliente")
+    ? t(recovering ? "Recuperar mi cuenta" : "Crear cuenta de cliente")
     : mode === "verify"
       ? t("Verificar correo")
       : mode === "forgot"
@@ -760,6 +827,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
           </div>
+        ) : mode === "login" && facing ? (
+          // Solo la cámara: con el formulario debajo, en el teléfono quedaba fuera de la vista.
+          <section className="account-facing" ref={showCamera}><FaceCamera justLook onCapture={(capture) => void faceRead(capture)} onProblem={(text) => { setFacing(null); setWantsFace(false); showError(text); }} t={t} /><button type="button" onClick={() => { setFacing(null); setWantsFace(false); }}>{t("Volver")}</button></section>
         ) : (
           <>
             {(mode === "login" || mode === "register") && (
@@ -768,10 +838,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
-            {mode === "login" && facing && <section className="account-facing"><FaceCamera justLook onCapture={(capture) => void faceRead(capture)} onProblem={(text) => { setFacing(null); setWantsFace(false); showError(text); }} t={t} /><button type="button" onClick={() => { setFacing(null); setWantsFace(false); }}>{t("Volver")}</button></section>}
-            {mode === "login" && !facing && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={openFace}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Mira a la cámara y entra sin contraseña")}</small></span></button>}
-            {mode === "login" && !facing && faceHint && <p className="account-message account-success face-hint" role="status">{t(faceHint)}</p>}
-            {mode === "login" && !facing && accounts.length > 0 && (
+            {mode === "login" && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={openFace}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Mira a la cámara y entra sin contraseña")}</small></span></button>}
+            {mode === "login" && faceHint && <p className="account-message account-success face-hint" role="status">{t(faceHint)}</p>}
+            {mode === "login" && accounts.length > 0 && (
               <section className="account-saved" aria-labelledby="account-saved-title">
                 <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>
                 <ul>
@@ -792,13 +861,16 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               </section>
             )}
             {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} canChange={false} onPassed={keepPassed} onGone={registrationGone} t={t} />}
-            <form className="order-form account-form" onSubmit={submitAccountForm}>
+            {mode === "register" && recovering && !recovery && <PhoneRecovery key={recovering} phone={recovering} onPassed={phoneRecovered} onCancel={() => setRecovering("")} t={t} />}
+            {!(mode === "register" && recovering && !recovery) && <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "verify" && newAccount && <strong>{t("Confirma tu correo")}</strong>}
               {mode === "register" && (
                 <>
+                  {recovery && <p className="known-customer" role="status"><strong>{t("✓ Confirmamos que la cuenta del {phone} es tuya.", { phone: formatPhone(recovery.phone) })}</strong> {t("Revisa tus datos, cambia lo que haga falta y pon tu correo y una contraseña nueva. Conservas tus pedidos y tus Winky puntos.")}</p>}
                   <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
-                  <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={phoneNote} />
-                  <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+                  <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={recovery ? null : phoneNote} hidePhone={Boolean(recovery)} />
+                  {!recovery && <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>}
+                  {recovery?.saved.email && <p className="known-customer is-hint">{t("El correo que tenías guardado es {email}. Puedes escribir el mismo u otro.", { email: recovery.saved.email })}</p>}
                   <ClearableField id="account-email" marked label={t("Correo electrónico")} clearLabel={t("Borrar")} required type="email" autoComplete="email" value={email} onChange={setEmail} {...typedByHand} hint={hintOf("account-email")} />
                   <ClearableField id="account-confirm" marked label={t("Confirma tu correo")} clearLabel={t("Borrar")} required type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} {...typedByHand} hint={hintOf("account-confirm")} />
                 </>
@@ -836,15 +908,15 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 </div>
               )}
               <button id="account-submit" className="account-submit" type="submit" disabled={busy}>
-                {busy && <span className="account-spinner" aria-hidden="true" />}{busy ? t("Un momento…") : mode === "register" ? t("Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Entrar")}{!busy && <Icon name="arrow" />}
+                {busy && <span className="account-spinner" aria-hidden="true" />}{busy ? t("Un momento…") : mode === "register" ? t(recovery ? "Guardar mis datos y entrar" : "Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Entrar")}{!busy && <Icon name="arrow" />}
               </button>
-            </form>
+            </form>}
             <div className="account-links">
               {mode === "login" && <button type="button" onClick={() => go("verify")}>{t("¿No te llegó el correo de verificación?")}</button>}
               {(mode === "verify" || mode === "forgot") && <button type="button" onClick={() => go("login")}>{t("Volver a iniciar sesión")}</button>}
               {mode === "new-password" && <button type="button" onClick={() => go("forgot")}>{t("Solicitar otro enlace")}</button>}
             </div>
-            {mode === "register" && <p className="account-footnote">{t("La cuenta solo estará disponible después de confirmar tu correo y tu WhatsApp.")}</p>}
+            {mode === "register" && !recovering && <p className="account-footnote">{t("La cuenta solo estará disponible después de confirmar tu correo y tu WhatsApp.")}</p>}
           </>
         )}
 

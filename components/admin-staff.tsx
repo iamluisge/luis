@@ -4,12 +4,13 @@ import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import { tenDigits, WhatsappCode } from "@/components/staff-whatsapp";
 import { prepareFaceReader } from "@/lib/face-reader";
 import { hoursText, missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
 import { formatPhone } from "@/lib/dominican-republic";
 import { money } from "@/lib/orders";
 import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
-import { staffWhatsapps } from "@/lib/staff-whatsapps";
+import { readStaffWhatsapps } from "@/lib/staff-whatsapps";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Account = { id: string; full_name: string; email: string; document: string | null; role: "customer" | StaffRole; is_owner: boolean };
@@ -41,6 +42,7 @@ const errors: Record<string, string> = {
   INVALID_SALARY: "Revisa el sueldo mensual.",
   INVALID_REMOTE: "Las horas desde casa van de media hora a 16 horas al día.",
   INVALID_WHATSAPP: "El WhatsApp lleva 10 números, por ejemplo 809-555-0000.",
+  WHATSAPP_TAKEN: "Ese WhatsApp ya lo tiene otro empleado.",
   OWN_ACCOUNT: "No puedes cambiar tu propio sueldo.",
   FACE_OF_ANOTHER: "Ese rostro ya está registrado en otro empleado.",
 };
@@ -65,6 +67,11 @@ export default function AdminStaff() {
   const [files, setFiles] = useState<Files | null>(null);
   const [whatsapps, setWhatsapps] = useState<Record<string, string>>({});
   const [whatsapp, setWhatsapp] = useState("");
+  /** Los que siguen sin confirmar con el código. */
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([]);
+  /** El número que se acaba de confirmar aquí, y si se dejó para que el empleado lo confirme al entrar. */
+  const [passed, setPassed] = useState("");
+  const [atEntry, setAtEntry] = useState(false);
   const [salary, setSalary] = useState("");
   const [hired, setHired] = useState("");
   /** Horas al día desde casa; vacío si trabaja en la tienda. */
@@ -76,8 +83,9 @@ export default function AdminStaff() {
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const [{ data, error }, pay, phones] = await Promise.all([supabase.rpc("admin_list_accounts"), supabase.rpc("admin_staff_files"), staffWhatsapps()]);
-    setWhatsapps(phones);
+    const [{ data, error }, pay, phones] = await Promise.all([supabase.rpc("admin_list_accounts"), supabase.rpc("admin_staff_files"), readStaffWhatsapps()]);
+    setWhatsapps(Object.fromEntries(phones.map((person) => [person.id, person.whatsapp])));
+    setUnconfirmed(phones.filter(({ confirmed }) => confirmed === false).map(({ id }) => id));
     if (error) {
       console.error("No se pudieron cargar las cuentas.", error);
       setErrorMessage("No se pudieron cargar las cuentas. Recarga la página.");
@@ -106,6 +114,7 @@ export default function AdminStaff() {
   async function create(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
+    if (needsCode(form.whatsapp)) return setErrorMessage(codeFirst);
     setBusy(true);
     setNotice("");
     setErrorMessage("");
@@ -116,7 +125,7 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudo crear el empleado. Inténtalo otra vez.");
     }
-    const { error: phoneError } = form.whatsapp.trim() ? await supabase.rpc("admin_set_staff_whatsapp", { p_account: created, p_whatsapp: form.whatsapp }) : { error: null };
+    const { error: phoneError } = await supabase.rpc("admin_set_staff_whatsapp", { p_account: created, p_whatsapp: form.whatsapp });
     if (phoneError) showError(phoneError, "El empleado se creó, pero su WhatsApp no se guardó. Ponlo en Editar.");
     const inStore = files !== null && worksInStore(form.role);
     const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
@@ -127,9 +136,23 @@ export default function AdminStaff() {
     if (inStore && staff.isOwner && !form.remote) openFace({ id: created as string, name: form.name.trim() });
     setNotice(`${form.name.trim()} ya puede entrar en la página de inicio de sesión con el usuario «${form.username.trim().toLowerCase()}» y la contraseña que pusiste.`);
     setForm(emptyForm);
+    forgetCode();
     setFormOpen(false);
     await load();
   }
+
+  const codeFirst = "Falta confirmar el WhatsApp: envía el código y escríbelo.";
+  const needsCode = (phone: string) => !atEntry && passed !== tenDigits(phone);
+  function forgetCode() {
+    setPassed("");
+    setAtEntry(false);
+  }
+  /** El código que le llega al empleado y que la administración escribe aquí. */
+  const whatsappCode = (phone: string, account?: string) => tenDigits(phone).length !== 10 ? null : passed === tenDigits(phone)
+    ? <p className="phone-check is-done" role="status">✓ WhatsApp confirmado</p>
+    : atEntry
+      ? <p className="staff-whatsapp-later">El sistema le pedirá el código cuando entre. <button type="button" onClick={() => setAtEntry(false)}>Confirmarlo ahora</button></p>
+      : <div className="staff-whatsapp-box"><WhatsappCode phone={phone} account={account} onPassed={() => { setPassed(tenDigits(phone)); setErrorMessage(""); }} /><button className="phone-check-other" type="button" onClick={() => { setAtEntry(true); setErrorMessage(""); }}>No está aquí: que lo confirme al entrar</button></div>;
 
   function openFace(person: { id: string; name: string }) {
     setAgreed(false);
@@ -182,6 +205,8 @@ export default function AdminStaff() {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !editing) return;
+    const newPhone = tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "");
+    if (newPhone && whatsapp.trim() && needsCode(whatsapp)) return setErrorMessage(codeFirst);
     setBusy(true);
     setNotice("");
     setErrorMessage("");
@@ -192,7 +217,7 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
     }
-    if (whatsapp.replace(/\D/g, "") !== (whatsapps[editing.id] ?? "")) {
+    if (newPhone || (passed && passed === tenDigits(whatsapp))) {
       const { error: phoneError } = await supabase.rpc("admin_set_staff_whatsapp", { p_account: editing.id, p_whatsapp: whatsapp });
       if (phoneError) {
         setBusy(false);
@@ -272,7 +297,7 @@ export default function AdminStaff() {
     <>
       <div className="staff-heading">
         <h1>Empleados</h1>
-        {!formOpen && <button className="staff-button" type="button" onClick={() => { setFormOpen(true); setNotice(""); setErrorMessage(""); }}>Crear empleado</button>}
+        {!formOpen && <button className="staff-button" type="button" onClick={() => { setFormOpen(true); forgetCode(); setNotice(""); setErrorMessage(""); }}>Crear empleado</button>}
       </div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !editing && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
@@ -288,7 +313,8 @@ export default function AdminStaff() {
             </select>
           </label>
           <label>Cédula (opcional)<input maxLength={30} value={form.document} onChange={(event) => setForm({ ...form, document: event.target.value })} /></label>
-          <label>WhatsApp (opcional)<input type="tel" maxLength={20} placeholder="809-555-0000" value={form.whatsapp} onChange={(event) => setForm({ ...form, whatsapp: event.target.value })} /></label>
+          <label>WhatsApp<input required type="tel" maxLength={20} placeholder="809-555-0000" value={form.whatsapp} onChange={(event) => setForm({ ...form, whatsapp: event.target.value })} /></label>
+          {whatsappCode(form.whatsapp)}
           <label>Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
           <label>Contraseña (mínimo 8 caracteres)<input required minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
           {files && worksInStore(form.role) && (
@@ -299,7 +325,7 @@ export default function AdminStaff() {
               {staff.isOwner && workplace(form.remote, (hours) => setForm({ ...form, remote: hours }))}
             </>
           )}
-          <p>Todo es obligatorio, menos la cédula y el WhatsApp. El de la vendedora sale en las hojas de embalaje de sus pedidos.</p>
+          <p>Todo es obligatorio, menos la cédula. Por el WhatsApp le llegan sus avisos, y el de la vendedora sale en las hojas de embalaje de sus pedidos.</p>
           {form.role && <p><strong>{staffRoleNames[form.role]}:</strong> {roleHints[form.role]}</p>}
           <div className="staff-form-buttons">
             <button className="staff-button" type="submit" disabled={busy}>{busy ? "Creando…" : "Crear empleado"}</button>
@@ -313,12 +339,12 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.remote ? `Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{unconfirmed.includes(account.id) && " (sin confirmar)"}{!whatsapps[account.id] && !account.is_owner && " · Sin WhatsApp"}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.remote ? `Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
               <span className="staff-row-buttons">
                 {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
                 {staff.isOwner && fileOf(account) && !fileOf(account)!.remote && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
                 {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
-                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
+                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); forgetCode(); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
               </span>
             </li>
           ))}
@@ -344,7 +370,8 @@ export default function AdminStaff() {
               : <label className="staff-field">Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={login} onChange={(event) => setLogin(event.target.value)} /></label>}
             {!editing.is_owner && !usernameOf(editing.email) && <p>Al guardar entrará con este usuario y ya no con {editing.email}.</p>}
             <label className="staff-field">Cédula (opcional)<input maxLength={30} value={editing.document ?? ""} onChange={(event) => setEditing({ ...editing, document: event.target.value })} /></label>
-            <label className="staff-field">WhatsApp (sale en las hojas de embalaje de sus pedidos)<input type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
+            <label className="staff-field">WhatsApp (recibe sus avisos y sale en las hojas de embalaje de sus pedidos)<input required={!editing.is_owner} type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
+            {(tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") || unconfirmed.includes(editing.id)) && whatsappCode(whatsapp, editing.id)}
             {fileOf(editing) && editing.id !== staff.id && (
               <>
                 <label className="staff-field">Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>

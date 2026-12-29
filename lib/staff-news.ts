@@ -85,7 +85,7 @@ async function askedTopic() {
   return topicOf("asked", data.map((asked) => ({ key: asked.id, label: `N.º ${asked.number}${asked.customers ? ` · ${asked.customers.first_name}` : ""}` })));
 }
 
-/** Los reportes de los clientes que nadie ha resuelto. */
+/** Los reportes de los clientes que nadie ha resuelto. Solo le llegan al administrador principal. */
 async function problemsTopic() {
   const { data, error } = await getSupabaseBrowserClient()!.from("problem_reports").select("id, number, customer_name").is("resolved_at", null).order("number", { ascending: false }).limit(200)
     .returns<{ id: string; number: number; customer_name: string | null }[]>();
@@ -142,7 +142,7 @@ async function readNews(): Promise<NewsTopic[]> {
   const topics = all.filter((topic) => topic.kind !== "dispatch" && (packs || topic.kind !== "confirmed"));
   const has = (kind: string) => topics.some((topic) => topic.kind === kind);
   // «due» solo les sale a quienes atienden clientes, y «payments», a la administración.
-  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [problemsTopic(), idleTopic()] : []), ...(owns ? [excusesTopic()] : [])]);
+  const extra = await Promise.allSettled([...(has("due") ? [waitingTopic(), askedTopic()] : []), ...(has("payments") ? [idleTopic()] : []), ...(owns ? [problemsTopic(), excusesTopic()] : [])]);
   for (const result of extra) {
     if (result.status === "fulfilled") {
       if (result.value) topics.push(result.value);

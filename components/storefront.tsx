@@ -20,6 +20,10 @@ import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
 import Arriving from "@/components/arriving";
 import { RejectedPayment } from "@/components/my-orders";
+import CartWinky from "@/components/cart-winky";
+import NewYear from "@/components/new-year";
+import OfferNews from "@/components/offer-news";
+import OrderSent from "@/components/order-sent";
 import WinkyNews from "@/components/winky-news";
 import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
@@ -197,6 +201,11 @@ export default function Storefront() {
   const [delivery, setDelivery] = useState(emptyDelivery);
   const [orderError, setOrderError] = useState("");
   const [sendingOrder, setSendingOrder] = useState(false);
+  /** En esta visita ya compró: Winky no le llora por el carrito vacío. */
+  const [justBought, setJustBought] = useState(false);
+  /** Las ofertas esperan a que pase el saludo de Año Nuevo. */
+  const [newYearDone, setNewYearDone] = useState(false);
+  const endNewYear = useCallback(() => setNewYearDone(true), []);
   const [placedOrder, setPlacedOrder] = useState<{ number: number; total: number; inReview: boolean; date: string | null } | null>(null);
   const [customerCode, setCustomerCode] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
@@ -238,7 +247,7 @@ export default function Storefront() {
   }, []);
   // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
   const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
-  const { cart, reserved, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
+  const { cart, reserved, loaded: cartLoaded, firstAdds, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
     customerCode,
     signedIn,
     ready: publishedProducts !== null,
@@ -792,6 +801,7 @@ export default function Storefront() {
     }
     void askOrderNotices();
     setPlacedOrder({ number: Number(data), total: charges.total, inReview: delivery.method === "agency", date: delivery.method === "delivery" ? deliveryDate : null });
+    setJustBought(true);
     clearCart();
     setDelivery(emptyDelivery);
     setCatalogVersion((version) => version + 1);
@@ -1276,7 +1286,7 @@ export default function Storefront() {
         customerCode={customerCode}
         guest={guestProducts}
         alerts={arrivedAlerts.filter((alert, index) => arrivedAlerts.findIndex((item) => item.product_id === alert.product_id) === index)}
-        hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null}
+        hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null}
         language={language}
         formatPrice={formatPrice}
         onLook={loadStockAlerts}
@@ -1286,6 +1296,10 @@ export default function Storefront() {
         onCloseAlerts={() => void closeStockAlerts(arrivedAlerts)}
         t={t}
       />
+      {hasSession && <NewYear hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onDone={endNewYear} t={t} />}
+      {customerCode && newYearDone && <OfferNews key={`ofertas-${customerCode}`} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onSee={() => { chooseSection(storeSections.find((section) => section.name === "Ofertas")!); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} t={t} />}
+      <CartWinky waiting={customerCode !== null && cartLoaded && itemCount === 0 && !justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} />
+      {placedOrder && <OrderSent key={placedOrder.number} order={placedOrder.number} total={formatPrice(placedOrder.total)} arrives={placedOrder.date ? longDay(placedOrder.date, language) : ""} inReview={placedOrder.inReview} language={language} onClose={closeCart} onOrders={() => { closeCart(); openAccount(); }} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">
           <div role="alertdialog" aria-modal="true" aria-labelledby="reminder-title">

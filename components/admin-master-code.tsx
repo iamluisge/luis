@@ -14,7 +14,8 @@ const results: Record<Revoked["result"], string> = { packed: "Volvió a Empacado
 const actions: Record<Use["action"], string> = { pack: "Empacar sin pasar los artículos", shipping: "Cambiar el costo de envío", reprint: "Reimprimir hojas de embalaje" };
 
 export default function AdminMasterCode() {
-  const { isOwner } = useStaff();
+  const { isOwner, role } = useStaff();
+  const isAdmin = role === "admin";
   const [secret, setSecret] = useState<{ code: string; changed_at: string; uses: Use[]; revoked: Revoked[] } | null>(null);
   const [shown, setShown] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -32,8 +33,8 @@ export default function AdminMasterCode() {
     }
     setSecret(data as typeof secret);
   }, []);
-  useEffect(() => { if (isOwner) void load(); }, [isOwner, load]);
-  if (!isOwner) return <p>Solo el administrador principal puede ver el código máster.</p>;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  if (!isAdmin) return <p>Solo la administración puede ver el código máster.</p>;
 
   async function change(next: string | null) {
     setBusy(true);
@@ -67,14 +68,14 @@ export default function AdminMasterCode() {
             </ul>
             <p className="master-code"><strong>{shown ? secret.code : "•".repeat(secret.code.length)}</strong><button className="staff-button is-light" type="button" onClick={() => setShown(!shown)}>{shown ? "Ocultar" : "Mostrar"}</button></p>
             {shown && <div className="master-bars"><NumberBarcode code={secret.code} label="Código máster en barras" /><button className="staff-button is-light" type="button" onClick={() => setPrinting(true)}>Imprimir tarjeta</button></div>}
-            <p><small>Solo lo ves tú. Puesto el {shortDate(secret.changed_at)}. Quien tenga la tarjeta puede autorizar: guárdala tú. Si la prestas, se pierde o dictas el número, cambia el código y la tarjeta vieja deja de servir.</small></p>
+            <p><small>{isOwner ? <>Solo lo ven los administradores. Puesto el {shortDate(secret.changed_at)}. Quien tenga la tarjeta puede autorizar: guárdala tú. Si la prestas, se pierde o dictas el número, cambia el código y la tarjeta vieja deja de servir.</> : <>Solo lo ven los administradores. Puesto el {shortDate(secret.changed_at)}. Quien tenga la tarjeta puede autorizar: no la prestes. Si se pierde, avísale al administrador principal para que cambie el código.</>}</small></p>
             {notice && <p role="status"><strong>{notice}</strong></p>}
             {changing ? (
               <form className="payment-credit-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void change(code); }}>
                 <label className="staff-field">Código nuevo, de 6 a 10 números<input autoFocus required inputMode="numeric" autoComplete="off" pattern="[0-9]{6,10}" title="De 6 a 10 números" maxLength={10} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} /></label>
                 <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>Guardar</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => void change(null)}>Uno al azar</button><button className="staff-button is-light" type="button" onClick={() => setChanging(false)}>Volver</button></div>
               </form>
-            ) : <button className="staff-button" type="button" onClick={() => { setNotice(""); setChanging(true); }}>Cambiar código</button>}
+            ) : isOwner && <button className="staff-button" type="button" onClick={() => { setNotice(""); setChanging(true); }}>Cambiar código</button>}
           </section>
           <section className="staff-card">
             <h2>Quién lo ha usado</h2>

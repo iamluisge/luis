@@ -25,7 +25,7 @@ export default function AdminAssistant() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
-  const canUse = role === "admin" || role === "seller";
+  const canUse = isOwner || role === "seller";
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -85,7 +85,7 @@ export default function AdminAssistant() {
           <section className="staff-card">
             <p>Cuando un cliente manda la foto de un producto, Winky lo busca en el inventario, pregunta la cantidad si falta y se lo aparta. Si está agotado, anota al cliente en la lista de espera y le escribe cuando vuelve. Si no lo tenemos, le manda las fotos de los parecidos. La factura con el enlace solo la manda cuando el cliente pide finalizar su pedido. Si no está seguro, lo deja para una vendedora. A quien no está registrado le pregunta si es vendedor o si es para uso personal, le explica cómo comprar al por mayor, le pide sus datos y lo registra ella misma con su código. También contesta las preguntas sobre su cuenta, sus pedidos, los precios, los envíos y cómo trabaja la tienda. Contesta sola cualquier mensaje, aunque sea un punto: no hace falta llamarla por su nombre. Si una vendedora escribe en ese chat, Winky no la interrumpe: vuelve a las 2 horas, o a la media hora si el cliente saluda. Si el cliente pide una «representante», se retira hasta 12 horas; vuelve antes si el cliente escribe «Winky», o si saluda después de 2 horas sin mensajes.</p>
             <p><strong>Ahora está: {status.mode === "test" && status.test_phone ? `Prueba: solo responde al ${formatPhone(status.test_phone)}` : modes[status.mode]}</strong></p>
-            {role === "admin" && (
+            {isOwner && (
               <form onSubmit={(event) => void save(event)}>
                 <label className="staff-field">Estado<select value={mode} onChange={(event) => setMode(event.target.value as Status["mode"])}>{Object.entries(modes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
                 {mode === "test" && <label className="staff-field">Teléfono de prueba<input type="tel" inputMode="tel" placeholder="809-555-1234" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>}

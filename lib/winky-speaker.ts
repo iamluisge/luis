@@ -34,9 +34,9 @@ async function recordOpenAi(text: string, language: Language) {
 }
 /** «The Perpetual Assistant», de ElevenLabs: la voz que eligió el dueño. Las de su biblioteca piden un plan de pago. */
 const chosenVoice = "mJX5fbERXncCOn6H5Lc7";
-async function recordElevenLabs(text: string, language: Language) {
-  // El modelo rápido no habla criollo haitiano.
-  const model = language === "ht" ? { model_id: "eleven_v3" } : { model_id: "eleven_flash_v2_5", language_code: language };
+async function recordElevenLabs(text: string, language: Language, sings = false) {
+  // El modelo rápido no habla criollo haitiano ni canta.
+  const model = sings || language === "ht" ? { model_id: "eleven_v3" } : { model_id: "eleven_flash_v2_5", language_code: language };
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${chosenVoice}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
@@ -62,6 +62,27 @@ export async function winkySays(text: string, language: Language) {
     // Así sabe la página que esta ya suena como debe y no hay que agudizarla.
     headers: { "Content-Type": chosen ? "audio/mpeg; voice=natural" : "audio/mpeg", "Cache-Control": "private, no-store" },
   });
+}
+
+/** Lo que canta al llegar, en la moto y moviendo los hombros: a capela y con la voz elegida. Sin ella no hay respuesta, y la página usa su grabación. */
+const songs = {
+  moto: {
+    es: "[singing happily] ¡Acelera, aceleraaa, que me gusta la cola de motoraaa! [giggles]",
+    en: "[singing happily] Faster, fasterrr! I love riding on the baaack! [giggles]",
+    ht: "[singing happily] Pi vit, pi viiit! Mwen renmen monte dèyè moto aaa! [giggles]",
+  },
+  // Sin la «h»: con ella la voz decía «jombro».
+  hombro: {
+    es: "[singing playfully] ¡Dame ombro! ¡Ay, ay, aaay! [giggles]",
+    en: "[singing playfully] Give me shooulder! Ay, ay, aaay! [giggles]",
+    ht: "[singing playfully] Ban m zepòòl! Ay, ay, aaay! [giggles]",
+  },
+} satisfies Record<string, Record<Language, string>>;
+export async function winkySings(song: unknown, language: Language) {
+  if (!process.env.ELEVENLABS_API_KEY || (song !== "moto" && song !== "hombro")) return null;
+  watchBalance();
+  const sung = await elevenLabs(songs[song][language], language, true).catch((error: unknown) => { console.error("ElevenLabs no pudo cantar: se usa la grabación.", error); return null; });
+  return sung && new Response(new Uint8Array(Buffer.from(sung, "base64")), { headers: { "Content-Type": "audio/mpeg; voice=natural", "Cache-Control": "private, max-age=86400" } });
 }
 
 /** Solo se le pone voz a lo que Winky contestó: el texto vuelve con este sello. */

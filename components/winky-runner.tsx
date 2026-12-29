@@ -6,6 +6,7 @@ export default function WinkyRunner({ arrival }: { arrival: Arrival }) {
     <i className={`winky-runner is-${arrival}`} aria-hidden="true">
       <span className="winky-frame"><b /></span>
       {arrival === "gallo" && <span className="winky-frame winky-rooster"><b /></span>}
+      {arrival === "chancla" && <span className="winky-slipper" />}
     </i>
   );
 }

@@ -24,7 +24,7 @@ const greetedVisitor = () => Date.now() - Number(window.sessionStorage.getItem(v
 /** A quién ya se está saludando en esta página: el aviso de Supabase puede llegar dos veces. */
 const greeting = new Set<string>();
 /** Por si el audio se queda trabado a la mitad. */
-const longestVoiceMs = 15_000;
+const longestVoiceMs = 40_000;
 const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(Date.now());
 const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 

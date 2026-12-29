@@ -2076,6 +2076,11 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 @media (min-width: 761px) { .cart-drawer { border-radius: 30px 0 0 30px; } .is-left > .cart-drawer { border-radius: 0 30px 30px 0; } }
 .drawer-backdrop.is-left { justify-content: flex-start; }
 .is-left > .cart-drawer { animation-name: drawer-in-left; }
+/* En el iPhone el teclado sube el panel: debajo sigue el mismo fondo y no asoma la tienda. */
+.drawer-backdrop::after { content: ""; position: absolute; top: 100%; right: 0; width: min(500px, 100%); height: 70vh; background: #fafafb; pointer-events: none; }
+.drawer-backdrop.is-left::after { right: auto; left: 0; }
+.cart-drawer { overscroll-behavior: contain; }
+html:has(.drawer-backdrop) { overflow: hidden; }
 @keyframes drawer-in-left { from { opacity: .4; transform: translateX(-70px); } }
 .drawer-hero h2 { display: flex; align-items: center; gap: 13px; }
 .drawer-hero h2 span { min-width: 34px; height: 34px; padding: 0 10px; display: grid; place-items: center; border-radius: 999px; background: #fff; color: #8f0a1c; font: 700 16px "DM Sans", sans-serif; }
@@ -3440,6 +3445,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .order-form .known-customer { margin: 0; padding: 12px 16px; border: 1px solid #a9dcbc; border-radius: 14px; background: #e9f8ef; color: #125c34; font-size: 14px; line-height: 1.45; }
 .order-form .known-customer.is-hint { border-color: #ead9dd; background: #faf4f5; color: #5c4a4f; }
 .order-form .known-customer.is-taken { border-color: #f0c3c9; background: #fdeef0; color: #8d1226; }
+.known-customer button.is-whatsapp { background: #128c4a; text-align: left; }
 .known-customer button { margin-top: 8px; padding: 8px 16px; display: block; border: 0; border-radius: 999px; background: #8d1226; color: #fff; font: inherit; font-weight: 700; }
 .account-clock { display: block; color: inherit; text-decoration: none; }
 .remote-clock.is-menu { margin: 12px 12px 0; padding: 18px 16px; flex-direction: column; gap: 14px; border-radius: 18px; box-shadow: none; }
@@ -3465,7 +3471,15 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .phone-check form button:disabled { opacity: .45; }
 .phone-check form button, .phone-check-problem button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #111; color: #fff; font: inherit; font-weight: 700; }
 .phone-check .phone-check-problem { color: #a50012; }
-.phone-check.is-done { background: #128c4a; color: #fff; }
+.staff-dialog.is-whatsapp > div { display: grid; gap: 14px; }
+.staff-dialog.is-whatsapp :is(h2, p) { margin: 0; }
+.staff-whatsapp, .staff-dialog .phone-check { margin: 0; }
+.staff-whatsapp-box { display: grid; gap: 8px; }
+.staff-dialog form :is(.staff-whatsapp-box, .staff-whatsapp-later, .phone-check.is-done) { margin: 0 0 16px; }
+.staff-dialog.is-whatsapp .staff-button, .staff-whatsapp .staff-button { justify-content: center; text-align: center; }
+.staff-whatsapp-later { margin: 0; padding: 14px 16px; border-radius: 14px; background: #fff6e0; color: #5b4300; font-size: 14px; }
+.staff-whatsapp-later button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.phone-check.is-done, .staff-dialog .phone-check.is-done { background: #128c4a; color: #fff; }
 
 /* Quién está haciendo algo lejos de la computadora. */
 .errand-list > li { flex-wrap: wrap; }
@@ -3516,3 +3530,248 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .notice-toast.is-bad { background: #a1121f; }
 .notice-toast b { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgb(255 255 255 / 20%); font-size: 18px; }
 @keyframes notice-toast { from { opacity: 0; transform: translate(-50%, 20px); } }
+.winky-stage.is-speaking .winky-runner { animation-play-state: paused, running; }
+.winky-stage.is-speaking section { animation-play-state: paused; }
+/* De mamá: entra zapateando con la chancla en alto, coge impulso y la tira hacia la pantalla. */
+.winky-runner.is-chancla { --strip: url("/winky/chancla.webp"); --shape: 440 / 498; --size: 360px; --wide: 66vw; --path: winky-scold; --pivot: 50% 96%; --steps: winky-throw var(--run) steps(1) both; animation: winky-scold var(--run) linear both; }
+@keyframes winky-throw {
+  0%, 15%, 30%, 45% { transform: translateX(0); }
+  7.5%, 22.5%, 37.5% { transform: translateX(-25%); }
+  53% { transform: translateX(-50%); }
+  62%, 100% { transform: translateX(-75%); }
+}
+@keyframes winky-scold {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  7.5% { transform: translate(calc(-42vw - 95%), -54%) rotate(-4deg); }
+  15% { transform: translate(calc(-33vw - 85%), -50%) rotate(4deg); }
+  22.5% { transform: translate(calc(-24vw - 75%), -54%) rotate(-4deg); }
+  30% { transform: translate(calc(-15vw - 65%), -50%) rotate(4deg); }
+  37.5% { transform: translate(calc(-7vw - 57%), -54%) rotate(-4deg); }
+  45% { transform: translate(-50%, -50%) rotate(3deg); }
+  55% { transform: translate(-55%, -50%) rotate(-10deg) scale(1.04); }
+  61% { transform: translate(-57%, -50%) rotate(-14deg) scale(1.06); }
+  65% { opacity: 1; transform: translate(-43%, -50%) rotate(9deg) scale(1.08); }
+  72% { opacity: 1; transform: translate(-50%, -50%); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+.winky-slipper { width: 26%; aspect-ratio: 1; position: absolute; left: 82%; top: 26%; background: url("/winky/suela.webp") center / contain no-repeat; will-change: transform; animation: winky-slipper var(--run) linear both; }
+@keyframes winky-slipper {
+  0%, 61.9% { opacity: 0; transform: none; }
+  62% { opacity: 1; transform: none; }
+  69% { transform: translate(35%, -45%) rotate(300deg) scale(1.7); }
+  76% { opacity: 1; transform: translate(10%, 10%) rotate(640deg) scale(4.2); }
+  81% { opacity: 1; transform: translate(10%, 14%) rotate(632deg) scale(4); }
+  88%, 100% { opacity: 0; transform: translate(10%, 170%) rotate(610deg) scale(3.8); }
+}
+.winky-gallery .winky-slipper { display: none; }
+/* Con la gata Luna: las dos asoman, Winky la molesta, recibe la manotada y se muere de la risa. */
+.winky-runner.is-luna { --strip: url("/winky/luna.webp"); --shape: 560 / 387; --beat: 1.4s; --size: 540px; --wide: 92vw; --pivot: 38% 96%; --steps: winky-tease-poses var(--run) steps(1) both; animation: winky-tease var(--run) linear both; }
+@keyframes winky-tease-poses {
+  0%, 18%, 36% { transform: translateX(0); }
+  9%, 27%, 45% { transform: translateX(-25%); }
+  57% { transform: translateX(-50%); }
+  64%, 100% { transform: translateX(-75%); }
+}
+@keyframes winky-tease {
+  0% { transform: translate(-50%, 80vh); }
+  5% { transform: translate(-50%, -56%); }
+  8% { transform: translate(-50%, -50%); }
+  14% { transform: translate(-50%, -50%) rotate(-3deg); }
+  22% { transform: translate(-50%, -52%) rotate(3deg); }
+  30% { transform: translate(-50%, -50%) rotate(-3deg); }
+  40% { transform: translate(-50%, -52%) rotate(3deg); }
+  56% { transform: translate(-50%, -50%); }
+  58% { transform: translate(-56%, -50%) rotate(-9deg) scale(1.07); }
+  60% { transform: translate(-46%, -50%) rotate(4deg) scale(1.03); }
+  63% { transform: translate(-50%, -50%); }
+  67%, 75%, 83% { transform: translate(-50%, -53%) rotate(-2deg); }
+  71%, 79%, 87% { transform: translate(-50%, -49%) rotate(2deg); }
+  92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* El guineo: entra muy elegante, resbala, da la vuelta en el aire y cae sentada. */
+.winky-runner.is-guineo { --strip: url("/winky/guineo.webp"); --shape: 440 / 522; --beat: 1.4s; --size: 350px; --wide: 66vw; --pivot: 45% 60%; --steps: winky-slip-poses var(--run) steps(1) both; animation: winky-slip var(--run) linear both; }
+@keyframes winky-slip-poses { 0% { transform: translateX(0); } 31% { transform: translateX(-25%); } 41% { transform: translateX(-50%); } 52%, 100% { transform: translateX(-75%); } }
+@keyframes winky-slip {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  7% { transform: translate(calc(-39vw - 97%), -54%) rotate(3deg); }
+  14% { transform: translate(calc(-28vw - 84%), -50%) rotate(-3deg); }
+  21% { transform: translate(calc(-17vw - 71%), -54%) rotate(3deg); }
+  30% { transform: translate(-54%, -50%); }
+  34% { transform: translate(-50%, -72%) rotate(-14deg); }
+  40.9% { transform: translate(-46%, -112%) rotate(-60deg); }
+  41% { transform: translate(-46%, -112%) rotate(60deg); }
+  46% { transform: translate(-46%, -106%) rotate(0deg); }
+  51.9% { transform: translate(-48%, -58%) rotate(-20deg); }
+  52% { transform: translate(-50%, -44%) scale(1.16, .8); }
+  56% { transform: translate(-50%, -56%) scale(.95, 1.06); }
+  60% { transform: translate(-50%, -50%); }
+  68% { transform: translate(-50%, -50%) rotate(5deg); }
+  76% { transform: translate(-50%, -50%) rotate(-5deg); }
+  84% { transform: translate(-50%, -50%) rotate(3deg); }
+  92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* La guagua: el mismo camino de la camioneta, más repleta. */
+.winky-runner.is-guagua { --strip: url("/winky/guagua.webp"); --shape: 560 / 448; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 45% 92%; animation: winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
+/* El violín: baja despacio, con todo el drama. */
+.winky-runner.is-violin { --strip: url("/winky/violin.webp"); --shape: 440 / 493; --size: 390px; --wide: 74vw; --beat: 2.8s; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
+@keyframes winky-serenade {
+  0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
+  10% { opacity: 1; transform: translate(-50%, -50%); }
+  22% { transform: translate(-53%, -50%) rotate(-5deg); }
+  36% { transform: translate(-47%, -50%) rotate(5deg); }
+  50% { transform: translate(-53%, -50%) rotate(-5deg); }
+  64% { transform: translate(-47%, -50%) rotate(5deg); }
+  78% { transform: translate(-50%, -50%) scale(1.06); }
+  92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+.winky-stage:has(.is-violin)::before { content: ""; position: absolute; inset: 0; background: radial-gradient(46% 60% at 50% 42%, #7da2ff4d, transparent 72%); pointer-events: none; }
+.winky-stage:has(.is-violin) section { position: relative; z-index: 1; }
+/* La celebración: brinca, y revientan los fuegos artificiales. */
+.winky-runner.is-fiesta { --strip: url("/winky/fiesta.webp"); --shape: 440 / 503; --size: 400px; --wide: 74vw; --beat: 1.2s; --pivot: 50% 96%; animation: winky-party var(--run) linear both; }
+@keyframes winky-party {
+  0% { transform: translate(-50%, 80vh) scale(.7); }
+  7% { transform: translate(-50%, -78%) scale(1.05); }
+  11% { transform: translate(-50%, -46%) scale(1.08, .9); }
+  15%, 31%, 47%, 63%, 79% { transform: translate(-50%, -50%) rotate(-3deg); }
+  20%, 52%, 84% { transform: translate(-56%, -72%) rotate(-7deg); }
+  25%, 41%, 57%, 73% { transform: translate(-50%, -48%) scale(1.06, .93); }
+  36%, 68% { transform: translate(-44%, -72%) rotate(7deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
+}
+/* En la tienda no sale ningún cuadro: se queda tocando y, al dar el mensaje, mueve la boca. */
+.winky-stage.is-sad { cursor: pointer; background: #050a1fd9; }
+.is-sad .winky-runner.is-violin { --size: 460px; --wide: 86vw; animation: winky-drop-in .9s ease-out both, winky-sway 3.2s ease-in-out .9s infinite; }
+.is-sad.is-telling .winky-runner.is-violin { --steps: winky-wail .46s steps(1) infinite; }
+@keyframes winky-drop-in { from { opacity: 0; transform: translate(-50%, 10%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes winky-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
+@keyframes winky-wail { 0% { transform: translateX(-50%); } 50% { transform: translateX(-75%); } }
+.winky-stage.is-party { background: radial-gradient(70% 60% at 50% 45%, #1b2f8fcc, #07071af2); cursor: pointer; }
+.winky-stage:is(.is-party, .is-sad) > strong { position: absolute; left: 50%; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom))); width: max-content; max-width: calc(100vw - 32px); padding: 16px 28px; border-radius: 999px; background: linear-gradient(100deg, #e5122d, #7a1bff 52%, #1e6bff); box-shadow: 0 0 40px #7a1bff99; color: #fff; font-size: clamp(20px, 5vw, 30px); text-align: center; translate: -50% 0; animation: winky-late-in .5s cubic-bezier(.3, 1.5, .5, 1) .9s both; }
+.winky-stage.is-sad > strong { width: min(620px, calc(100vw - 32px)); border-radius: 24px; background: #16255ecc; box-shadow: none; font-size: 20px; animation-delay: 0s; }
+.winky-fireworks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.firework { position: absolute; width: 0; height: 0; pointer-events: none; }
+.firework b { --a: hsl(var(--hue) 100% 65%); --b: hsl(calc(var(--hue) + 50) 100% 72%); width: 7px; height: 7px; margin: -3.5px; position: absolute; border-radius: 50%; opacity: 0; box-shadow: 0 -90px var(--a), 45px -78px var(--b), 78px -45px var(--a), 90px 0 var(--b), 78px 45px var(--a), 45px 78px var(--b), 0 90px var(--a), -45px 78px var(--b), -78px 45px var(--a), -90px 0 var(--b), -78px -45px var(--a), -45px -78px var(--b); animation: firework 1.5s cubic-bezier(.12, .7, .3, 1) var(--at) both; }
+.firework b + b { rotate: 15deg; scale: .58; animation-delay: calc(var(--at) + .06s); }
+@keyframes firework { 0% { opacity: 0; transform: scale(.02); } 6% { opacity: 1; } 60% { opacity: 1; transform: scale(1.5); } 100% { opacity: 0; transform: translateY(46px) scale(1.7); } }
+
+/* El pedido salió bien: una pantalla del futuro. */
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.winky-stage.order-sent { background: radial-gradient(60% 50% at 20% 10%, #ff174440, transparent 70%), radial-gradient(60% 50% at 85% 90%, #1e6bff4d, transparent 70%), #05061ae6; perspective: 1100px; overflow: hidden; }
+.winky-stage.order-sent section { width: min(500px, 100%); padding: 26px 26px 28px; display: block; position: relative; border: 2px solid transparent; border-radius: 30px; background: radial-gradient(420px circle at calc(var(--x, .5) * 100%) calc(var(--y, .2) * 100%), #4d7dff40, transparent 70%) padding-box, linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 100% 26px padding-box, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 26px 100% padding-box, linear-gradient(155deg, #1c0720, #080b24 45%, #06173d) padding-box, conic-gradient(from var(--spin), #ff1744, #7a1bff, #1e8bff, #38f2ff, #1e8bff, #7a1bff, #ff1744) border-box; box-shadow: 0 0 60px #1e6bff73, 0 0 120px #ff174433; text-align: center; transition: rotate .15s ease-out; animation: winky-late-in .55s cubic-bezier(.3, 1.500, .5, 1) calc(var(--run) - 250ms) both, order-spin 6s linear infinite; }
+@keyframes order-spin { to { --spin: 360deg; } }
+.winky-stage.order-sent.is-speaking section { animation-play-state: paused, running; }
+.order-sent-core { height: 150px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.winky-stage.order-sent .winky-figure { width: 170px; margin: 0; }
+.order-sent-check { width: 112px; flex: none; filter: drop-shadow(0 0 14px #38f2ffb3); }
+.order-sent-check * { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.order-sent-check circle:first-child { stroke: #ffffff1f; }
+.order-sent-check circle:nth-child(2) { stroke: #38f2ff; stroke-dasharray: 327; rotate: -90deg; transform-origin: center; animation: order-draw .9s ease-out calc(var(--run) + .2s) both; --long: 327; }
+.order-sent-check path { stroke: #fff; stroke-dasharray: 70; animation: order-draw .4s ease-out calc(var(--run) + 1s) both; --long: 70; }
+@keyframes order-draw { from { stroke-dashoffset: var(--long); } to { stroke-dashoffset: 0; } }
+.order-sent small { color: #5fe3ff; font-size: 12px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; }
+.winky-stage.order-sent h2 { margin: 8px 0; background: linear-gradient(90deg, #ff5c7a, #d9a6ff 45%, #6fd8ff); background-clip: text; -webkit-background-clip: text; color: transparent; font-family: inherit; font-size: 31px; font-weight: 800; }
+.winky-stage.order-sent p { margin: 0 0 18px; color: #d5dcff; font-size: 16px; }
+.order-sent dl { margin: 0 0 20px; display: flex; flex-wrap: wrap; gap: 10px; }
+.order-sent dl div { min-width: 0; padding: 12px 14px; flex: 1 1 130px; border: 1px solid #5fe3ff40; border-radius: 16px; background: #ffffff0d; }
+.order-sent dt { color: #9fb0ea; font-size: 13px; }
+.order-sent dd { margin: 4px 0 0; color: #fff; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.order-sent dl div:nth-child(3) { flex-basis: 100%; }
+.winky-stage .order-sent-core ~ ol { margin: 0 0 22px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); position: relative; list-style: none; }
+.order-sent ol::before, .order-sent ol::after { content: ""; height: 3px; position: absolute; top: 22px; left: 12.5%; border-radius: 9px; background: #ffffff24; width: 75%; }
+.order-sent ol::after { width: 22%; background: linear-gradient(90deg, #ff1744, #38f2ff, transparent); animation: order-pulse 1.8s ease-in-out calc(var(--run) + 1s) infinite; }
+@keyframes order-pulse { 0% { opacity: 0; translate: 0 0; } 30% { opacity: 1; } 100% { opacity: 0; translate: 240% 0; } }
+.winky-stage.order-sent li { padding: 0; display: grid; justify-items: center; gap: 6px; border-radius: 0; background: none; color: #9fb0ea; font-size: 13px; }
+.order-sent li span { width: 46px; height: 46px; position: relative; z-index: 1; display: grid; place-items: center; border: 2px solid #2b3a78; border-radius: 50%; background: #0a1030; font-size: 20px; }
+.winky-stage.order-sent li.is-on { color: #fff; font-weight: 700; }
+.order-sent li.is-on span { border-color: #38f2ff; box-shadow: 0 0 22px #38f2ffb3; }
+.winky-stage.order-sent .order-sent-note { padding: 10px 14px; border-radius: 14px; background: #ffffff14; font-size: 14px; }
+.order-sent .winky-stage-buttons button { flex: 1 1 160px; }
+.winky-stage.order-sent .is-main { border: 0; background: linear-gradient(100deg, #ff1744, #a21caf 52%, #1e6bff); box-shadow: 0 0 26px #ff2d5a80; color: #fff; }
+.order-sent > .firework { position: fixed; z-index: 3; }
+@media (max-width: 600px) { .winky-stage.order-sent { padding: 12px; } .winky-stage.order-sent section { padding: 16px 16px 20px; } .order-sent-core { height: 112px; } .order-sent-check { width: 84px; } .winky-stage.order-sent .winky-figure { width: 130px; } .winky-stage.order-sent h2 { font-size: 26px; } }
+@media (prefers-reduced-motion: reduce) { .firework, .order-sent-check * { animation: none !important; } }
+/* Hormiga (el grande) y Arenita (la chiquita) no la dejan tranquila: le halan el rabo, la lamen, se le suben encima, y Winky no aguanta más. */
+.winky-runner.is-hormiga { --strip: url("/winky/hormiga.webp"); --shape: 560 / 361; --size: 620px; --wide: 96vw; --beat: 1.5s; --pivot: 50% 96%; --steps: winky-fed-up-poses var(--run) steps(1) both; animation: winky-fed-up var(--run) linear both; }
+@keyframes winky-fed-up-poses { 0% { transform: translateX(0); } 15% { transform: translateX(-25%); } 29% { transform: translateX(-50%); } 43%, 100% { transform: translateX(-75%); } }
+@keyframes winky-fed-up {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  6% { transform: translate(-44%, -52%) rotate(3deg); }
+  9%, 13% { transform: translate(-52%, -50%) rotate(-2deg); }
+  11% { transform: translate(-48%, -51%) rotate(2deg); }
+  17%, 24% { transform: translate(-52%, -50%) rotate(-3deg); }
+  20%, 27% { transform: translate(-48%, -50%) rotate(3deg); }
+  31%, 38% { transform: translate(-51%, -53%) rotate(-5deg); }
+  34%, 41% { transform: translate(-49%, -48%) rotate(5deg); }
+  44% { transform: translate(-50%, -50%) scale(1.1); }
+  50%, 58%, 66%, 74% { transform: translate(-50.8%, -50%) scale(1.08) rotate(-1deg); }
+  54%, 62%, 70%, 78% { transform: translate(-49.2%, -50%) scale(1.08) rotate(1deg); }
+  90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* Con el megáfono: entra dando zancadas y pregona, estirándose con cada grito. */
+.winky-runner.is-megafono { --strip: url("/winky/megafono.webp"); --shape: 534 / 515; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 40% 96%; --steps: winky-crier-poses var(--run) steps(1) both; animation: winky-crier var(--run) linear both; }
+@keyframes winky-crier-poses { 0%, 12% { transform: translateX(-25%); } 6% { transform: translateX(0); } 18%, 42%, 60% { transform: translateX(-50%); } 23%, 47%, 65% { transform: translateX(-75%); } 80%, 100% { transform: translateX(0); } }
+@keyframes winky-crier {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  6% { transform: translate(calc(-32vw - 85%), -55%) rotate(-4deg); }
+  12% { transform: translate(calc(-12vw - 62%), -50%) rotate(3deg); }
+  18%, 42%, 60% { transform: translate(-54%, -50%) rotate(-5deg) scale(.97); }
+  23%, 47%, 65% { transform: translate(-46%, -51%) rotate(4deg) scale(1.09); }
+  27%, 33%, 39%, 51%, 57%, 69%, 75% { transform: translate(-47%, -50%) rotate(3deg) scale(1.05); }
+  30%, 36%, 54%, 72% { transform: translate(-46%, -51%) rotate(4deg) scale(1.08); }
+  82% { transform: translate(-50%, -50%); }
+  91% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+/* Ajustes de inventario */
+.staff-list li.adjust-row { display: grid; justify-content: stretch; gap: 12px; }
+.adjust-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.adjust-row > div > span:first-child { flex: 1 1 180px; min-width: 0; }
+.adjust-row > div small { display: block; margin-top: 2px; color: #71717a; font-size: 13px; }
+.adjust-row > form { padding: 18px; display: grid; justify-items: start; gap: 14px; border-radius: 16px; background: #f6f6f8; }
+.adjust-row > form .staff-field { width: min(320px, 100%); }
+.adjust-row p { margin: 0; }
+.adjust-more { color: #17803d; font-weight: 700; }
+.adjust-less { color: #a30d22; font-weight: 700; }
+/* Cantando «Dame hombro»: llega bailando y mueve un hombro y después el otro. */
+.winky-runner.is-hombro { --strip: url("/winky/hombro.webp"); --shape: 440 / 590; --size: 340px; --wide: 66vw; --beat: 1s; --pivot: 48% 96%; --steps: winky-shoulder-poses var(--run) steps(1) both; animation: winky-shoulder var(--run) linear both; }
+@keyframes winky-shoulder-poses { 0%, 8%, 16%, 24%, 32%, 40%, 72%, 80% { transform: translateX(0); } 4%, 12%, 20%, 28%, 36%, 44%, 76%, 84% { transform: translateX(-25%); } 48% { transform: translateX(-50%); } 88%, 100% { transform: translateX(-75%); } }
+@keyframes winky-shoulder {
+  0% { transform: translate(calc(-50vw - 110%), -50%); }
+  7% { transform: translate(calc(-28vw - 80%), -54%) rotate(-5deg); }
+  14% { transform: translate(calc(-10vw - 60%), -50%) rotate(5deg); }
+  20%, 28%, 36%, 72%, 80% { transform: translate(-54%, -50%) rotate(-6deg) skewX(6deg); }
+  24%, 32%, 40%, 76%, 84% { transform: translate(-46%, -52%) rotate(6deg) skewX(-6deg); }
+  48%, 66% { transform: translate(-50%, -50%) scale(1.06); }
+  54%, 60% { transform: translate(-50%, -53%) rotate(-3deg) scale(1.1); }
+  88% { transform: translate(-50%, -50%) scale(1.08); }
+  92% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+  100% { transform: translate(-50%, -62%) scale(.8); opacity: 0; }
+}
+/* Feliz Año Nuevo 2027: llega saltando entre confeti, sopla la corneta y abre los brazos. */
+.winky-runner.is-anonuevo { --strip: url("/winky/anonuevo.webp"); --shape: 516 / 602; --size: 400px; --wide: 76vw; --beat: 1.2s; --pivot: 50% 96%; --steps: winky-year-poses var(--run) steps(1) both; animation: winky-year var(--run) linear both; }
+@keyframes winky-year-poses { 0%, 26%, 62% { transform: translateX(0); } 13%, 36% { transform: translateX(-50%); } 48% { transform: translateX(-25%); } 71%, 100% { transform: translateX(-75%); } }
+@keyframes winky-year {
+  0% { transform: translate(-50%, calc(-50% - 90vh)) rotate(-14deg); }
+  9% { transform: translate(-50%, -44%) scale(1.08, .9); }
+  14% { transform: translate(-50%, -62%) rotate(6deg); }
+  19%, 29%, 41% { transform: translate(-50%, -48%) scale(1.04, .95); }
+  24% { transform: translate(-54%, -66%) rotate(-7deg); }
+  35% { transform: translate(-46%, -64%) rotate(7deg); }
+  46%, 52%, 58% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.05); }
+  49%, 55% { transform: translate(-50%, -52%) rotate(4deg) scale(1.09); }
+  64% { transform: translate(-50%, -68%) rotate(-4deg); }
+  70% { transform: translate(-50%, -48%) scale(1.06, .94); }
+  78%, 90% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(.8); }
+}
+.confetti { position: fixed; z-index: 75; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.new-year-sign { position: fixed; z-index: 71; top: max(4vh, env(safe-area-inset-top)); left: 0; right: 0; pointer-events: none; background: linear-gradient(100deg, #b8860b, #fff3c4 28%, #ffd24a 45%, #fff 55%, #ffd24a 68%, #b8860b); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px #ffb800a6); font-family: "Playfair Display", Georgia, serif; font-size: clamp(76px, 19vw, 190px); font-weight: 800; line-height: 1; letter-spacing: .04em; text-align: center; animation: new-year-sign var(--run) ease-out both, new-year-shine 2.2s linear infinite; }
+@keyframes new-year-sign { 0%, 8% { opacity: 0; transform: scale(.3) rotate(-8deg); } 16% { opacity: 1; transform: scale(1.14); } 21%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-40px); } }
+@keyframes new-year-shine { from { background-position: 200% 0; } to { background-position: -20% 0; } }
+.winky-stage.is-speaking .new-year-sign { animation-play-state: paused, running; }
