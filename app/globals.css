@@ -3343,36 +3343,13 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .excuse-choice button:disabled { opacity: .5; }
 .staff-app .cash-question.is-reasons { grid-template-columns: 1fr; }
 .staff-app .cash-question.is-reasons button { min-height: 48px; padding: 8px 14px; font-size: 16px; }
-.face-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.face-enter { width: 100%; min-height: 72px; margin: 14px 0; padding: 12px 18px; display: flex; align-items: center; gap: 16px; border: 0; border-radius: 20px; background: radial-gradient(90% 160% at 0 0, #1d4ed8, transparent 65%), radial-gradient(90% 160% at 100% 100%, #e11d48, transparent 65%), #0a0a14; color: #fff; cursor: pointer; font: inherit; text-align: left; transition: transform .15s; }
-.face-enter:active { transform: scale(.98); }
-.face-enter:disabled { opacity: .6; cursor: default; }
-.face-enter .face-icon { width: 38px; height: 38px; }
-.face-enter :is(strong, small) { display: block; }
-.face-enter strong { font-size: 17px; }
-.face-enter small { margin-top: 2px; color: #e3e5f2; font-size: 13px; }
-.face-access summary { cursor: pointer; list-style: none; }
-.face-access summary b { padding: 3px 10px; border-radius: 999px; background: #e3f6ea; color: #0b6b34; font-size: 12px; }
-.face-access > div { padding: 4px 18px 20px; display: grid; gap: 12px; }
-.face-access p { margin: 0; color: #55555e; font-size: 14px; line-height: 1.45; }
-.face-access ul { margin: 0; padding: 0; list-style: none; }
-.face-access li { padding: 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #ececef; }
-.face-access li :is(strong, small) { display: block; }
-.face-access li small { color: #63636b; }
-.face-access form { margin: 0; padding: 0; display: grid; gap: 12px; }
-.face-access label { display: grid; gap: 6px; font-weight: 600; }
-.face-access input { min-height: 48px; padding: 0 14px; border: 1px solid #cfcfd6; border-radius: 12px; font: inherit; font-size: 16px; }
-.face-access > div button, .staff-account-panel li .face-access > div button { width: 100%; min-height: 48px; padding: 0 16px; display: block; border: 0; border-radius: 14px; background: #111; color: #fff; cursor: pointer; font: inherit; font-weight: 700; text-align: center; }
-.face-access > div .is-light, .staff-account-panel li .face-access > div .is-light, .face-access > div li button, .staff-account-panel li .face-access > div li button { background: #ededf0; color: #111; }
-.face-access > div li button, .staff-account-panel li .face-access > div li button { width: auto; min-height: 44px; }
-.face-access > div button:disabled { opacity: .5; }
-.face-access .is-good { color: #0b6b34; font-weight: 600; }
-.face-access .is-bad { color: #b42318; font-weight: 600; }
-.staff-account-panel .face-access summary { min-height: 50px; padding: 0 14px; display: flex; align-items: center; gap: 14px; border-radius: 14px; font-size: 15px; font-weight: 600; }
-.staff-account-panel .face-access summary:hover { background: #f3f3f5; }
-.staff-account-panel .face-access summary .face-icon { width: 21px; height: 21px; }
-.staff-account-panel .face-access > div { padding: 6px 14px 14px; }
-.staff-account-panel .face-access ul { padding: 0; }
+/* La cuenta guardada con la que se entra de un toque. */
+.account-saved li.is-ready { border: 0; border-radius: 20px; background: radial-gradient(90% 160% at 100% 100%, #a50f2d, transparent 65%), #0a0a0a; }
+.account-saved li.is-ready button { color: #fff; }
+.account-saved li.is-ready button:first-child { min-height: 76px; padding: 14px 16px; }
+.account-saved li.is-ready .account-initial { background: #fff; color: #111; }
+.account-saved li.is-ready strong { font-size: 18px; }
+.account-saved li.is-ready small { color: #e8dfe2; }
 
 /* El vidrio borroso hace lentos a los teléfonos: ahí van con color liso. */
 @media (max-width: 900px), (pointer: coarse) {
@@ -3473,20 +3450,28 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .is-menu .remote-facts b { font-size: 18px; }
 
 /* Confirmar el WhatsApp de la cuenta. */
-.phone-check { margin: 0 0 18px; padding: 18px; display: grid; gap: 12px; border: 1px solid #a9dcbc; border-radius: 18px; background: #f0faf4; color: #14382a; }
+.phone-check { margin: 0 0 18px; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border: 1px solid #a9dcbc; border-radius: 18px; background: #f0faf4; color: #14382a; }
 .phone-check > strong { font-size: 18px; }
 .phone-check p { margin: 0; font-size: 15px; line-height: 1.45; }
 .phone-check small { color: #4c6a5d; font-size: 13px; line-height: 1.4; }
-.phone-check .phone-check-code { padding: 10px; display: grid; justify-items: center; border-radius: 14px; background: #fff; }
-.phone-check-code b { font-size: 32px; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
-.phone-check-send { min-height: 54px; padding: 0 18px; display: grid; place-items: center; border-radius: 999px; background: #128c4a; color: #fff; font-size: 16px; font-weight: 700; text-align: center; text-decoration: none; }
-.phone-check-wait { display: flex; align-items: center; gap: 10px; }
-.phone-check-wait span { width: 18px; height: 18px; flex: none; border: 3px solid #bfe3cc; border-top-color: #128c4a; border-radius: 50%; animation: phone-check-turn 1s linear infinite; }
-@keyframes phone-check-turn { to { transform: rotate(1turn); } }
+.phone-check a { color: inherit; font-weight: 700; }
+.phone-check-other:disabled { opacity: .6; text-decoration: none; }
 .phone-check-other { justify-self: start; padding: 6px 0; border: 0; background: none; color: #14382a; font: inherit; font-size: 14px; text-decoration: underline; }
-.phone-check form { display: grid; gap: 10px; }
+.phone-check form { width: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .phone-check label { display: grid; gap: 6px; font-weight: 600; }
-.phone-check input { min-height: 48px; padding: 0 14px; border: 1px solid #c9d9d0; border-radius: 12px; font: inherit; }
+.phone-check input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 14px; border: 1px solid #c9d9d0; border-radius: 12px; font: inherit; }
+.phone-check input.phone-check-code { min-height: 64px; background: #fff; font-size: 30px; font-weight: 700; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.phone-check-code::placeholder { color: #c3cfc8; }
+.phone-check form button:disabled { opacity: .45; }
 .phone-check form button, .phone-check-problem button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #111; color: #fff; font: inherit; font-weight: 700; }
 .phone-check .phone-check-problem { color: #a50012; }
 .phone-check.is-done { background: #128c4a; color: #fff; }
+
+/* Quién está haciendo algo lejos de la computadora. */
+.errand-list > li { flex-wrap: wrap; }
+.errand-list > li.is-out { margin: 0 -10px; padding-inline: 10px; border-radius: 14px; background: #fff4e0; }
+.errand-list .is-main { background: #111; color: #fff; }
+.errand-form { width: 100%; padding: 0; display: grid; gap: 12px; }
+.errand-form > div:first-child { display: flex; flex-wrap: wrap; gap: 8px; }
+.errand-form > div:first-child button { min-height: 44px; padding: 0 16px; border: 1px solid #cfcfd6; border-radius: 999px; background: #fff; color: #111; cursor: pointer; font: inherit; font-weight: 600; }
+.errand-form > div:first-child button[aria-pressed=true] { border-color: #111; background: #111; color: #fff; }

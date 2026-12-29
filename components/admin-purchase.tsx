@@ -131,7 +131,7 @@ export default function AdminPurchase() {
       {belowCost.length > 0 && <p className="staff-card staff-error" role="alert">Con el costo nuevo, estos productos tienen algún precio por debajo del costo: {belowCost.join(", ")}. Corrígelos en <Link href="/admin/precios">Lista de precios</Link>.</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
-      <form className="staff-card purchase-form" onSubmit={save}>
+      <form data-trabajo className="staff-card purchase-form" onSubmit={save}>
         <div className="staff-form">
           <SearchPicker name="Suplidor" label="Suplidor" options={suppliers} placeholder="Escribe para buscar el suplidor" empty="No hay ningún suplidor con ese nombre." value={supplierId} onChange={setSupplierId} />
           <label>Fecha de la compra<input required type="date" max={today()} value={date} onChange={(event) => setDate(event.target.value)} /></label>

@@ -6,6 +6,7 @@ import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-
 import IdleSign, { type Owed } from "@/components/idle-sign";
 import { RemoteAway, RemoteSign, type Away, type ShortDay } from "@/components/remote-sign";
 import type { RemoteToday } from "@/components/remote-clock";
+import { useDrafting } from "@/components/use-drafting";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
 import { chosenLanguage, useLanguage } from "@/lib/language";
@@ -17,15 +18,17 @@ const graceSeconds = 60;
 const mutedMs = 20_000;
 export const reasons = ["Preparando un pedido", "Atendiendo a una cliente", "Organizando mercancía", "Recibiendo mercancía"];
 
+/** Lo que hace lejos de la computadora, puesto por un administrador: mientras tanto no se le pregunta. */
+export type Errand = { note: string; since: string };
 /** "today", "days" y "away" solo le llegan a quien trabaja remoto. */
-type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number; debt?: number }; days?: ShortDay[]; away?: Away } | null;
+type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number; debt?: number }; days?: ShortDay[]; away?: Away; errand?: Errand } | null;
 /** "opened": cuándo salió la pregunta en el reloj de esta página, que no cambia si alguien mueve la hora. */
 type Question = { id: string; opened: number };
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** Cinco minutos sin trabajar en el sistema: Winky llega de policía y pregunta qué pasa. Sin respuesta en un minuto se cierra la sesión; al volver a entrar, firma el tiempo que se le descuenta. Qué es trabajar lo decide la base de datos por lo que se guarda: mover el mouse no cuenta. */
-export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (asking: boolean) => void; onExpire: () => Promise<void>; onToday: (today: RemoteToday | null) => void }) {
+export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { onErrand: (errand: Errand | null) => void; onAsking: (asking: boolean) => void; onExpire: () => Promise<void>; onToday: (today: RemoteToday | null) => void }) {
   const [remote, setRemote] = useState(false);
   const [days, setDays] = useState<ShortDay[]>([]);
   const [away, setAway] = useState<Away | null>(null);
@@ -41,6 +44,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (
   const language = useLanguage();
   const { talking, say, hush, audible } = useWinkyVoice();
   const asking = useRef(false);
+  useDrafting();
 
   const finish = useCallback(() => {
     asking.current = false;
@@ -70,6 +74,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (
       // Una pregunta sin contestar vuelve a salir aunque recargue la página.
       if (check?.expired) return void onExpire();
       setOwed((current) => current?.id === check?.sign?.id ? current : check?.sign ?? null);
+      onErrand(check?.errand ?? null);
       setRemote(Boolean(check?.today));
       onToday(check?.today ? { ...check.today, at: performance.now() } : null);
       setDays((current) => current.map(({ day }) => day).join() === (check?.days ?? []).map(({ day }) => day).join() ? current : check?.days ?? []);
@@ -89,7 +94,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", returned);
     };
-  }, [onAsking, onExpire, onToday]);
+  }, [onAsking, onErrand, onExpire, onToday]);
 
   // Llega con la sirena, y cuando termina de hablar salen las respuestas y empieza a correr el minuto.
   useEffect(() => {
@@ -137,11 +142,11 @@ export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (
   useEffect(() => {
     if (!question) return;
     const timer = window.setInterval(() => setNow(performance.now()), 1000);
-    // Si contestó en otro equipo, aquí también se quita.
+    // Si contestó en otro equipo, o un administrador lo puso fuera de la computadora, aquí también se quita.
     const other = window.setInterval(() => void getSupabaseBrowserClient()!.rpc("staff_idle_check").then(({ data, error }) => {
       const check = data as Check;
       if (!error && !check?.expired && check?.id !== question.id) finish();
-    }), 30_000);
+    }), 10_000);
     return () => { window.clearInterval(timer); window.clearInterval(other); };
   }, [finish, question]);
 

@@ -7,7 +7,6 @@ import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
-import FaceAccess, { FaceIcon } from "@/components/face-access";
 import CustomerFields, { AddressFields, Must, type MissingField } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
@@ -16,7 +15,6 @@ import PhoneCheck from "@/components/phone-check";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
-import { faceError, faceLoginReady, faceOpensAlone, rememberFace } from "@/lib/passkeys";
 import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
@@ -97,6 +95,12 @@ function ClearableField({ label, marked, hint, clearLabel, value, onChange, onCl
 
 const keepPassed = () => {};
 
+/** El enlace que confirma el correo de una cuenta nueva sale por el servicio de correos de la tienda. */
+async function sendEmailLink(account: string) {
+  const response = await fetch("/api/email-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account }) }).catch(() => null);
+  return response?.ok ? (await response.json() as { state: "sent" | "wait" | "many" | "confirmed" | "unknown" }).state : "failed";
+}
+
 export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -121,8 +125,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  /** Este dispositivo puede reconocer a su dueño. */
-  const [canUseFace, setCanUseFace] = useState(false);
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
 
@@ -266,26 +268,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     }
   }, [open, user]);
 
-  useEffect(() => {
-    if (open) void faceLoginReady().then(setCanUseFace);
-  }, [open]);
-
-  // Donde ya se entró con el rostro, se abre solo una vez al llegar a «Iniciar sesión».
-  const enterAlone = useRef(() => {});
-  enterAlone.current = () => void enterWithFace(true);
-  const offered = useRef(false);
-  useEffect(() => {
-    if (!open) offered.current = false;
-    if (!open || !canUseFace || mode !== "login" || offered.current || !supabase) return;
-    let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      offered.current = true;
-      if (!data.session && faceOpensAlone()) enterAlone.current();
-    });
-    return () => { active = false; };
-  }, [canUseFace, mode, open, supabase]);
-
   const isStaff = user !== null && isStaffRole(profile?.role);
   const choosingPassword = mode === "new-password";
   useEffect(() => {
@@ -408,13 +390,23 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         if (data.user) {
           window.sessionStorage.setItem(newAccountKey, data.user.id);
           setNewAccount(data.user.id);
+          const sent = await sendEmailLink(data.user.id);
+          if (sent !== "sent") console.warn("No salió el enlace del correo.", sent);
         }
         setMode("verify");
-        setNotice("¡Ya casi! Faltan dos pasos: confirmar tu WhatsApp y abrir el enlace que te enviamos al correo. Revisa también el spam.");
+        setNotice("¡Ya casi! Faltan dos pasos: escribir el código que te enviamos por WhatsApp y abrir el enlace que te enviamos al correo. Revisa también el spam.");
         return;
       }
 
       if (mode === "verify") {
+        const sent = newAccount ? await sendEmailLink(newAccount) : "unknown";
+        if (sent === "sent") return setNotice("Enviamos otro enlace de verificación. Revisa tu correo y spam.");
+        if (sent === "wait") return setNotice("Espera un minuto antes de pedir otro enlace.");
+        if (sent === "confirmed") {
+          setMode("login");
+          return setNotice("Tu correo ya está confirmado. Inicia sesión.");
+        }
+        // Desde otro teléfono no se sabe qué cuenta es: se pide por el correo escrito.
         const { error } = await supabase.auth.resend({
           type: "signup",
           email: normalizedEmail,
@@ -628,41 +620,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     }
   }
 
-  /** El dispositivo reconoce a la persona y dice qué cuenta es. Según la cuenta, sigue en la tienda o pasa al sistema interno. */
-  async function enterWithFace(alone = false) {
-    if (!supabase) return;
-    // Si se abrió solo, la contraseña y las cuentas guardadas siguen a mano.
-    if (!alone) {
-      setBusy(true);
-      setNotice("");
-      setErrorMessage("");
-    }
-    try {
-      setRememberSession(remember);
-      const { data, error } = await supabase.auth.signInWithPasskey();
-      if (error) throw error;
-      rememberFace(true);
-      const entered = data.user?.email;
-      if (entered) setAccounts(remember ? saveAccount({ email: entered, name: "", token: "" }) : forgetAccount(entered));
-      setPassword("");
-      setNotice("Sesión iniciada.");
-    } catch (error) {
-      console.warn("No se entró con reconocimiento facial.", error);
-      const removed = (error as { code?: string }).code === "webauthn_credential_not_found";
-      if (removed) rememberFace(false);
-      // Nadie lo pidió: si se cerró o el teléfono no lo dejó abrir, no es un error.
-      if (!alone || removed) showError(faceError(error, true));
-    } finally {
-      if (!alone) setBusy(false);
-    }
-  }
-
   async function signOut() {
     if (!supabase) return;
     try {
       await signOutOfDevice(supabase, profile?.full_name ?? "");
-      // Se queda en esta misma pantalla: no se le vuelve a pedir el rostro ahora.
-      offered.current = true;
     } catch (error) {
       console.error("No se pudo cerrar la sesión de Winkel.", error);
       showError("No se pudo cerrar la sesión. Inténtalo otra vez.");
@@ -744,7 +705,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                   </form>
                 </details>
               )}
-              {user.email && <FaceAccess email={user.email} t={t} />}
               <ProblemReport t={t} />
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
@@ -757,7 +717,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
-            {mode === "login" && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={() => void enterWithFace()}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Con tu cara o tu huella, sin contraseña")}</small></span></button>}
             {mode === "login" && accounts.length > 0 && (
               <section className="account-saved" aria-labelledby="account-saved-title">
                 <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>
@@ -765,10 +724,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                   {accounts.map((account) => {
                     const login = usernameOf(account.email) || account.email;
                     return (
-                      <li key={account.email}>
+                      <li key={account.email} className={account.token ? "is-ready" : undefined}>
                         <button type="button" disabled={busy} onClick={() => void enterWithAccount(account)}>
                           <span className="account-initial" aria-hidden="true">{(account.name || login)[0].toUpperCase()}</span>
-                          <span><strong>{account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
+                          <span><strong>{account.token ? t("Entrar como {name}", { name: account.name || login }) : account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
                         </button>
                         <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: login })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
                       </li>

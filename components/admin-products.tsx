@@ -487,7 +487,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
       {status === "ready" && (
         <div className="inventory-layout">
-          <form className="inventory-card inventory-form" noValidate onSubmit={registerProduct}>
+          <form data-trabajo className="inventory-card inventory-form" noValidate onSubmit={registerProduct}>
             <div className="inventory-section-heading">
               <div><span className="eyebrow">{completing ? "POR COMPLETAR" : "NUEVO ARTÍCULO"}</span><h2>{completing ? "Completar producto" : "Registrar producto"}</h2></div>
               {completing && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => openForm(null)}>Cancelar</button>}

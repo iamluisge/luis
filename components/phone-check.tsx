@@ -1,22 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { formatPhone } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
-import { phoneCheckText } from "@/lib/phone-check";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Check = { id?: string; phone: string | null; code?: string; passed?: true };
+/** "wait": los segundos que faltan para poder pedirlo otra vez. "undelivered": WhatsApp no lo entregó. */
+type Check = { id?: string; phone: string | null; wait?: number; passed?: true; undelivered?: true };
 const store = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") ?? "";
-const lookEveryMs = 4_000;
 const problems: Record<string, string> = {
   PHONE_TAKEN: "Ese teléfono ya pertenece a otra cuenta. Usa otro número o comunícate con Winkel.",
   INVALID_PHONE: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
   TOO_MANY: "Pediste muchos códigos hoy. Inténtalo mañana o escríbele a Winkel por WhatsApp.",
+  wrong: "Ese código no es. Mira el mensaje de WhatsApp y escríbelo otra vez.",
+  expired: "Ese código ya no sirve. Toca «Reenviar código» y te mandamos otro.",
 };
-const unavailable = "No pudimos comprobar tu WhatsApp ahora mismo. Inténtalo otra vez en un momento.";
+const unavailable = "No pudimos enviarte el código ahora mismo. Inténtalo otra vez en un momento.";
 
-async function ask(body: Record<string, string>) {
+async function ask(body: Record<string, unknown>) {
   const { data } = await getSupabaseBrowserClient()!.auth.getSession();
   const response = await fetch("/api/phone-check", { method: "POST", headers: { "Content-Type": "application/json", ...(data.session && { Authorization: `Bearer ${data.session.access_token}` }) }, body: JSON.stringify(body) });
   const answer = await response.json().catch(() => ({})) as Record<string, unknown> & { error?: string };
@@ -24,84 +25,100 @@ async function ask(body: Record<string, string>) {
   return answer;
 }
 
-/** El cliente envía un código a la tienda desde su WhatsApp, y la página lo confirma sola al llegar. "canChange": ya entró en su cuenta y puede poner otro número. */
+/** La tienda le manda un código al WhatsApp del cliente, y él lo escribe aquí. "canChange": ya entró en su cuenta y puede poner otro número. */
 export default function PhoneCheck({ account, canChange, onPassed, t }: { account: string; canChange: boolean; onPassed: () => void; t: Translate }) {
   const [check, setCheck] = useState<Check | null>(null);
+  const [code, setCode] = useState("");
   const [passed, setPassed] = useState(false);
-  const [opened, setOpened] = useState(false);
   const [changing, setChanging] = useState(false);
   const [phone, setPhone] = useState("");
+  const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [resent, setResent] = useState(false);
+  const started = useRef("");
 
-  const start = useCallback(async (other?: string) => {
+  const send = useCallback(async (more: { phone?: string; again?: true } = {}) => {
     setBusy(true);
     setProblem("");
+    setResent(false);
     try {
-      const next = await ask({ account, ...(other && { phone: other }) }) as unknown as Check;
+      const next = await ask({ account, ...more }) as unknown as Check;
       setCheck(next);
+      setLeft(next.wait ?? 0);
       setChanging(false);
+      setCode("");
+      setResent(Boolean(more.again) && !next.undelivered);
       if (next.passed) setPassed(true);
     } catch (cause) {
       setProblem((cause as Error).message);
     }
     setBusy(false);
   }, [account]);
-  useEffect(() => void start(), [start]);
-
-  const id = check?.id;
   useEffect(() => {
-    if (!id || passed) return;
-    let active = true;
-    let looking = false;
-    async function look() {
-      if (looking || document.visibilityState !== "visible") return;
-      looking = true;
-      try {
-        const { state } = await ask({ check: id! });
-        if (!active) return;
-        setProblem("");
-        if (state === "passed") setPassed(true);
-        if (state === "expired") void start();
-      } catch (cause) {
-        if (active) setProblem((cause as Error).message);
-      } finally {
-        looking = false;
-      }
-    }
-    void look();
-    const timer = window.setInterval(() => void look(), lookEveryMs);
-    const back = () => void look();
-    document.addEventListener("visibilitychange", back);
-    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
-  }, [id, passed, start]);
+    if (started.current === account) return;
+    started.current = account;
+    void send();
+  }, [account, send]);
+
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = window.setTimeout(() => setLeft(left - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [left]);
 
   useEffect(() => { if (passed) onPassed(); }, [onPassed, passed]);
 
-  function change(event: FormEvent) {
+  async function confirm(typed: string) {
+    if (busy || !check?.id) return;
+    setBusy(true);
+    setProblem("");
+    setResent(false);
+    try {
+      const { state } = await ask({ check: check.id, code: typed });
+      if (state === "passed") setPassed(true);
+      else {
+        setCode("");
+        setProblem(problems[state as string] ?? unavailable);
+      }
+    } catch (cause) {
+      setProblem((cause as Error).message);
+    }
+    setBusy(false);
+  }
+  function type(value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 6);
+    setCode(digits);
+    // Al completar los seis no hace falta tocar nada más.
+    if (digits.length === 6 && digits !== code) void confirm(digits);
+  }
+  function submit(event: FormEvent) {
     event.preventDefault();
-    void start(phone);
+    if (changing || check?.phone === null) void send({ phone });
+    else void confirm(code);
   }
 
   if (passed) return <section className="phone-check is-done" role="status"><strong>✓ {t("WhatsApp confirmado")}</strong></section>;
-  const message = check?.code ? phoneCheckText(check.code) : "";
   return (
     <section className="phone-check">
       <strong>{t("Confirma tu WhatsApp")}</strong>
-      {!check && !problem && <p>{t("Un momento…")}</p>}
-      {check?.code && check.phone && !changing && (
+      {!check && !problem && <p>{t("Enviando el código…")}</p>}
+      {check?.id && check.phone && !changing && (
         <>
-          <p>{t("Toca el botón y envía el mensaje, que ya sale escrito. Tiene que ser desde el WhatsApp del {phone}.", { phone: formatPhone(check.phone) })}</p>
-          <p className="phone-check-code"><small>{t("Tu código")}</small><b>{check.code}</b></p>
-          <a className="phone-check-send" href={`https://wa.me/${store}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>{t("Enviar mi código por WhatsApp")}</a>
-          <small>{t("¿Estás en una computadora? Envía el código {code} desde tu teléfono al WhatsApp {store}.", { code: check.code, store: formatPhone(store.replace(/^1(?=\d{10}$)/, "")) })}</small>
-          {opened && <p className="phone-check-wait" role="status"><span aria-hidden="true" />{t("Esperando tu mensaje… Esta página lo confirma sola.")}</p>}
+          <p>{t("Te enviamos un código por WhatsApp al {phone}. Escríbelo aquí.", { phone: formatPhone(check.phone) })}</p>
+          <form onSubmit={submit}>
+            <label>{t("Código de 6 números")}<input className="phone-check-code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" placeholder="000000" value={code} onChange={(event) => type(event.target.value)} /></label>
+            <button type="submit" disabled={busy || code.length < 6}>{busy ? t("Un momento…") : t("Confirmar")}</button>
+          </form>
+          {check.undelivered && <p>{t("Si no te llega, escríbele «Hola» a Winkel por WhatsApp y después toca «Reenviar código».")} <a href={`https://wa.me/${store}?text=Hola`} target="_blank" rel="noreferrer">{t("Abrir WhatsApp")}</a></p>}
+          <button className="phone-check-other" type="button" disabled={busy || left > 0} onClick={() => void send({ again: true })}>{left > 0 ? t("Reenviar código en {seconds} s", { seconds: left }) : t("Reenviar código")}</button>
+          {resent && <p role="status">{t("Te enviamos el código otra vez.")}</p>}
         </>
       )}
       {canChange && (check || problem) && (changing || check?.phone === null
-        ? <form onSubmit={change}><label>{t("Tu número de WhatsApp")}<input required type="tel" inputMode="numeric" autoComplete="tel" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><button type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Usar este número")}</button></form>
+        ? <form onSubmit={submit}><label>{t("Tu número de WhatsApp")}<input required type="tel" inputMode="numeric" autoComplete="tel" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><button type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Usar este número")}</button></form>
         : <button className="phone-check-other" type="button" onClick={() => { setChanging(true); setProblem(""); }}>{t("Usar otro número")}</button>)}
-      {problem && <p className="phone-check-problem" role="alert">{t(problem)} {!check && <button type="button" disabled={busy} onClick={() => void start()}>{t("Reintentar")}</button>}</p>}
+      {problem && <p className="phone-check-problem" role="alert">{t(problem)} {!check && <button type="button" disabled={busy} onClick={() => void send()}>{t("Reintentar")}</button>}</p>}
     </section>
   );
 }

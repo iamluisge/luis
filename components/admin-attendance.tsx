@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import IdleList from "@/components/idle-list";
+import StaffErrands from "@/components/staff-errands";
 import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type StoreNetwork } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { shortDate } from "@/lib/orders";
@@ -135,6 +136,8 @@ export default function AdminAttendance() {
           {!mine.has_face && <p className="voucher-warning">Tu rostro todavía no está registrado. Lo registra el administrador principal en Empleados.</p>}
         </section>
       )}
+
+      {isAdmin && mine && <StaffErrands />}
 
       {staff.isOwner && mine && (
         <section className="staff-card">

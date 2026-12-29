@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import Greeting from "@/components/greeting";
 import { PanelLanguage, PanelTranslation } from "@/components/panel-language";
 import StaffAccount from "@/components/staff-account";
-import IdleWatch from "@/components/idle-watch";
+import IdleWatch, { type Errand } from "@/components/idle-watch";
 import RemoteClock, { type RemoteToday } from "@/components/remote-clock";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
 import { reportBackground } from "@/lib/background-error";
@@ -16,7 +16,6 @@ import CreditAlerts, { type CreditMessage } from "@/components/credit-alerts";
 import { isCreditAlert, messageKind } from "@/lib/news-looks";
 import { playNotice, prepareNotice } from "@/lib/notice-sound";
 import { loadNews } from "@/lib/staff-news";
-import { justLeft } from "@/lib/passkeys";
 import { closeSession, getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
 
@@ -72,7 +71,7 @@ const menu: MenuItem[] = [
   ] },
   { label: "Personal", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [
     { label: "Empleados", href: "/admin/empleados", words: "usuarios puesto contrasena rostro mantenimiento" },
-    { label: "Asistencia", href: "/admin/asistencia", words: "horario entrada salida justificaciones", roles: ["seller", "packer"] },
+    { label: "Asistencia", href: "/admin/asistencia", words: "horario entrada salida justificaciones pausar winky fuera de la computadora", roles: ["seller", "packer"] },
     { label: "Pagos de nómina", href: "/admin/nomina", words: "sueldo salario quincena" },
   ] },
   { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [
@@ -162,6 +161,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<StaffPending | null>(null);
   /** Winky le está preguntando por qué no trabaja: lo demás espera. */
   const [questioned, setQuestioned] = useState(false);
+  const [errand, setErrand] = useState<Errand | null>(null);
   const [remoteToday, setRemoteToday] = useState<RemoteToday | null>(null);
   const [paymentsToReview, setPaymentsToReview] = useState(0);
   const [transfersToReview, setTransfersToReview] = useState(0);
@@ -368,7 +368,6 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     }
     window.sessionStorage.removeItem(welcomeKey);
     markStaffDevice(false);
-    justLeft();
     window.location.replace("/?account=login");
   }
 
@@ -487,10 +486,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <StaffAccount remoteToday={remoteToday} staff={staff} email={email} onSignOut={() => void signOut()} />
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>
-          <main className="staff-content">{remoteToday && <RemoteClock today={remoteToday} size={pathname === "/admin" || pathname === "/admin/asistencia" ? "full" : "small"} />}<CreditAlerts messages={credits} />{news - quiet > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news - quiet === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news - quiet} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
+          <main className="staff-content">{remoteToday && <RemoteClock today={remoteToday} size={pathname === "/admin" || pathname === "/admin/asistencia" ? "full" : "small"} />}{errand && <p className="staff-due is-good" role="status"><span><strong>{errand.note}</strong> · Winky está en pausa. Cuando termines, avísale a un administrador para que la active.</span></p>}<CreditAlerts messages={credits} />{news - quiet > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news - quiet === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news - quiet} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
         <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={questioned ? null : pending} />
-        {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} onToday={setRemoteToday} />}
+        {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} onToday={setRemoteToday} onErrand={setErrand} />}
         <Greeting key={staff.id} staff={{ id: staff.id, name: staff.name }} />
         {showWelcome && (
           <div className="staff-dialog">

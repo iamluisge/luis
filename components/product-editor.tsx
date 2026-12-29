@@ -124,7 +124,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
   if (editingVariants) return <VariantEditor product={product} onClose={() => setEditingVariants(false)} onSaved={onSaved} />;
   return (
     <div className="staff-dialog">
-      <form className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
+      <form data-trabajo className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
         <h2 id="edit-product-title">Editar producto</h2>
         <MissingPhotos photos={product.photos} />
         <label className="staff-field">Nombre<input maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>

@@ -120,3 +120,13 @@ export function getSupabaseBrowserClient() {
 
   return client;
 }
+
+/** Comprueba la contraseña aparte, sin tocar la sesión abierta. */
+export async function isMyPassword(email: string, password: string) {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const checker = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key!, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "winkel-comprobar" } });
+  const { error } = await checker.auth.signInWithPassword({ email, password });
+  if (!error) await checker.auth.signOut({ scope: "local" });
+  else if (error.code !== "invalid_credentials") throw error;
+  return !error;
+}
