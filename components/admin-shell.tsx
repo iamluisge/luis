@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Greeting from "@/components/greeting";
 import { PanelLanguage, PanelTranslation } from "@/components/panel-language";
+import NoticeToast from "@/components/notice-toast";
 import StaffAccount from "@/components/staff-account";
 import IdleWatch, { type Errand } from "@/components/idle-watch";
 import RemoteClock, { type RemoteToday } from "@/components/remote-clock";
@@ -490,6 +491,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         </div>
         <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={questioned ? null : pending} />
         {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} onToday={setRemoteToday} onErrand={setErrand} />}
+        <NoticeToast />
         <Greeting key={staff.id} staff={{ id: staff.id, name: staff.name }} />
         {showWelcome && (
           <div className="staff-dialog">

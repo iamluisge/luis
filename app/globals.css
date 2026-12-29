@@ -3512,3 +3512,7 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .face-enter strong { font-size: 17px; }
 .face-enter small { margin-top: 2px; color: #e3e5f2; font-size: 13px; }
 .face-hint { margin: 0 0 14px; }
+.notice-toast { position: fixed; z-index: 80; bottom: 28px; left: 50%; max-width: min(520px, calc(100vw - 32px)); padding: 16px 22px 16px 16px; display: flex; align-items: center; gap: 14px; border: 0; border-radius: 18px; background: #0b5c2e; box-shadow: 0 16px 40px rgb(0 0 0 / 30%); color: #fff; cursor: pointer; font: inherit; font-size: 16px; font-weight: 600; text-align: left; transform: translateX(-50%); animation: notice-toast .25s ease-out; }
+.notice-toast.is-bad { background: #a1121f; }
+.notice-toast b { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgb(255 255 255 / 20%); font-size: 18px; }
+@keyframes notice-toast { from { opacity: 0; transform: translate(-50%, 20px); } }

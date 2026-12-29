@@ -768,7 +768,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
-            {mode === "login" && facing && <section className="account-facing"><FaceCamera onCapture={(capture) => void faceRead(capture)} onProblem={(text) => { setFacing(null); setWantsFace(false); showError(text); }} t={t} /><button type="button" onClick={() => { setFacing(null); setWantsFace(false); }}>{t("Volver")}</button></section>}
+            {mode === "login" && facing && <section className="account-facing"><FaceCamera justLook onCapture={(capture) => void faceRead(capture)} onProblem={(text) => { setFacing(null); setWantsFace(false); showError(text); }} t={t} /><button type="button" onClick={() => { setFacing(null); setWantsFace(false); }}>{t("Volver")}</button></section>}
             {mode === "login" && !facing && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={openFace}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Mira a la cámara y entra sin contraseña")}</small></span></button>}
             {mode === "login" && !facing && faceHint && <p className="account-message account-success face-hint" role="status">{t(faceHint)}</p>}
             {mode === "login" && !facing && accounts.length > 0 && (

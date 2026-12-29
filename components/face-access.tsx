@@ -49,7 +49,7 @@ export default function FaceAccess({ email, t }: { email: string; t: Translate }
       <summary><FaceIcon /><span>{t("Reconocimiento facial")}</span>{active && <b>{t("Activado")}</b>}</summary>
       <div>
         <p>{t("Entra con tu rostro en este dispositivo, sin escribir la contraseña. Tu rostro se queda guardado aquí: a Winkel no le llega.")}</p>
-        {step === "camera" ? <><FaceCamera onCapture={keep} t={t} /><button className="is-light" type="button" onClick={() => setStep("")}>{t("Volver")}</button></>
+        {step === "camera" ? <><FaceCamera justLook onCapture={keep} t={t} /><button className="is-light" type="button" onClick={() => setStep("")}>{t("Volver")}</button></>
           : step === "password" ? (
             <form onSubmit={(event) => void check(event)}>
               <label>{t("Confirma tu contraseña")}<input type="password" required autoFocus autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>

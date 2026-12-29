@@ -57,12 +57,12 @@ function snapshot(video: HTMLVideoElement, box: { x: number; y: number; width: n
 }
 
 /**
- * Lee el rostro de quien está frente a la cámara. Antes de aceptarlo pide parpadear y sonreír,
- * para que no sirva poner una foto. Todo se calcula en el dispositivo.
+ * Lee el rostro de quien está frente a la cámara. Para la asistencia pide parpadear y sonreír,
+ * para que no sirva poner una foto; con "justLook", al iniciar sesión, solo lo lee. Todo se calcula en el dispositivo.
  */
 const asIs: Translate = (text) => text;
 
-export default function FaceCamera({ onCapture, onProblem, t = asIs }: { t?: Translate; onCapture: (capture: FaceCapture) => void; /** Quien la usa muestra el error a su manera. */ onProblem?: (text: string) => void }) {
+export default function FaceCamera({ onCapture, onProblem, justLook = false, t = asIs }: { t?: Translate; justLook?: boolean; onCapture: (capture: FaceCapture) => void; /** Quien la usa muestra el error a su manera. */ onProblem?: (text: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState("Preparando la cámara…");
   const meshRef = useRef<HTMLCanvasElement>(null);
@@ -152,6 +152,12 @@ export default function FaceCamera({ onCapture, onProblem, t = asIs }: { t?: Tra
           if (step === "front" && front.length === 3) {
             const ys = faces[0].map((point) => point.y);
             photo = snapshot(video, { x: Math.min(...xs) * video.videoWidth, y: Math.min(...ys) * video.videoHeight, width: (Math.max(...xs) - Math.min(...xs)) * video.videoWidth, height: (Math.max(...ys) - Math.min(...ys)) * video.videoHeight });
+            if (justLook) {
+              setStage("check");
+              setMessage(messages.check);
+              finish.current({ descriptor: average(front), photo });
+              return;
+            }
             step = "blink";
           }
         }
@@ -181,7 +187,7 @@ export default function FaceCamera({ onCapture, onProblem, t = asIs }: { t?: Tra
       active = false;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [attempt]);
+  }, [attempt, justLook]);
 
   if (problem) return <div className="face-camera"><p className="staff-error" role="alert">{t(problem)}</p><button className="staff-button" type="button" onClick={() => setAttempt(attempt + 1)}>{t("Intentar otra vez")}</button></div>;
   return (
@@ -192,7 +198,7 @@ export default function FaceCamera({ onCapture, onProblem, t = asIs }: { t?: Tra
         <i className="face-scan-line" aria-hidden="true" />
         <i className="face-scan-corners" aria-hidden="true" />
       </div>
-      <ol className="face-stages" aria-hidden="true">{stages.map(({ step, label }) => <li key={step} className={passed[stage] > passed[step] ? "is-done" : stage === step && seen ? "is-now" : undefined}>{t(label)}</li>)}</ol>
+      {!justLook && <ol className="face-stages" aria-hidden="true">{stages.map(({ step, label }) => <li key={step} className={passed[stage] > passed[step] ? "is-done" : stage === step && seen ? "is-now" : undefined}>{t(label)}</li>)}</ol>}
       <p role="status">{t(message)}</p>
     </div>
   );
