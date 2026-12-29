@@ -1301,7 +1301,7 @@ export default function Storefront() {
       />
       {hasSession && <NewYear hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onDone={endNewYear} t={t} />}
       {customerCode && newYearDone && <OfferNews key={`ofertas-${customerCode}`} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onSee={() => { chooseSection(storeSections.find((section) => section.name === "Ofertas")!); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} t={t} />}
-      <CartWinky waiting={customerCode !== null && cartLoaded && itemCount === 0 && !justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} />
+      <CartWinky waiting={customerCode !== null && cartLoaded && itemCount === 0 && !justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} t={t} onShop={() => { chooseSection(storeSections[0]); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       {placedOrder && <OrderSent key={placedOrder.number} order={placedOrder.number} total={formatPrice(placedOrder.total)} arrives={placedOrder.date ? longDay(placedOrder.date, language) : ""} inReview={placedOrder.inReview} language={language} onClose={closeCart} onOrders={() => { closeCart(); openAccount(); }} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">

@@ -257,6 +257,8 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   // Carrito
   "Cerrar carrito": ["Close cart", "Fèmen panye a"],
   "Cerrar": ["Close", "Fèmen"],
+  "¿Y esas compras?": ["What about that shopping?", "E acha yo?"],
+  "Ir de compras": ["Go shopping", "Ale achte"],
   "TU SELECCIÓN": ["YOUR SELECTION", "SA OU CHWAZI"],
   "Añadido al carrito": ["Added to cart", "Mete nan panye a"],
   "Ver carrito": ["View cart", "Gade panye a"],

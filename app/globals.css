@@ -3598,7 +3598,9 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 /* La guagua: el mismo camino de la camioneta, más repleta. */
 .winky-runner.is-guagua { --strip: url("/winky/guagua.webp"); --shape: 560 / 448; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 45% 92%; animation: winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
 /* El violín: baja despacio, con todo el drama. */
-.winky-runner.is-violin { --strip: url("/winky/violin.webp"); --shape: 440 / 493; --size: 390px; --wide: 74vw; --beat: 2.8s; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
+.winky-runner.is-violin { --strip: url("/winky/violin.webp"); --shape: 440 / 493; --size: 390px; --wide: 74vw; --steps: winky-weep 2.8s steps(1) infinite; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
+/* Mientras toca no habla: solo las dos poses con la boca quieta. */
+@keyframes winky-weep { 0% { transform: translateX(0); } 50% { transform: translateX(-25%); } }
 @keyframes winky-serenade {
   0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
   10% { opacity: 1; transform: translate(-50%, -50%); }
@@ -3626,16 +3628,10 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
 }
 /* En la tienda no sale ningún cuadro: se queda tocando y, al dar el mensaje, mueve la boca. */
-.winky-stage.is-sad { cursor: pointer; background: #050a1fd9; }
-.is-sad .winky-runner.is-violin { --size: 460px; --wide: 86vw; animation: winky-drop-in .9s ease-out both, winky-sway 3.2s ease-in-out .9s infinite; }
-.is-sad.is-telling .winky-runner.is-violin { --steps: winky-wail .46s steps(1) infinite; }
-@keyframes winky-wail { 0% { transform: translateX(-50%); } 50% { transform: translateX(-75%); } }
-@keyframes winky-drop-in { from { opacity: 0; transform: translate(-50%, 10%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes winky-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
 .winky-stage.is-party { background: radial-gradient(70% 60% at 50% 45%, #1b2f8fcc, #07071af2); cursor: pointer; }
-.winky-stage:is(.is-party, .is-sad) > strong { position: absolute; left: 50%; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom))); width: max-content; max-width: calc(100vw - 32px); padding: 16px 28px; border-radius: 999px; background: linear-gradient(100deg, #e5122d, #7a1bff 52%, #1e6bff); box-shadow: 0 0 40px #7a1bff99; color: #fff; font-size: clamp(20px, 5vw, 30px); text-align: center; translate: -50% 0; animation: winky-late-in .5s cubic-bezier(.3, 1.5, .5, 1) .9s both; }
-.winky-stage.is-sad > strong { width: min(620px, calc(100vw - 32px)); border-radius: 24px; background: #16255ecc; box-shadow: none; font-size: 20px; animation-delay: 0s; }
-.winky-fireworks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.winky-stage.is-party > strong { position: absolute; left: 50%; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom))); width: max-content; max-width: calc(100vw - 32px); padding: 16px 28px; border-radius: 999px; background: linear-gradient(100deg, #e5122d, #7a1bff 52%, #1e6bff); box-shadow: 0 0 40px #7a1bff99; color: #fff; font-size: clamp(20px, 5vw, 30px); text-align: center; translate: -50% 0; animation: winky-late-in .5s cubic-bezier(.3, 1.5, .5, 1) .9s both; }
+.winky-fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .firework { position: absolute; width: 0; height: 0; pointer-events: none; }
 .firework b { --a: hsl(var(--hue) 100% 65%); --b: hsl(calc(var(--hue) + 50) 100% 72%); width: 7px; height: 7px; margin: -3.5px; position: absolute; border-radius: 50%; opacity: 0; box-shadow: 0 -90px var(--a), 45px -78px var(--b), 78px -45px var(--a), 90px 0 var(--b), 78px 45px var(--a), 45px 78px var(--b), 0 90px var(--a), -45px 78px var(--b), -78px 45px var(--a), -90px 0 var(--b), -78px -45px var(--a), -45px -78px var(--b); animation: firework 1.5s cubic-bezier(.12, .7, .3, 1) var(--at) both; }
 .firework b + b { rotate: 15deg; scale: .58; animation-delay: calc(var(--at) + .06s); }

@@ -174,11 +174,10 @@ export async function arrive({ arrival, active, audible, say, show }: { arrival:
 }
 
 /** Llega, y después dice su mensaje. Si el navegador le quita la voz, lo intenta otra vez con el próximo toque. Devuelve si se oyó completo. */
-export async function arriveAndTalk({ voice, landed, ...arriving }: Omit<Parameters<typeof arrive>[0], "say"> & { voice: () => Promise<Blob>; /** Terminó de llegar y va a dar el mensaje. */ landed?: () => void; say: ReturnType<typeof useWinkyVoice>["say"] }) {
+export async function arriveAndTalk({ voice, ...arriving }: Omit<Parameters<typeof arrive>[0], "say"> & { voice: () => Promise<Blob>; say: ReturnType<typeof useWinkyVoice>["say"] }) {
   const source = voice();
   source.catch(() => {});
   await arrive(arriving);
-  if (arriving.active()) landed?.();
   while (arriving.active()) {
     await arriving.audible();
     if (!arriving.active()) return false;
