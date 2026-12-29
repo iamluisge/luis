@@ -7,7 +7,7 @@ import { arrive, arriveAndTalk, fetchVoice, useWinkyVoice } from "@/components/u
 import type { Language, Translate } from "@/lib/i18n";
 import { arrivalMs } from "@/lib/winky-arrivals";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { emptyCartLines, nextTurn } from "@/lib/winky-cart";
+import { emptyCartLine, nextTurn } from "@/lib/winky-cart";
 
 /** Cada cuánto llora por el carrito vacío. */
 const sadEveryMs = 5 * 60_000;
@@ -98,7 +98,7 @@ export default function CartWinky({ waiting, filled, hidden, firstAdds, language
   if (riding) return <div className="cart-ride" style={{ "--run": `${arrivalMs("carrito")}ms` } as CSSProperties}><WinkyRunner arrival="carrito" /></div>;
   if (!sad || !seen) return null;
   return (
-    <WinkyStage key={sad} arrival="violin" talking={talking} done={told} color="#1e3a8a" title={t("¿Y esas compras?")} text={emptyCartLines[language][sad % emptyCartLines[language].length]}>
+    <WinkyStage key={sad} arrival="violin" talking={talking} done={told} color="#1e3a8a" title={t("¿Y esas compras?")} text={emptyCartLine(language, sad)}>
       <button className="is-main" type="button" autoFocus onClick={() => { setSad(0); onShop(); }}>{t("Ir de compras")}</button>
       <button type="button" onClick={() => setSad(0)}>{t("Cerrar")}</button>
     </WinkyStage>

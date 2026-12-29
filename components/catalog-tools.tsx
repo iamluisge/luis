@@ -3,12 +3,15 @@
 import { useState } from "react";
 import type { Product } from "@/app/data/products";
 import type { Translate } from "@/lib/i18n";
+import { mixProducts } from "@/lib/mix-products";
 
 // El nombre de cada orden es también su texto; se traduce en lib/i18n.ts.
-const sorts = ["Más nuevos", "Más vendidos", "Precio: menor a mayor", "Precio: mayor a menor", "Nombre: A a la Z", "Nombre: Z a la A"] as const;
+const sorts = ["Variados", "Más nuevos", "Más vendidos", "Precio: menor a mayor", "Precio: mayor a menor", "Nombre: A a la Z", "Nombre: Z a la A"] as const;
 type Sort = (typeof sorts)[number];
 export type CatalogView = { sort: Sort; colors: string[]; sizes: string[]; min: string; max: string; available: boolean };
-export const initialView: CatalogView = { sort: "Más nuevos", colors: [], sizes: [], min: "", max: "", available: false };
+export const initialView: CatalogView = { sort: "Variados", colors: [], sizes: [], min: "", max: "", available: false };
+/** En la página principal salen salteados, y en cada sección, del más nuevo al más viejo; si el cliente eligió otro orden, se queda. */
+export const sortFor = (sort: Sort, atHome: boolean): Sort => sort === "Variados" || sort === "Más nuevos" ? (atHome ? "Variados" : "Más nuevos") : sort;
 const withoutFilters = { colors: [], sizes: [], min: "", max: "", available: false };
 
 const popularity = ["Más vendido", "Se vende rápido", "En tendencia"];
@@ -16,6 +19,9 @@ const rankOf = (product: Product) => {
   const rank = popularity.findIndex((badge) => product.badges?.includes(badge));
   return rank === -1 ? popularity.length : rank;
 };
+
+/** Los salteados cambian cada vez que se abre la página, no mientras se mira. */
+const seed = Math.floor(Math.random() * 2 ** 31);
 
 /** Los productos llegan del más nuevo al más viejo; ordenar no cambia ese orden entre iguales. */
 export function applyView(products: Product[], view: CatalogView, priceOf: (product: Product) => number, t: Translate) {
@@ -31,9 +37,10 @@ export function applyView(products: Product[], view: CatalogView, priceOf: (prod
       (sizes.length === 0 || sizes.includes(variant.size)) &&
       (!view.available || variant.stock > 0));
   });
+  if (sort === "Variados") return mixProducts(shown, seed);
   if (sort === "Más nuevos") return shown;
   const byName = (first: Product, second: Product) => t(first.name).localeCompare(t(second.name), "es", { numeric: true });
-  const compare: Record<Exclude<Sort, "Más nuevos">, (first: Product, second: Product) => number> = {
+  const compare: Record<Exclude<Sort, "Variados" | "Más nuevos">, (first: Product, second: Product) => number> = {
     "Más vendidos": (first, second) => rankOf(first) - rankOf(second),
     "Precio: menor a mayor": (first, second) => priceOf(first) - priceOf(second),
     "Precio: mayor a menor": (first, second) => priceOf(second) - priceOf(first),

@@ -143,6 +143,13 @@ const landed = 0.88;
 /** Si el sonido se queda trabado, el cuadro sale igual. */
 const stuckMs = 8_000;
 
+/** Espera a que el sonido nuevo esté sonando de verdad, no solo pedido; si no arranca pronto, sigue sin él. */
+async function sounding(before: string) {
+  const audio = winkyPlayer();
+  const until = Date.now() + 2500;
+  while (Date.now() < until && (audio.src === before || audio.paused || audio.currentTime === 0)) await wait(16);
+}
+
 /**
  * Winky llega: espera a que pase la bienvenida, y entonces sale el dibujo (`show`) con su sonido a la vez.
  * Si al llegar al centro no ha terminado de hablar, se queda ahí hasta que termine, y solo entonces sale el cuadro. Si aún no se puede oír nada, llega callada.
@@ -155,12 +162,16 @@ export async function arrive({ arrival, active, audible, say, show }: { arrival:
   // Con una pregunta u otro aviso abierto espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.
   while (arrival !== "policia" && active() && document.querySelector(".staff-dialog, .winky-stage")) await wait(400);
   if (!active()) return;
-  show();
   let speaking = Boolean(sound && canHear);
+  const before = winkyPlayer().src;
   const spoken = sound && canHear ? say([{ sound: true, source: Promise.resolve(sound) }]).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "NotAllowedError") lockVoice();
     else console.warn("No se pudo oír la llegada de Winky.", error);
   }).finally(() => { speaking = false; }) : null;
+  // Primero suena y en ese momento sale: con la página ocupada, el sonido arrancaba cuando ella ya se había ido.
+  if (spoken) await Promise.race([sounding(before), spoken]);
+  if (!active()) return;
+  show();
   const run = arrivalMs(arrival);
   await wait(run * landed);
   if (speaking && active()) {

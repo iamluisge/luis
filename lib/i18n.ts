@@ -33,6 +33,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Talla": ["Size", "Gwosè"],
   "Color": ["Color", "Koulè"],
   "Todo": ["All", "Tout"],
+  "Variados": ["Mixed", "Melanje"],
   "Más nuevos": ["Newest", "Pi nouvo"],
   "Más vendidos": ["Best sellers", "Pi vann yo"],
   "Precio: menor a mayor": ["Price: low to high", "Pri: pi ba a pi wo"],

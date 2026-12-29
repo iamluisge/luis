@@ -3802,7 +3802,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .winky-stage .winky-watcher { display: none; } }
 /* Al pasar el mouse por la foto, van saliendo los demás colores o diseños. */
 .card-slides { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
-.product-art .card-slides img { opacity: 0; transition: opacity .35s; }
+.product-art .card-slides img { opacity: 0; transition: opacity .1s; }
 .product-art .card-slides img.is-shown { opacity: 1; }
 .card-slides > span { max-width: calc(100% - 130px); padding: 7px 13px; position: absolute; left: 12px; bottom: 12px; overflow: hidden; border-radius: 999px; background: #0f0f11d9; color: #fff; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; animation: fade-in .2s; }
 .card-slides small { margin-left: 4px; opacity: .75; font-size: 12px; font-weight: 500; }

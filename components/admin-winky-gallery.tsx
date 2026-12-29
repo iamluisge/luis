@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { arrive, bark, useWinkyVoice } from "@/components/use-winky-voice";
+import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyFigure from "@/components/winky-figure";
 import WinkyRunner from "@/components/winky-runner";
 import WinkyStage from "@/components/winky-stage";
 import { currentDayPart, firstNameOf, greetingOf, welcomesOf } from "@/lib/greeting";
 import type { Language } from "@/lib/i18n";
+import { emptyCartLines } from "@/lib/winky-cart";
 import { allArrivals, arrivalNames, type Arrival } from "@/lib/winky-arrivals";
 
 const languages: [Language, string][] = [["es", "Español"], ["en", "Inglés"], ["ht", "Criollo"]];
@@ -17,16 +18,17 @@ const whenShown: Partial<Record<Arrival, string>> = {
   violin: "Así sale cuando un cliente lleva 5 minutos con el carrito vacío.",
   anonuevo: "Así les sale a cada cliente y a cada persona del equipo, una sola vez, del 1 al 10 de enero.",
   megafono: "Así le sale a cada cliente, una sola vez, cuando hay ofertas nuevas.",
-  fiesta: "Así sale cuando un cliente pone lo primero en el carrito.",
+  fiesta: "Así sale cuando un cliente finaliza su pedido.",
+  carrito: "Así sale cuando el carrito está vacío y el cliente pone algo.",
 };
 
-/** El dueño ve todas las llegadas de Winky y oye todas sus bienvenidas, sin esperar a que salgan solas. */
+/** El dueño ve todas las llegadas de Winky y oye todas sus bienvenidas y sus mensajes por el carrito vacío, sin esperar a que salgan solas. */
 export default function AdminWinkyGallery() {
   const { isOwner, name } = useStaff();
   const { say, hush, audible, talking } = useWinkyVoice();
   const [playing, setPlaying] = useState<{ arrival: Arrival; turn: number; seen: boolean } | null>(null);
   const [language, setLanguage] = useState<Language>("es");
-  const [heard, setHeard] = useState<number | null>(null);
+  const [heard, setHeard] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const turnRef = useRef(0);
   useEffect(() => () => { turnRef.current += 1; }, []);
@@ -46,27 +48,42 @@ export default function AdminWinkyGallery() {
     void arrive({ arrival, active: () => turn === turnRef.current, audible, say, show: () => setPlaying({ arrival, turn, seen: true }) });
   }
 
-  async function listen(index: number) {
+  const welcome = (index: number) => fetch("/api/greeting", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ piece: "welcome", part: currentDayPart(), language, turn: index }) })
+    .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.blob(); });
+  const emptyCart = (index: number) => fetchVoice({ cart: "empty", turn: index + 1, language });
+
+  async function listen(text: string, fetchIt: () => Promise<Blob>) {
     stop();
     setErrorMessage("");
     const turn = turnRef.current;
-    setHeard(index);
+    setHeard(text);
     try {
-      const voice = fetch("/api/greeting", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ piece: "welcome", part: currentDayPart(), language, turn: index }) })
-        .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.blob(); });
+      const voice = fetchIt();
       voice.catch(() => {});
       await audible();
       if (turn === turnRef.current) await say([bark, { source: voice }]);
     } catch (error) {
-      console.error("No se pudo oír la bienvenida.", error);
-      if (turn === turnRef.current) setErrorMessage("No se pudo oír esa bienvenida. Inténtalo otra vez.");
+      console.error("No se pudo oír el mensaje.", error);
+      if (turn === turnRef.current) setErrorMessage("No se pudo oír ese mensaje. Inténtalo otra vez.");
     }
     if (turn === turnRef.current) setHeard(null);
   }
 
+  const languageButtons = <div className="staff-form-buttons">{languages.map(([code, label]) => <button className={`staff-button${code === language ? "" : " is-light"}`} type="button" aria-pressed={code === language} key={code} onClick={() => { stop(); setLanguage(code); }}>{label}</button>)}</div>;
+  const messages = (texts: string[], fetchIt: (index: number) => Promise<Blob>) => (
+    <ol>
+      {texts.map((text, index) => (
+        <li key={text} className={heard === text ? "is-on" : undefined}>
+          <span lang={language} translate="no">{text}</span>
+          {heard === text ? <><WinkyFigure talking={talking} /><button className="staff-button" type="button" onClick={stop}>Parar</button></> : <button className="staff-button is-light" type="button" onClick={() => void listen(text, () => fetchIt(index))}>Escuchar</button>}
+        </li>
+      ))}
+    </ol>
+  );
+
   return (
     <>
-      <div className="staff-heading"><h1>Animaciones y bienvenidas de Winky</h1></div>
+      <div className="staff-heading"><h1>Animaciones y mensajes de Winky</h1></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card winky-gallery">
         <h2>Animaciones: {allArrivals.length}</h2>
@@ -78,15 +95,14 @@ export default function AdminWinkyGallery() {
       <section className="staff-card winky-hellos">
         <h2>Bienvenidas: {welcomesOf(language).length}</h2>
         <p>Antes de cada una dice «{greetingOf(currentDayPart(), firstNameOf(name), language, 0).hello}», con el nombre de quien entra.</p>
-        <div className="staff-form-buttons">{languages.map(([code, label]) => <button className={`staff-button${code === language ? "" : " is-light"}`} type="button" aria-pressed={code === language} key={code} onClick={() => { stop(); setLanguage(code); }}>{label}</button>)}</div>
-        <ol>
-          {welcomesOf(language).map((text, index) => (
-            <li key={text} className={heard === index ? "is-on" : undefined}>
-              <span lang={language}>{text}</span>
-              {heard === index ? <><WinkyFigure talking={talking} /><button className="staff-button" type="button" onClick={stop}>Parar</button></> : <button className="staff-button is-light" type="button" onClick={() => void listen(index)}>Escuchar</button>}
-            </li>
-          ))}
-        </ol>
+        {languageButtons}
+        {messages(welcomesOf(language), welcome)}
+      </section>
+      <section className="staff-card winky-hellos">
+        <h2>Mensajes para el carrito vacío: {emptyCartLines[language].length}</h2>
+        <p>Después del violín, Winky le dice uno al cliente que lleva 5 minutos sin poner nada. Van en este orden, sin repetirse hasta dar la vuelta.</p>
+        {languageButtons}
+        {messages(emptyCartLines[language], emptyCart)}
       </section>
       {playing?.seen && (
         <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={whenShown[playing.arrival] ?? "Así sale cuando hay un aviso o un cliente hace un pedido."}>

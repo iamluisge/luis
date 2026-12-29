@@ -27,7 +27,7 @@ import OfferNews from "@/components/offer-news";
 import OrderSent from "@/components/order-sent";
 import WinkyNews from "@/components/winky-news";
 import type { StockAlert } from "@/lib/winky-news";
-import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
+import CatalogTools, { applyView, initialView, sortFor, type CatalogView } from "@/components/catalog-tools";
 import CardSlides from "@/components/card-slides";
 import ColorCircle, { isSingleColor } from "@/components/color-circle";
 import { usedVoucher } from "@/lib/payments";
@@ -835,7 +835,7 @@ export default function Storefront() {
 
   function chooseSection(section: StoreSection, category?: Category) {
     setActiveSection(section);
-    setView({ ...initialView, sort: view.sort });
+    setView({ ...initialView, sort: sortFor(view.sort, section === storeSections[0]) });
     setActiveCategory(category ?? "Todo");
     setSearch("");
     clearPhotoSearch();
@@ -1102,7 +1102,7 @@ export default function Storefront() {
             {shownProducts.map((product) => productCard(product))}
           </div>
         ) : photoSearchState === "searching" ? null : publishedProducts === null ? <p>{t("Cargando…")}</p> : (
-          <div className="empty-search"><strong>{t(visibleProducts.length > 0 ? "Ningún artículo cumple esos filtros" : search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => { setSearch(""); setActiveCategory("Todo"); setActiveSection(storeSections[0]); setView({ ...initialView, sort: view.sort }); clearPhotoSearch(); }}>{t("Ver todos")}</button></div>
+          <div className="empty-search"><strong>{t(visibleProducts.length > 0 ? "Ningún artículo cumple esos filtros" : search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => chooseSection(storeSections[0])}>{t("Ver todos")}</button></div>
         )}
       </section>
 

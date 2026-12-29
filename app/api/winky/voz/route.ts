@@ -4,7 +4,7 @@ import { isStaffRole } from "@/lib/staff";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { isSealed, winkySays, winkySings } from "@/lib/winky-speaker";
 import { backSpeech, guestSpeech, mergePrices, pricesSpeech, type PriceNews, type StockAlert } from "@/lib/winky-news";
-import { emptyCartLines, orderSentText } from "@/lib/winky-cart";
+import { emptyCartLine, orderSentText } from "@/lib/winky-cart";
 import { cleanName, helloText, noteText, outsideText, policeText, punchedText, senderName } from "@/lib/winky-voice";
 
 export const runtime = "nodejs";
@@ -30,8 +30,7 @@ export async function POST(request: Request) {
   } else if (body.cart === "empty" || body.cart === "sent") {
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
     ({ language } = body as { language: typeof language });
-    const lines = emptyCartLines[language];
-    text = body.cart === "sent" ? orderSentText[language] : lines[(Math.abs(Math.trunc(Number(body.turn))) || 0) % lines.length];
+    text = body.cart === "sent" ? orderSentText[language] : emptyCartLine(language, Number(body.turn));
   } else if (body.news === "prices" || body.news === "back") {
     // Lo que cambió para este cliente sale de la base de datos, no de quien lo pide.
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
