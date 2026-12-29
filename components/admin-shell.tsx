@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Greeting from "@/components/greeting";
 import { PanelLanguage, PanelTranslation } from "@/components/panel-language";
 import StaffAccount from "@/components/staff-account";
 import IdleWatch from "@/components/idle-watch";
+import RemoteClock, { type RemoteToday } from "@/components/remote-clock";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
@@ -20,11 +21,11 @@ import { isStaffRole, markStaffDevice, type StaffRole } from "@/lib/staff";
 
 type Staff = { id: string; name: string; role: StaffRole; isOwner: boolean };
 type Status = "loading" | "ready" | "forbidden" | "unavailable";
-type MenuLink = { label: string; href?: string; roles?: StaffRole[]; owner?: boolean };
+type MenuLink = { label: string; href: string; /** Otras palabras con las que alguien lo buscaría. */ words: string; roles?: StaffRole[]; owner?: boolean };
 type MenuItem = { label: string; icon: string; href?: string; links?: MenuLink[]; roles?: StaffRole[]; notAdmin?: boolean };
 
 // "roles" indica quién lo ve además de la administración; una sección sale si se ve alguno de sus enlaces.
-// Un enlace sin "href" todavía no está construido y se muestra como "Pronto".
+// Una sección con un solo enlace para ese puesto sale como el enlace mismo: no hay que abrir nada.
 const menu: MenuItem[] = [
   { label: "Dashboard", icon: "M4 18a9 9 0 1 1 16 0ZM12 14l4-5", href: "/admin", roles: ["packer", "seller", "delivery"] },
   { label: "Recibir pedidos", icon: "M4 6v12M7 6v12M10 6v12M13 6v12M16 6v12M20 6v12", href: "/admin/despacho", roles: ["delivery"], notAdmin: true },
@@ -32,22 +33,54 @@ const menu: MenuItem[] = [
   { label: "Ruta del día", icon: "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7", href: "/admin/ruta", roles: ["delivery"], notAdmin: true },
   { label: "Mi cuadre", icon: "M3 7h18v12H3ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 10h.01M18 16h.01", href: "/admin/cuadres", roles: ["delivery"], notAdmin: true },
   { label: "Novedades", icon: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4", href: "/admin/novedades", roles: ["seller", "packer", "delivery"] },
-  { label: "Buscar por foto", icon: "M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", href: "/admin/buscar", roles: ["seller"] },
-  { label: "Winky puntos y cupones", icon: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4ZM10 9l4 6M10 9.5h.01M14 14.5h.01", href: "/admin/puntos" },
-  { label: "Pagos y depósitos", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", href: "/admin/pagos" },
-  { label: "Reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", href: "/admin/reportes" },
-  { label: "Mantenimiento", icon: "M4 9h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4Z", links: [{ label: "Clientes", href: "/admin/clientes", roles: ["seller"] }, { label: "Empleados", href: "/admin/empleados" }, { label: "Rutas", href: "/admin/rutas" }, { label: "Suplidores", href: "/admin/suplidores" }] },
-  { label: "Facturación", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [{ label: "Pedidos", href: "/admin/pedidos", roles: ["seller", "packer"] }, { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", roles: ["seller"] }, { label: "Clientes esperando", href: "/admin/esperando", roles: ["seller"] }, { label: "Clientes por avisar", href: "/admin/avisos", roles: ["seller"] }, { label: "Asignar pedidos al delivery", href: "/admin/despacho" }, { label: "Reimprimir hojas", href: "/admin/hojas", roles: ["packer"] }, { label: "Ruta del delivery", href: "/admin/ruta" }, { label: "Cambios y devoluciones", href: "/admin/devoluciones", roles: ["seller"] }, { label: "Facturas emitidas" }] },
-  { label: "Compras", icon: "M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01", links: [{ label: "Registrar compra", href: "/admin/compras" }, { label: "Historial de compras", href: "/admin/compras/historial" }] },
-  { label: "Cuentas x Cobrar", icon: "M4 4h16v16H4ZM12 8v8M8 12h8", links: [{ label: "Balances de clientes" }, { label: "Registrar cobro" }] },
-  { label: "Inventario", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [{ label: "Productos", href: "/admin/productos" }, { label: "Existencias", href: "/admin/existencias", roles: ["seller"] }, { label: "Lista de precios", href: "/admin/precios" }, { label: "Ofertas", href: "/admin/ofertas" }, { label: "Opiniones de clientes", href: "/admin/opiniones", roles: ["seller"] }, { label: "Códigos de barra", href: "/admin/codigos" }, { label: "Ajustes de inventario" }] },
-  { label: "Cuentas x Pagar", icon: "M4 4h16v16H4ZM8 12h8", links: [{ label: "Balances de suplidores" }, { label: "Registrar pago" }] },
-  { label: "Finanzas/Banco", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [{ label: "Cuentas bancarias", href: "/admin/cuentas" }, { label: "Gastos y ganancias", href: "/admin/gastos" }] },
-  { label: "Contabilidad", icon: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 18h15M9 7h6", links: [{ label: "Catálogo de cuentas" }] },
-  { label: "Nómina", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [{ label: "Asistencia", href: "/admin/asistencia", roles: ["seller", "packer"] }, { label: "Pagos de nómina", href: "/admin/nomina" }] },
-  { label: "Caja", icon: "M3 8h18v12H3ZM9 8V5h6v3M3 13h18", links: [{ label: "Cuadres de delivery", href: "/admin/cuadres" }, { label: "Apertura y cierre" }, { label: "Movimientos" }] },
-  { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [{ label: "Winky (WhatsApp)", href: "/admin/asistente", roles: ["seller"] }, { label: "Animaciones de Winky", href: "/admin/winky", owner: true }, { label: "Código máster", href: "/admin/codigo-master", owner: true }, { label: "Datos de la empresa" }] },
-  { label: "Ayuda", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01", links: [{ label: "Problemas reportados", href: "/admin/problemas" }, { label: "Config. impresora", href: "/admin/impresora" }] },
+  { label: "Ventas", icon: "M3 6h18v12H3ZM7 10h.01M11 10h.01M15 10h.01M8 14h8", links: [
+    { label: "Pedidos", href: "/admin/pedidos", words: "facturas facturacion confirmados recolectando empacado anular cancelar pre-factura", roles: ["seller", "packer"] },
+    { label: "Nuevo pedido", href: "/admin/pedidos/nuevo", words: "vender venta factura apartado carrito", roles: ["seller"] },
+    { label: "Cambios y devoluciones", href: "/admin/devoluciones", words: "devolver garantia", roles: ["seller"] },
+    { label: "Ofertas", href: "/admin/ofertas", words: "descuento rebaja promocion" },
+  ] },
+  { label: "Clientes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6", links: [
+    { label: "Clientes", href: "/admin/clientes", words: "codigo telefono registrar mantenimiento", roles: ["seller"] },
+    { label: "Clientes por avisar", href: "/admin/avisos", words: "whatsapp mensajes rutas de hoy apartados por vencer", roles: ["seller"] },
+    { label: "Clientes esperando", href: "/admin/esperando", words: "whatsapp responder conversaciones", roles: ["seller"] },
+    { label: "Winky puntos y cupones", href: "/admin/puntos", words: "descuento premios" },
+    { label: "Opiniones de clientes", href: "/admin/opiniones", words: "comentarios estrellas", roles: ["seller"] },
+  ] },
+  { label: "Entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", links: [
+    { label: "Asignar pedidos al delivery", href: "/admin/despacho", words: "mensajero repartir" },
+    { label: "Ruta del delivery", href: "/admin/ruta", words: "mapa orden de entrega" },
+    { label: "Cuadres de delivery", href: "/admin/cuadres", words: "caja efectivo dinero revocar factura recibido en la tienda" },
+    { label: "Rutas", href: "/admin/rutas", words: "zonas provincias dias envio mantenimiento" },
+    { label: "Reimprimir hojas", href: "/admin/hojas", words: "embalaje paquetes imprimir", roles: ["packer"] },
+  ] },
+  { label: "Mercancía", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [
+    { label: "Productos", href: "/admin/productos", words: "inventario registrar articulo fotos tallas colores" },
+    { label: "Existencias", href: "/admin/existencias", words: "inventario cantidad agotado stock", roles: ["seller"] },
+    { label: "Buscar por foto", href: "/admin/buscar", words: "imagen camara producto", roles: ["seller"] },
+    { label: "Lista de precios", href: "/admin/precios", words: "mayorista detalle costo" },
+    { label: "Códigos de barra", href: "/admin/codigos", words: "etiquetas imprimir" },
+    { label: "Registrar compra", href: "/admin/compras", words: "mercancia llego factura suplidor" },
+    { label: "Historial de compras", href: "/admin/compras/historial", words: "anular compra" },
+    { label: "Suplidores", href: "/admin/suplidores", words: "proveedores mantenimiento" },
+  ] },
+  { label: "Dinero", icon: "M5 21V3h14v18M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-5h4v5", links: [
+    { label: "Pagos y depósitos", href: "/admin/pagos", words: "transferencias comprobantes confirmar saldo" },
+    { label: "Gastos y ganancias", href: "/admin/gastos", words: "finanzas contabilidad" },
+    { label: "Reportes", href: "/admin/reportes", words: "ventas estadisticas mas vendidos" },
+    { label: "Cuentas bancarias", href: "/admin/cuentas", words: "banco finanzas" },
+  ] },
+  { label: "Personal", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [
+    { label: "Empleados", href: "/admin/empleados", words: "usuarios puesto contrasena rostro mantenimiento" },
+    { label: "Asistencia", href: "/admin/asistencia", words: "horario entrada salida justificaciones", roles: ["seller", "packer"] },
+    { label: "Pagos de nómina", href: "/admin/nomina", words: "sueldo salario quincena" },
+  ] },
+  { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [
+    { label: "Winky (WhatsApp)", href: "/admin/asistente", words: "asistente robot", roles: ["seller"] },
+    { label: "Animaciones de Winky", href: "/admin/winky", words: "voz llegada", owner: true },
+    { label: "Código máster", href: "/admin/codigo-master", words: "clave permiso", owner: true },
+    { label: "Config. impresora", href: "/admin/impresora", words: "papel imprimir etiquetas" },
+    { label: "Problemas reportados", href: "/admin/problemas", words: "ayuda errores quejas" },
+  ] },
 ];
 
 // La ventana de avisos sale al entrar: una vez por sesión del navegador y otra si cambia el día.
@@ -112,6 +145,7 @@ function ringFor(staffId: string, orders: string[]) {
 export default function AdminShell({ children }: { children: ReactNode }) {
   const supabase = getSupabaseBrowserClient();
   const pathname = usePathname();
+  const router = useRouter();
   const [status, setStatus] = useState<Status>("loading");
   const [staff, setStaff] = useState<Staff | null>(null);
   const [email, setEmail] = useState("");
@@ -127,6 +161,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<StaffPending | null>(null);
   /** Winky le está preguntando por qué no trabaja: lo demás espera. */
   const [questioned, setQuestioned] = useState(false);
+  const [remoteToday, setRemoteToday] = useState<RemoteToday | null>(null);
   const [paymentsToReview, setPaymentsToReview] = useState(0);
   const [transfersToReview, setTransfersToReview] = useState(0);
   const [undelivered, setUndelivered] = useState(0);
@@ -137,7 +172,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const newsAt = useRef(0);
   const countAgain = useRef<(() => void) | null>(null);
   const newsAgain = useRef<(() => void) | null>(null);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  /** La sección abierta: una sola a la vez. Vacía, ninguna; sin elegir, la de la página en que se está. */
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -204,6 +240,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMenuOpen(false);
     setMenuSearch("");
+    setOpenGroup(null);
   }, [pathname]);
 
   // Avisa de los pedidos confirmados y de los apartados por vencer: al cambiar de pantalla y cada minuto.
@@ -355,7 +392,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   function toggleGroup(label: string, open: boolean) {
     if (collapsed) toggleCollapsed();
-    setOpenGroups((groups) => ({ ...groups, [label]: collapsed || !open }));
+    setOpenGroup(collapsed || !open ? label : "");
   }
 
   if (status !== "ready" || !staff) {
@@ -382,17 +419,20 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }
 
   const allowed = (entry: MenuLink | MenuItem) => "owner" in entry && !staff.isOwner ? false : staff.role === "admin" ? !("notAdmin" in entry) : entry.roles?.includes(staff.role) ?? false;
-  const pages = menu.flatMap((item) => item.links ?? [item]).filter((entry) => entry.href === pathname);
+  const pages = menu.flatMap<MenuLink | MenuItem>((item) => item.links ?? [item]).filter((entry) => entry.href === pathname);
   const denied = pages.length > 0 && !pages.some(allowed);
   const query = normalize(menuSearch.trim());
   const items = menu
     .map((item) => ({ ...item, links: item.links?.filter(allowed) }))
     .filter((item) => item.links ? item.links.length > 0 : allowed(item))
-    .flatMap((item) => {
-      if (!query || normalize(item.label).includes(query)) return [item];
-      const links = item.links?.filter((link) => normalize(link.label).includes(query)) ?? [];
-      return links.length > 0 ? [{ ...item, links }] : [];
-    });
+    .map((item): MenuItem => item.links?.length === 1 ? { label: item.links[0].label, icon: item.icon, href: item.links[0].href } : item);
+  // Al buscar salen las pantallas directas, sin secciones: se parecen por el nombre, la sección o lo que se hace en ellas.
+  const wanted = query.split(/\s+/);
+  const found = !query ? [] : menu.flatMap((item) => (item.links ? item.links.filter(allowed) : allowed(item) ? [{ label: item.label, href: item.href!, words: "" }] : []).map((link) => {
+    const name = normalize(link.label);
+    const all = `${name} ${normalize(item.label)} ${normalize(link.words)}`;
+    return { ...link, icon: item.icon, group: item.links ? item.label : "", rank: name.startsWith(query) ? 0 : wanted.every((word) => name.includes(word)) ? 1 : wanted.every((word) => all.includes(word)) ? 2 : 3 };
+  })).filter((link) => link.rank < 3).sort((first, second) => first.rank - second.rank);
   const section = menu.find((item) => (item.href === pathname && allowed(item)) || item.links?.some((link) => link.href === pathname));
   const pageName = section?.links?.find((link) => link.href === pathname)?.label ?? section?.label;
   const answered = reminders?.routes.flatMap((route) => route.customers).filter((order) => order.reply === "yes" || order.reply === "more").length ?? 0;
@@ -406,31 +446,30 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           <Link className="staff-logo-link" href="/admin" aria-label="Winkel, ir al inicio"><Logo /></Link>
           <label className="staff-search">
             <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l4 4" />
-            <input type="search" aria-label="Buscar en el menú" placeholder="Buscar en el menú" value={menuSearch} onChange={(event) => setMenuSearch(event.target.value)} />
+            <input type="search" aria-label="Buscar en el menú" placeholder="Buscar en el menú" value={menuSearch} onChange={(event) => setMenuSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && found.length > 0) router.push(found[0].href); }} />
           </label>
           <nav aria-label="Menú principal">
-            {items.map((item) => {
+            {found.map((link) => <Link key={link.href} className="staff-item is-found" href={link.href} onClick={() => setMenuSearch("")}><Icon path={link.icon} /><span>{link.label}{link.group && <small>{link.group}</small>}</span></Link>)}
+            {!query && items.map((item) => {
               if (item.href) {
-                return <Link key={item.label} className="staff-item" href={item.href} title={item.label} aria-current={pathname === item.href ? "page" : undefined}><Icon path={item.icon} /><span>{item.label}{news > 0 && item.href === "/admin/novedades" && <b className="staff-count">{news}</b>}</span></Link>;
+                return <Link key={item.label} className="staff-item" href={item.href} title={item.label} aria-current={pathname === item.href ? "page" : undefined}><Icon path={item.icon} /><span>{item.label}{news > 0 && item.href === "/admin/novedades" && <b className="staff-count">{news}</b>}{pendingOrders > 0 && item.href === "/admin/pedidos" && <b className="staff-count">{pendingOrders}</b>}</span></Link>;
               }
               const active = item.label === section?.label;
-              const open = query !== "" || (openGroups[item.label] ?? active);
+              const open = openGroup === null ? active : openGroup === item.label;
               return (
                 <div key={item.label}>
                   <button className={`staff-item${active ? " is-active" : ""}`} type="button" title={item.label} aria-expanded={open} onClick={() => toggleGroup(item.label, open)}>
-                    <Icon path={item.icon} /><span>{item.label}{pendingOrders > 0 && item.label === "Facturación" && <b className="staff-count">{pendingOrders}</b>}</span><Icon path="M9 6l6 6-6 6" />
+                    <Icon path={item.icon} /><span>{item.label}{pendingOrders > 0 && item.label === "Ventas" && <b className="staff-count">{pendingOrders}</b>}</span><Icon path="M9 6l6 6-6 6" />
                   </button>
                   {open && (
                     <div className="staff-sublist">
-                      {item.links?.map((link) => link.href
-                        ? <Link key={link.label} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>{link.label}{pendingOrders > 0 && link.href === "/admin/pedidos" && <b className="staff-count">{pendingOrders}</b>}</Link>
-                        : <span key={link.label}>{link.label} <small>Pronto</small></span>)}
+                      {item.links?.map((link) => <Link key={link.label} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>{link.label}{pendingOrders > 0 && link.href === "/admin/pedidos" && <b className="staff-count">{pendingOrders}</b>}</Link>)}
                     </div>
                   )}
                 </div>
               );
             })}
-            {items.length === 0 && <p>No hay opciones con ese nombre.</p>}
+            {query && found.length === 0 && <p>No hay opciones con ese nombre.</p>}
           </nav>
         </aside>
         <button className="staff-backdrop" type="button" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} />
@@ -444,10 +483,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <StaffAccount staff={staff} email={email} onSignOut={() => void signOut()} />
             <button className="staff-icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => void signOut()}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></button>
           </header>
-          <main className="staff-content"><CreditAlerts messages={credits} />{news - quiet > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news - quiet === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news - quiet} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
+          <main className="staff-content">{remoteToday && <RemoteClock today={remoteToday} small={pathname !== "/admin" && pathname !== "/admin/asistencia"} />}<CreditAlerts messages={credits} />{news - quiet > 0 && pathname !== "/admin/novedades" && <p className="staff-due" role="status"><strong>{news - quiet === 1 ? "Tienes 1 novedad pendiente." : `Tienes ${news - quiet} novedades pendientes.`}</strong> <Link href="/admin/novedades">Ver novedades</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && paymentsToReview > 0 && <p className="staff-due" role="status"><span><strong>{paymentsToReview === 1 ? "Hay 1 pago" : `Hay ${paymentsToReview} pagos`} por revisar.</strong> El pedido espera a que confirmes la transferencia.</span> <Link href="/admin/pagos">Revisar pagos</Link></p>}{staff.role === "admin" && pathname !== "/admin/pagos" && transfersToReview > 0 && <p className="staff-due" role="status"><span><strong>{transfersToReview === 1 ? "Hay 1 transferencia" : `Hay ${transfersToReview} transferencias`} de un delivery por confirmar.</strong> El delivery espera para entregar el pedido.</span> <Link href="/admin/pagos">Revisar</Link></p>}{undelivered > 0 && <p className="staff-due" role="status"><span><strong>{undelivered === 1 ? "Hay 1 pedido que no se pudo" : `Hay ${undelivered} pedidos que no se pudieron`} entregar.</strong> Mira la prueba y decide si sale otra vez.</span> <Link href="/admin/pedidos?estado=packed">Revisar</Link></p>}{dueOrders > 0 && <p className="staff-due" role="alert"><span><strong>{dueOrders === 1 ? "Hay 1 apartado" : `Hay ${dueOrders} apartados`} con 7 días o más.</strong> Avísale al cliente para darle salida: a los 9 días se elimina solo.</span> <Link href={contactsCustomers ? "/admin/avisos" : "/admin/pedidos"}>Avisar a todos</Link></p>}{answered > 0 && pathname !== "/admin/avisos" && <p className="staff-due is-good" role="status"><span><strong>{answered === 1 ? "1 cliente respondió que quiere" : `${answered} clientes respondieron que quieren`} su pedido de hoy.</strong> Escríbele, valida el pedido y finalízalo.</span> <Link href="/admin/avisos">Ver quiénes son</Link></p>}{denied ? <p className="staff-card">Tu puesto no tiene acceso a esta pantalla.</p> : !missingFile || pathname === "/admin/impresora" ? children : <InstallNotice file={missingFile} isAdmin={staff.role === "admin"} />}</main>
         </div>
         <StaffWinky key={`winky-${staff.id}`} staffId={staff.id} pending={questioned ? null : pending} />
-        {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} />}
+        {!staff.isOwner && staff.role !== "delivery" && <IdleWatch key={`actividad-${staff.id}`} onAsking={setQuestioned} onExpire={expel} onToday={setRemoteToday} />}
         <Greeting key={staff.id} staff={{ id: staff.id, name: staff.name }} />
         {showWelcome && (
           <div className="staff-dialog">

@@ -4,6 +4,8 @@ export type AttendanceDay = {
 };
 export type PayrollEmployee = {
   id: string; name: string; role: string; hired_on: string | null; paid_at: string | null; has_face: boolean; face_photo: string | null;
+  /** Los minutos al día que trabaja desde casa, y qué días de la quincena son así. No está antes de pegar el archivo de remotos. */
+  remote?: number | null; remote_days?: string[];
   salary: number | null; monthly: number | null; day_rate: number | null; hour_rate: number | null; discount: number | null; pay: number | null;
   /** Minutos sin actividad que ya van dentro de "missing". Las quincenas pagadas antes no lo tienen. */
   idle?: number;
@@ -19,6 +21,7 @@ export type StoreNetwork = "store" | "other" | "unset";
 
 export const dayStates = {
   present: "Trabajó", working: "Trabajando", lunch: "En su almuerzo", no_return: "Falta: no regresó del almuerzo", no_exit: "No marcó la salida", absent: "Faltó", pending: "No ha llegado", excused: "Justificado",
+  remote_now: "En curso", remote_done: "Cumplió su horario", remote_short: "No cumplió su horario", remote_first: "Primer día en remoto",
   closed: "Tienda cerrada", extra: "Día extra", untracked: "Sin control todavía", not_hired: "No había empezado",
 };
 

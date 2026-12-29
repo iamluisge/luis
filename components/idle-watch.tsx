@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import WinkyStage from "@/components/winky-stage";
 import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import IdleSign, { type Owed } from "@/components/idle-sign";
+import { RemoteAway, RemoteSign, type Away, type ShortDay } from "@/components/remote-sign";
+import type { RemoteToday } from "@/components/remote-clock";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
 import { chosenLanguage, useLanguage } from "@/lib/language";
@@ -15,14 +17,18 @@ const graceSeconds = 60;
 const mutedMs = 20_000;
 export const reasons = ["Preparando un pedido", "Atendiendo a una cliente", "Organizando mercancía", "Recibiendo mercancía"];
 
-type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number } | null;
+/** "today", "days" y "away" solo le llegan a quien trabaja remoto. */
+type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number }; days?: ShortDay[]; away?: Away } | null;
 /** "opened": cuándo salió la pregunta en el reloj de esta página, que no cambia si alguien mueve la hora. */
 type Question = { id: string; opened: number };
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** Cinco minutos sin trabajar en el sistema: Winky llega de policía y pregunta qué pasa. Sin respuesta en un minuto se cierra la sesión; al volver a entrar, firma el tiempo que se le descuenta. Qué es trabajar lo decide la base de datos por lo que se guarda: mover el mouse no cuenta. */
-export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: boolean) => void; onExpire: () => Promise<void> }) {
+export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (asking: boolean) => void; onExpire: () => Promise<void>; onToday: (today: RemoteToday | null) => void }) {
+  const [remote, setRemote] = useState(false);
+  const [days, setDays] = useState<ShortDay[]>([]);
+  const [away, setAway] = useState<Away | null>(null);
   const [owed, setOwed] = useState<Owed | null>(null);
   const [turn, setTurn] = useState(0);
   const [shown, setShown] = useState(false);
@@ -64,6 +70,10 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
       // Una pregunta sin contestar vuelve a salir aunque recargue la página.
       if (check?.expired) return void onExpire();
       setOwed((current) => current?.id === check?.sign?.id ? current : check?.sign ?? null);
+      setRemote(Boolean(check?.today));
+      onToday(check?.today ? { ...check.today, at: performance.now() } : null);
+      setDays((current) => current.map(({ day }) => day).join() === (check?.days ?? []).map(({ day }) => day).join() ? current : check?.days ?? []);
+      setAway((current) => current?.id === check?.away?.id ? current : check?.away ?? null);
       if (!check?.due) return;
       asking.current = true;
       onAsking(true);
@@ -79,7 +89,7 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", returned);
     };
-  }, [onAsking, onExpire]);
+  }, [onAsking, onExpire, onToday]);
 
   // Llega con la sirena, y cuando termina de hablar salen las respuestas y empieza a correr el minuto.
   useEffect(() => {
@@ -155,10 +165,14 @@ export default function IdleWatch({ onAsking, onExpire }: { onAsking: (asking: b
     finish();
   }
 
-  if (!turn || !shown) return owed && <IdleSign key={owed.id} owed={owed} onSigned={() => setOwed(null)} />;
+  if (!turn || !shown) {
+    if (days.length > 0) return <RemoteSign key={days.map(({ day }) => day).join()} days={days} onSigned={() => setDays([])} />;
+    if (away) return <RemoteAway key={away.id} away={away} onSeen={() => setAway(null)} />;
+    return owed && <IdleSign key={owed.id} owed={owed} onSigned={() => setOwed(null)} />;
+  }
   return (
     <WinkyStage key={turn} arrival="policia" talking={talking} done={heard && question !== null} title="🚨 ¿Qué está pasando?" text={policeText(turn, language)} color="#12338f"
-      list={question && <p className={`idle-clock${waited > graceSeconds / 2 ? " is-late" : ""}`} role="timer">{late ? "Cerrando tu sesión…" : <>Tienes <strong>{clockText(graceSeconds - waited)}</strong> para contestar. Si no, se cierra tu sesión y se descuenta de tu sueldo todo el tiempo sin trabajar, hasta que vuelvas a entrar.</>}</p>}>
+      list={question && <p className={`idle-clock${waited > graceSeconds / 2 ? " is-late" : ""}`} role="timer">{late ? "Cerrando tu sesión…" : <>Tienes <strong>{clockText(graceSeconds - waited)}</strong> para contestar. {remote ? "Si no, se cierra tu sesión y ese tiempo no cuenta para completar tu horario, hasta que vuelvas a entrar." : "Si no, se cierra tu sesión y se descuenta de tu sueldo todo el tiempo sin trabajar, hasta que vuelvas a entrar."}</>}</p>}>
       <form className="idle-answer" onSubmit={(event) => void send(event)}>
         <div>{reasons.map((reason) => <button type="button" key={reason} aria-pressed={answer === reason} onClick={() => setAnswer(reason)}>{reason}</button>)}</div>
         <label>¿Qué estabas haciendo?<textarea required minLength={3} maxLength={300} rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Escríbelo aquí" /></label>

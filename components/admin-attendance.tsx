@@ -11,7 +11,7 @@ import { deviceId, prepareDevice } from "@/lib/store-device";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Device = { id: string; name: string; added_at: string };
-type Mine = { works: boolean; has_face: boolean; opens: string; closes: string; days: AttendanceDay[] };
+type Mine = { works: boolean; remote?: number | null; has_face: boolean; opens: string; closes: string; days: AttendanceDay[] };
 
 export default function AdminAttendance() {
   const staff = useStaff();
@@ -121,7 +121,13 @@ export default function AdminAttendance() {
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!mine && !errorMessage && <p>Cargando…</p>}
 
-      {mine?.works && (
+      {mine?.works && mine.remote && (
+        <section className="staff-card">
+          <h2>Trabajas en remoto: {hoursText(mine.remote)} al día</h2>
+          <p>No tienes que marcar. Tu tiempo se cuenta solo, desde que entras con tu usuario y mientras trabajas en el sistema, a la hora que quieras, de lunes a viernes. Lo que no completes en el día se descuenta, y al otro día lo firmas al entrar.</p>
+        </section>
+      )}
+      {mine?.works && !mine.remote && (
         <section className="staff-card">
           <a className="staff-button" href="/marcar">Registrar mi asistencia</a>
           {network === "other" && <p className="voucher-warning">Ahora no estás en el Wi-Fi de la tienda. Conéctate a él para poder marcar.</p>}
@@ -161,7 +167,7 @@ export default function AdminAttendance() {
           <ul className="staff-list">
             {today.map(({ person, mark: day }) => (
               <li key={person.id}>
-                <span><strong>{person.name}</strong><small>{!person.has_face ? "Falta registrar su rostro en Empleados" : day ? marksText(day) : ""}</small>{day && faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span>
+                <span><strong>{person.name}</strong><small>{person.remote ? `Remoto · ${hoursText(day?.worked ?? 0)} de ${hoursText(person.remote)}` : !person.has_face ? "Falta registrar su rostro en Empleados" : day ? marksText(day) : ""}</small>{day && faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span>
                 <span>{day ? dayStates[day.state] : "Hoy no se trabaja"}</span>
               </li>
             ))}
@@ -173,15 +179,15 @@ export default function AdminAttendance() {
       {mine?.works && (
         <section className="staff-card">
           <h2>Mis últimos días</h2>
-          <p>Horario: {mine.opens} a {mine.closes}, de lunes a viernes.</p>
+          {!mine.remote && <p>Horario: {mine.opens} a {mine.closes}, de lunes a viernes.</p>}
           <ul className="staff-list">
-            {mine.days.map((day) => <li key={day.day}><span><strong>{longDay(day.day)}</strong><small>{marksText(day) || day.note}</small>{faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span><span>{dayStates[day.state]}{day.worked > 0 && ` · ${hoursText(day.worked)}`}</span></li>)}
+            {mine.days.map((day) => <li key={day.day}><span><strong>{longDay(day.day)}</strong><small>{marksText(day) || day.note}</small>{faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span><span>{dayStates[day.state]}{day.worked > 0 && ` · ${hoursText(day.worked)}`}{day.missing > 0 && mine.remote && <small className="order-due">Faltó {hoursText(day.missing)}</small>}</span></li>)}
             {mine.days.length === 0 && <li>Todavía no hay días registrados.</li>}
           </ul>
         </section>
       )}
 
-      {mine && (staff.isOwner || mine.works) && <IdleList isOwner={staff.isOwner} />}
+      {mine && (staff.isOwner || mine.works) && <IdleList isOwner={staff.isOwner} remote={Boolean(mine.remote)} />}
 
       {staff.isOwner && payroll && mine && (
         <>

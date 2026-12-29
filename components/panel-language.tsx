@@ -12,7 +12,7 @@ const load: Record<Exclude<Language, "es">, () => Promise<{ default: Dictionary 
 };
 const attributes = ["placeholder", "aria-label", "title", "alt", "data-missing", "data-label", "label"];
 /** Lo que se imprime es para el cliente y sale siempre en español, y lo que alguien escribió no se toca. */
-const printed = ".staff-print, .print-page, [translate=no]";
+const printed = ".staff-print, .print-page, [translate=no]:not(html)";
 const untouched = `${printed}, textarea, script, style`;
 
 /** Pone el panel en el idioma de la banderita. Cambia el texto ya puesto en la pantalla, y lo vuelve a hacer cada vez que algo cambia, antes de que se vea. */

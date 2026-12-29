@@ -345,7 +345,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         ? "No se pudo mostrar en la web: inténtalo desde la lista de productos."
         : season && hiddenSeasons.includes(season) ? "Saldrá en la página web cuando enciendas su temporada."
         : hasPrice ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
-      setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice}${priced && !pricesFailed ? " Los precios de venta quedaron guardados." : ""} Las cantidades se ponen en Compras → Registrar compra.`);
+      setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice}${priced && !pricesFailed ? " Los precios de venta quedaron guardados." : ""} Las cantidades se ponen en Mercancía → Registrar compra.`);
       if (pricesFailed) setErrorMessage("El producto se guardó, pero sus precios no. Ponlos en Lista de precios.");
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },

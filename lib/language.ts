@@ -7,7 +7,9 @@ const changed = "winkel-region-cambio";
 /** El país elegido con la banderita, el mismo en la tienda y en el panel. */
 export function chosenRegion(): RegionCode {
   const saved = window.localStorage.getItem(regionKey);
-  return isRegionCode(saved) ? saved : "do";
+  if (isRegionCode(saved)) return saved;
+  // Quien no ha elegido y tiene el teléfono en creol o en francés, empieza en creol.
+  return /^(ht|fr)\b/i.test(navigator.language) ? "ht" : "do";
 }
 export function chooseRegion(region: RegionCode) {
   window.localStorage.setItem(regionKey, region);

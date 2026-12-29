@@ -1,5 +1,6 @@
 "use client";
 
+import { chosenLanguage } from "@/lib/language";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -27,8 +28,7 @@ export default function RouteInvite({ token }: { token: string }) {
   const t = (text: string, values?: Record<string, string | number>) => translate(language, text, values);
 
   useEffect(() => {
-    const region = window.localStorage.getItem("winkel-region");
-    if (isRegionCode(region)) setLanguage(regions[region].language);
+    setLanguage(chosenLanguage());
     const supabase = getSupabaseBrowserClient();
     if (!/^[0-9a-f-]{36}$/i.test(token)) return setInvite(null);
     if (!supabase) return setInvite("failed");

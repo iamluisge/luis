@@ -6,10 +6,10 @@ import { clock, hoursText } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Idle = { id: string; name: string; day: string; since: string; asked_at: string; answered_at: string | null; returned_at: string | null; signed: boolean; answer: string | null; forgiven: boolean; charged: boolean; minutes: number; paid: boolean };
+type Idle = { id: string; name: string; day: string; since: string; asked_at: string; answered_at: string | null; returned_at: string | null; signed: boolean; answer: string | null; forgiven: boolean; charged: boolean; minutes: number; paid: boolean; remote?: boolean };
 
 /** Las veces que Winky preguntó por falta de actividad: el dueño ve las de todos y puede perdonarlas; cada empleado, las suyas. */
-export default function IdleList({ isOwner }: { isOwner: boolean }) {
+export default function IdleList({ isOwner, remote = false }: { isOwner: boolean; remote?: boolean }) {
   const [rows, setRows] = useState<Idle[] | null>(null);
   const [signature, setSignature] = useState<{ id: string; image: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ export default function IdleList({ isOwner }: { isOwner: boolean }) {
   return (
     <section className="staff-card" id="justificaciones">
       <h2>Tiempo sin actividad</h2>
-      <p>{isOwner ? "Con 5 minutos sin trabajar en el sistema, Winky pregunta qué pasa. Si no contestan en 1 minuto, se les cierra la sesión y se descuenta todo: esos 5 minutos, el de espera y lo que tarden en volver a entrar. Mover el mouse o cambiar de pantalla no cuenta: tiene que ser un apartado, un cliente, un pedido, un producto…" : "Trabajar es guardar algo: un apartado, un cliente, un pedido, un producto… Mover el mouse no cuenta. Con 5 minutos sin trabajar, Winky te pregunta qué pasa. Si no contestas en 1 minuto, se cierra tu sesión y ese tiempo se descuenta hasta que vuelvas a entrar."}</p>
+      <p>{isOwner ? "Con 5 minutos sin trabajar en el sistema, Winky pregunta qué pasa. Si no contestan en 1 minuto, se les cierra la sesión y se descuenta todo: esos 5 minutos, el de espera y lo que tarden en volver a entrar. Mover el mouse o cambiar de pantalla no cuenta: tiene que ser un apartado, un cliente, un pedido, un producto…" : remote ? "Trabajar es guardar algo: un apartado, un cliente, un pedido, un producto… Mover el mouse no cuenta. Con 5 minutos sin trabajar, Winky te pregunta qué pasa. Si no contestas en 1 minuto, se cierra tu sesión y ese tiempo no te cuenta. Contestar sin guardar nada cuenta dos veces seguidas; después, el tiempo se detiene hasta que trabajes en el sistema." : "Trabajar es guardar algo: un apartado, un cliente, un pedido, un producto… Mover el mouse no cuenta. Con 5 minutos sin trabajar, Winky te pregunta qué pasa. Si no contestas en 1 minuto, se cierra tu sesión y ese tiempo se descuenta hasta que vuelvas a entrar."}</p>
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
       <ul className="staff-list">
         {rows?.map((row) => (
@@ -59,7 +59,7 @@ export default function IdleList({ isOwner }: { isOwner: boolean }) {
               <strong>{isOwner && `${row.name} · `}{longDay(row.day)}</strong>
               <small>Sin trabajar desde las {clock(row.since)} · {row.returned_at ? `volvió a entrar a las ${clock(row.returned_at)}` : row.answered_at ? `contestó a las ${clock(row.answered_at)}` : "no ha vuelto a entrar"}</small>
               {row.answer && <small>«{row.answer}»</small>}
-              {row.forgiven ? <small className="is-extra">{row.answer ? "Justificación aceptada" : "Perdonado"}: no se descuenta</small> : row.minutes === 0 ? row.answer && <small>Contestó a tiempo: no se descuenta{isOwner && ", a menos que la rechaces"}</small> : <small className="order-due">{row.charged && "Justificación rechazada · "}Se descuentan {hoursText(row.minutes)}{row.signed ? " · Firmado" : row.returned_at ? " · Falta su firma" : ""}{!row.paid && row.answer && !row.charged && (isOwner ? " · Por decidir" : " · El administrador la está revisando")}</small>}
+              {row.forgiven ? <small className="is-extra">{row.answer ? "Justificación aceptada" : "Perdonado"}: no se descuenta</small> : row.remote ? <small className={row.minutes > 0 ? "order-due" : undefined}>{row.minutes > 0 ? `${hoursText(row.minutes)} no te cuentan para tu horario` : row.answer ? "Contestaste a tiempo" : "Este rato no te cuenta para tu horario"}</small> : row.minutes === 0 ? row.answer && <small>Contestó a tiempo: no se descuenta{isOwner && ", a menos que la rechaces"}</small> : <small className="order-due">{row.charged && "Justificación rechazada · "}Se descuentan {hoursText(row.minutes)}{row.signed ? " · Firmado" : row.returned_at ? " · Falta su firma" : ""}{!row.paid && row.answer && !row.charged && (isOwner ? " · Por decidir" : " · El administrador la está revisando")}</small>}
               {signature?.id === row.id && <Image className="idle-signature" src={signature.image} alt={`Firma de ${row.name}`} width={800} height={360} unoptimized />}
             </span>
             <span className="staff-row-buttons">

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { prepareFaceReader } from "@/lib/face-reader";
-import { missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
+import { hoursText, missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
 import { formatPhone } from "@/lib/dominican-republic";
 import { money } from "@/lib/orders";
 import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
@@ -16,7 +16,7 @@ type Account = { id: string; full_name: string; email: string; document: string 
 
 /** Se escribe el sueldo del mes; la nómina trabaja con la quincena, que es la mitad. */
 const halfOf = (monthly: string) => Math.round(Number(monthly) * 50) / 100;
-type StaffFile = { id: string; biweekly: number | null; hired_on: string | null; has_face: boolean; face_photo: string | null };
+type StaffFile = { id: string; biweekly: number | null; hired_on: string | null; has_face: boolean; face_photo: string | null; /** Minutos al día desde casa. */ remote?: number | null };
 type Files = { full_day: number; employees: StaffFile[] };
 /** Los que marcan asistencia y cobran por nómina. */
 const worksInStore = (role: string) => role === "admin" || role === "seller" || role === "packer";
@@ -28,7 +28,7 @@ const roleHints: Record<StaffRole, string> = {
   packer: "Imprime las pre-facturas, comprueba los artículos y empaca.",
   delivery: "Solo ve los pedidos que se le asignan; los entrega y los cobra.",
 };
-const emptyForm = { name: "", whatsapp: "", document: "", username: "", password: "", role: "" as "" | StaffRole, salary: "", hired: "" };
+const emptyForm = { name: "", whatsapp: "", document: "", username: "", password: "", role: "" as "" | StaffRole, salary: "", hired: "", remote: "" };
 const errors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ. Puede llevar puntos o guiones en medio.",
@@ -39,11 +39,14 @@ const errors: Record<string, string> = {
   INVALID_NAME: "Escribe el nombre completo: nombre y apellido.",
   INVALID_ROLE: "Elige el puesto.",
   INVALID_SALARY: "Revisa el sueldo mensual.",
+  INVALID_REMOTE: "Las horas desde casa van de media hora a 16 horas al día.",
   INVALID_WHATSAPP: "El WhatsApp lleva 10 números, por ejemplo 809-555-0000.",
   OWN_ACCOUNT: "No puedes cambiar tu propio sueldo.",
   FACE_OF_ANOTHER: "Ese rostro ya está registrado en otro empleado.",
 };
 const fullName = { required: true, minLength: 2, maxLength: 100, pattern: "\\s*\\S+(\\s+\\S+)+\\s*", title: "Escribe nombre y apellido.", placeholder: "Nombre y apellido" };
+const minutesOf = (hours: string) => Number(hours) > 0 ? Math.round(Number(hours) * 60) : null;
+const missingRemote = "Falta un paso: ejecuta en Supabase el código de los empleados remotos.";
 const loginOf = (account: Account) => usernameOf(account.email) || account.email;
 
 export default function AdminStaff() {
@@ -64,6 +67,8 @@ export default function AdminStaff() {
   const [whatsapp, setWhatsapp] = useState("");
   const [salary, setSalary] = useState("");
   const [hired, setHired] = useState("");
+  /** Horas al día desde casa; vacío si trabaja en la tienda. */
+  const [remote, setRemote] = useState("");
   const [facing, setFacing] = useState<{ id: string; name: string } | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [faceResult, setFaceResult] = useState<{ status: "saving" | "saved" | "error"; text: string; photo: string } | null>(null);
@@ -115,9 +120,11 @@ export default function AdminStaff() {
     if (phoneError) showError(phoneError, "El empleado se creó, pero su WhatsApp no se guardó. Ponlo en Editar.");
     const inStore = files !== null && worksInStore(form.role);
     const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
+    const { error: remoteError } = inStore && staff.isOwner && form.remote ? await supabase.rpc("owner_set_remote", { p_account: created, p_minutes: minutesOf(form.remote) }) : { error: null };
+    if (remoteError) showError(remoteError, needsDatabase(remoteError) ? missingRemote : "El empleado se creó, pero no quedó como remoto. Ponlo en Editar.");
     setBusy(false);
     if (payError) showError(payError, "El empleado se creó, pero su sueldo no se guardó. Ponlo en Editar.");
-    if (inStore && staff.isOwner) openFace({ id: created as string, name: form.name.trim() });
+    if (inStore && staff.isOwner && !form.remote) openFace({ id: created as string, name: form.name.trim() });
     setNotice(`${form.name.trim()} ya puede entrar en la página de inicio de sesión con el usuario «${form.username.trim().toLowerCase()}» y la contraseña que pusiste.`);
     setForm(emptyForm);
     setFormOpen(false);
@@ -201,6 +208,14 @@ export default function AdminStaff() {
         return showError(payError, "Los datos se guardaron, pero el sueldo no. Inténtalo otra vez.");
       }
     }
+    if (staff.isOwner && fileOf(editing) && minutesOf(remote) !== (fileOf(editing)!.remote ?? null)) {
+      const { error: remoteError } = await supabase.rpc("owner_set_remote", { p_account: editing.id, p_minutes: minutesOf(remote) });
+      if (remoteError) {
+        setBusy(false);
+        void load();
+        return showError(remoteError, needsDatabase(remoteError) ? missingRemote : "Los datos se guardaron, pero dónde trabaja no. Inténtalo otra vez.");
+      }
+    }
     if (password) {
       const { error: passwordError } = await (editing.id === staff.id
         ? supabase.auth.updateUser({ password })
@@ -225,11 +240,24 @@ export default function AdminStaff() {
     account.role === "customer" && `${account.full_name} ${account.email}`.toLocaleLowerCase("es").includes(query)).slice(0, 20);
 
   const fileOf = (account: Account) => files?.employees.find((file) => file.id === account.id);
-  const ratesText = (monthly: string) => {
+  const ratesText = (monthly: string, hours: string) => {
     if (!files || !(Number(monthly) > 0)) return null;
-    const rates = payRates(halfOf(monthly), files.full_day);
+    const rates = payRates(halfOf(monthly), minutesOf(hours) ?? files.full_day);
     return <p className="pay-split">Le pagas cada quincena<strong>{money(halfOf(monthly))}</strong><small>Por día {money(rates.day)} · Por hora {money(rates.hour)}</small></p>;
   };
+
+  /** Si trabaja en la tienda o desde casa, y cuántas horas al día. Solo lo decide el administrador principal. */
+  const workplace = (hours: string, change: (hours: string) => void) => (
+    <fieldset className="work-place">
+      <legend>¿Dónde trabaja?</legend>
+      <div>
+        <button type="button" aria-pressed={!hours} onClick={() => change("")}>En la tienda<small>Marca con su rostro</small></button>
+        <button type="button" aria-pressed={Boolean(hours)} onClick={() => { if (!hours) change("8"); }}>Remoto, desde casa<small>Se cuenta su tiempo en el sistema</small></button>
+      </div>
+      {hours && <label className="staff-field">Horas que debe trabajar al día<input required type="number" inputMode="decimal" min={0.5} max={16} step={0.25} value={hours} onChange={(event) => change(event.target.value || " ")} /></label>}
+      {hours && <p>De lunes a viernes, a cualquier hora. No marca con el rostro: su tiempo corre desde que entra con su usuario y mientras trabaja. Lo que no complete se le descuenta, y al otro día lo firma al entrar.</p>}
+    </fieldset>
+  );
 
   function roleSelect(account: Account) {
     return (
@@ -267,7 +295,8 @@ export default function AdminStaff() {
             <>
               <label>Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={form.salary} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></label>
               <label>Empezó a trabajar<input required type="date" value={form.hired || storeToday()} onChange={(event) => setForm({ ...form, hired: event.target.value })} /></label>
-              {ratesText(form.salary)}
+              {ratesText(form.salary, form.remote)}
+              {staff.isOwner && workplace(form.remote, (hours) => setForm({ ...form, remote: hours }))}
             </>
           )}
           <p>Todo es obligatorio, menos la cédula y el WhatsApp. El de la vendedora sale en las hojas de embalaje de sus pedidos.</p>
@@ -284,12 +313,12 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.remote ? `Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
               <span className="staff-row-buttons">
                 {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
-                {staff.isOwner && fileOf(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
+                {staff.isOwner && fileOf(account) && !fileOf(account)!.remote && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
                 {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
-                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
+                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
               </span>
             </li>
           ))}
@@ -320,7 +349,8 @@ export default function AdminStaff() {
               <>
                 <label className="staff-field">Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>
                 <label className="staff-field">Empezó a trabajar<input required type="date" value={hired} onChange={(event) => setHired(event.target.value)} /></label>
-                {ratesText(salary)}
+                {ratesText(salary, remote)}
+                {staff.isOwner && workplace(remote, setRemote)}
               </>
             )}
             <label className="staff-field">Contraseña nueva (vacía si no la cambias)<input minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} placeholder="Mínimo 8 caracteres" value={password} onChange={(event) => setPassword(event.target.value)} /></label>

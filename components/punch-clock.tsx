@@ -14,7 +14,7 @@ import { deviceId, signWithDevice } from "@/lib/store-device";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { wait } from "@/lib/winky-turn";
 
-type Status = "loading" | "ready" | "forbidden" | "faceless" | "away" | "unset" | "unavailable";
+type Status = "remote" | "loading" | "ready" | "forbidden" | "faceless" | "away" | "unset" | "unavailable";
 type Result = { good: boolean; text: string; /** Qué se marcó. */ mark?: string; over?: number; detail?: string; photo?: string; /** Ya terminó: va camino a Inicio. */ leaving?: boolean };
 const home = "/admin";
 
@@ -31,8 +31,8 @@ async function myAccount() {
   if (!supabase || !session) return null;
   const { data, error } = await supabase.rpc("my_attendance");
   if (error) throw error;
-  const { works, has_face } = data as { works: boolean; has_face: boolean };
-  return works ? { token: session.access_token, hasFace: has_face } : null;
+  const { works, has_face, remote } = data as { works: boolean; has_face: boolean; remote?: number | null };
+  return works ? { token: session.access_token, hasFace: has_face, remote: Boolean(remote) } : null;
 }
 
 /** En el dispositivo de todos: si quien marcó es quien tiene la sesión abierta, también entra a Inicio. */
@@ -72,7 +72,7 @@ export default function PunchClock() {
       const account = answer.name ? null : await myAccount();
       setName(answer.name ?? "");
       setOwn(Boolean(account));
-      setStatus(!answer.name && !account ? "forbidden" : answer.network === "unset" ? "unset" : answer.network === "other" ? "away" : account && !account.hasFace ? "faceless" : "ready");
+      setStatus(account?.remote ? "remote" : !answer.name && !account ? "forbidden" : answer.network === "unset" ? "unset" : answer.network === "other" ? "away" : account && !account.hasFace ? "faceless" : "ready");
     } catch (error) {
       console.error("No se pudo comprobar este dispositivo.", error);
       setStatus("unavailable");
@@ -159,6 +159,7 @@ export default function PunchClock() {
       {status === "loading" && <p>Comprobando tu conexión…</p>}
       {status === "unavailable" && <><strong>No se pudo comprobar tu conexión.</strong><button className="staff-button" type="button" onClick={() => void check()}>Reintentar</button></>}
       {status === "forbidden" && <><strong>Entra con tu usuario para marcar.</strong><p>Aquí marcan su asistencia las vendedoras, los empacadores y los administradores.</p><Link className="staff-button" href="/admin/asistencia">Entrar con mi usuario</Link></>}
+      {status === "remote" && <><strong>Trabajas en remoto: no tienes que marcar.</strong><p>Tu tiempo se cuenta solo desde que entras con tu usuario.</p><Link className="staff-button" href="/admin">Entrar a trabajar</Link></>}
       {status === "away" && <><strong>No estás en el Wi-Fi de la tienda.</strong><p>La asistencia solo se marca con el Wi-Fi de la tienda. Conéctate a él, apaga los datos móviles y pulsa Reintentar.</p><button className="staff-button" type="button" onClick={() => void check()}>Reintentar</button></>}
       {status === "unset" && <><strong>Todavía no se puede marcar.</strong><p>Falta que el administrador principal guarde el Wi-Fi de la tienda en Nómina &gt; Asistencia.</p><button className="staff-button" type="button" onClick={() => void check()}>Reintentar</button></>}
       {status === "faceless" && <><strong>Tu rostro todavía no está registrado.</strong><p>Lo registra el administrador principal en Empleados. Después podrás marcar aquí.</p></>}

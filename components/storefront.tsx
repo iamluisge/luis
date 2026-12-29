@@ -38,7 +38,7 @@ import PhotoScan from "@/components/photo-scan";
 import { WhatsAppChat } from "@/components/whatsapp-chat";
 import { orderCharges, promotionMinimum, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
 import CountryFlag from "@/components/country-flag";
-import { chooseRegion } from "@/lib/language";
+import { chooseRegion, chosenRegion } from "@/lib/language";
 import { isRegionCode, regionCodes, regions, translate, type Language, type RegionCode, type Translate } from "@/lib/i18n";
 
 type CategoryFilter = Category | "Todo";
@@ -401,8 +401,7 @@ export default function Storefront() {
   }, []);
 
   useEffect(() => {
-    const savedRegion = window.localStorage.getItem("winkel-region");
-    if (isRegionCode(savedRegion)) setSelectedRegion(savedRegion);
+    setSelectedRegion(chosenRegion());
   }, []);
 
   useEffect(() => {

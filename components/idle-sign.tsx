@@ -11,7 +11,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 /** El tiempo que no trabajó y que todavía no ha firmado. */
 export type Owed = { id: string; day: string; since: string; returned: string; minutes: number };
 
-const readImage = (file: File) => new Promise<string>((resolve, reject) => {
+export const readImage = (file: File) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(reader.result as string);
   reader.onerror = () => reject(reader.error);
