@@ -197,6 +197,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const twin = name.trim() && (!completing || nameKey(completing.name) !== nameKey(name)) ? inventory.find((product) => product.id !== completing?.id && nameKey(product.name) === nameKey(name)) : undefined;
   const repeated = twin ? `Ya hay un producto llamado «${twin.name}»${twin.needs_data ? ", por completar" : ""}. ${twin.needs_data ? "Complétalo desde la lista" : "Edítalo desde la lista"} o ponle otro nombre.` : "";
 
+  /** Si un producto ya guardado usa estas fotos. Sin poder saberlo (null), no se borran: sobrar no hace daño, faltar sí. */
+  async function photosInUse(paths: string[]): Promise<boolean | null> {
+    const { data, error } = await supabase!.from("inventory_variant_images").select("id").in("storage_path", paths).limit(1);
+    if (error) console.error("No se pudo comprobar si las fotos ya están en uso.", error);
+    return error ? null : data.length > 0;
+  }
+
   async function registerProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || status !== "ready") return;
@@ -285,10 +292,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       }
 
       // Si se corta la conexión quizá sí se guardó: se mira antes de repetir, para no duplicar ni borrar sus fotos.
-      const isSaved = async () => {
-        const { data: saved } = await supabase.from("inventory_products").select("needs_data").eq("id", productId).maybeSingle<{ needs_data: boolean }>();
-        return saved?.needs_data === false;
-      };
+      const isSaved = async () => await photosInUse(uploadedPaths) === true;
       const response = await fetchRetry("/api/inventory/products", {
         method: "POST",
         headers: {
@@ -311,10 +315,12 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
           images: imageRows,
         }),
       }, isSaved);
-      const alreadySaved = response === null;
       const result: unknown = await response?.json().catch(() => null);
-      if (response && !response.ok) {
-        if (uploadedPaths.length > 0) {
+      // Una respuesta de error no siempre quiere decir que no se guardó: puede haberse cortado después de guardarlo.
+      const inUse = response && !response.ok ? await photosInUse(uploadedPaths) : null;
+      const alreadySaved = response === null || inUse === true;
+      if (response && !response.ok && !alreadySaved) {
+        if (inUse === false) {
           const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
           if (cleanupError) console.error("No se pudieron limpiar las fotos del producto rechazado.", cleanupError);
         }
@@ -354,7 +360,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       }
     } catch (error) {
       console.error("Falló el registro del producto.", error);
-      if (uploadedPaths.length > 0) {
+      if (uploadedPaths.length > 0 && await photosInUse(uploadedPaths) === false) {
         const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
         if (cleanupError) console.error("No se pudieron limpiar las fotos del producto fallido.", cleanupError);
       }

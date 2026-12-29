@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import NoticeCard from "@/components/notice-card";
 import { cleanLink, defaultGroupLink, readWinBackList, winBackText } from "@/lib/win-back";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -89,9 +90,7 @@ export default function WinBack() {
   const days = state ? Math.ceil(state.waiting / ((to - from) * perHour)) : 0;
   const feedback = errorMessage ? <p className="staff-error" role="alert">{errorMessage}</p> : notice ? <p role="status"><strong>{notice}</strong></p> : null;
   return (
-    <section className="staff-card win-back">
-      <h2>Clientes que dejaron de comprar</h2>
-      <p>Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 2 minutos y 24 segundos, 25 por hora. Cada mensaje gasta un crédito de WhaTicket.</p>
+    <NoticeCard icon="back" className="win-back" title="Clientes que dejaron de comprar" lead="Los del sistema anterior. Se les pregunta por qué no han vuelto y se les deja el enlace del grupo. A cada uno se le escribe una sola vez: uno cada 2 minutos y 24 segundos, 25 por hora. Cada mensaje gasta un crédito de WhaTicket.">
       {!testing && feedback}
       {state && (
         <>
@@ -120,6 +119,6 @@ export default function WinBack() {
           )}
         </>
       )}
-    </section>
+    </NoticeCard>
   );
 }

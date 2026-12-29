@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import NoticeCard from "@/components/notice-card";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
 import { inactiveText } from "@/lib/reminders";
@@ -45,9 +46,7 @@ export default function InactiveCustomers() {
   }
 
   return (
-    <section className="staff-card inactive-customers">
-      <h2>Clientes con 15 días sin comprar</h2>
-      <p>Winky les pregunta por WhatsApp qué pasó y si hicimos algo mal. A cada cliente se le escribe una sola vez; si vuelve a comprar y se pierde otros 15 días, le escribe de nuevo.</p>
+    <NoticeCard icon="heart" className="inactive-customers" title="Clientes con 15 días sin comprar" lead="Winky les pregunta por WhatsApp qué pasó y si hicimos algo mal. A cada cliente se le escribe una sola vez; si vuelve a comprar y se pierde otros 15 días, le escribe de nuevo.">
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
       {status && (
         <>
@@ -71,6 +70,6 @@ export default function InactiveCustomers() {
           )}
         </>
       )}
-    </section>
+    </NoticeCard>
   );
 }

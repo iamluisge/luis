@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { departments } from "@/app/data/products";
+import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
 import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
@@ -23,6 +24,7 @@ type Editable = {
   offer_price?: number | null;
   inventory_variants: EditableVariant[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
+  photos: SavedPhoto[];
 };
 type Kind = "color" | "design" | "size";
 
@@ -124,6 +126,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved }: 
     <div className="staff-dialog">
       <form className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
         <h2 id="edit-product-title">Editar producto</h2>
+        <MissingPhotos photos={product.photos} />
         <label className="staff-field">Nombre<input maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <div className="product-editor-row">
           <label className="staff-field">Costo (RD$)<input type="number" inputMode="decimal" min="0.01" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></label>

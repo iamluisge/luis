@@ -11,8 +11,8 @@ export const maxDuration = 60;
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 /**
- * Pone en fila a los clientes elegidos: apartados por vencer o ruta que se confirma hoy. Los primeros 5 salen
- * enseguida, y los demás de 5 en 5 cada 5 minutos, para que WhatsApp no bloquee el número.
+ * Pone en fila a los clientes elegidos: apartados por vencer o ruta que se confirma hoy. El primero sale
+ * enseguida, y después uno cada 2 minutos, para que WhatsApp no bloquee el número.
  * La base de datos decide a quién puede escribirle cada vendedora.
  */
 export async function POST(request: Request) {

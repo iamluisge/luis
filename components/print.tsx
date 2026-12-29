@@ -1,5 +1,6 @@
 "use client";
 
+import { useStaff } from "@/components/admin-shell";
 import Link from "next/link";
 import FragileSheet from "@/components/fragile-sheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -51,6 +52,7 @@ export function warmPrinter() {
 
 // Se monta al pulsar imprimir: sale directo por la impresora elegida. Donde no está el programa, abre la ventana del navegador.
 export function PrintJob({ kind, onDone, children }: { kind: PrintKind; onDone: () => void; children: ReactNode }) {
+  const isAdmin = useStaff().role === "admin";
   const [paper, setPaper] = useState<Paper | null>(null);
   const [problem, setProblem] = useState<{ problem: PrintProblem; printer: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -93,9 +95,9 @@ export function PrintJob({ kind, onDone, children }: { kind: PrintKind; onDone: 
         <div className="staff-dialog">
           <div role="alertdialog" aria-modal="true" aria-labelledby="print-problem">
             <h2 id="print-problem">No se imprimió</h2>
-            <p>{problems[problem.problem](problem.printer)}</p>
+            <p>{problems[problem.problem](problem.printer)}{problem.problem === "NOT_CHOSEN" && !isAdmin && " Pídele a la administración que la elija en esta computadora."}</p>
             <div className="staff-form-buttons">
-              {problem.problem === "NOT_CHOSEN" ? <Link className="staff-button" href="/admin/impresora" onClick={onDone}>Elegir impresora</Link> : <button className="staff-button" type="button" onClick={() => { setProblem(null); setAttempt((current) => current + 1); }}>Probar otra vez</button>}
+              {problem.problem === "NOT_CHOSEN" && isAdmin ? <Link className="staff-button" href="/admin/impresora" onClick={onDone}>Elegir impresora</Link> : <button className="staff-button" type="button" onClick={() => { setProblem(null); setAttempt((current) => current + 1); }}>Probar otra vez</button>}
               <button className="staff-button is-light" type="button" onClick={onDone}>Cerrar</button>
             </div>
           </div>

@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useStaff } from "@/components/admin-shell";
 import { OrderSlip, PackageSheets, papers, PrintJob, printKinds, ProductLabel, sampleOrder, savedPaper, type Paper, type PrintKind } from "@/components/print";
 import { printerSetup, type PrinterSetup } from "@/lib/direct-print";
 
 const kinds = Object.keys(printKinds) as PrintKind[];
 
+/** La impresora se elige una sola vez en cada computadora: solo la administración. */
 export default function AdminPrinter() {
+  const isAdmin = useStaff().role === "admin";
   const [chosen, setChosen] = useState<Partial<Record<PrintKind, Paper>>>({});
   const [testing, setTesting] = useState<PrintKind | null>(null);
   /** undefined: todavía se está buscando el programa. */
@@ -14,6 +17,7 @@ export default function AdminPrinter() {
 
   useEffect(() => setChosen(Object.fromEntries(kinds.map((kind) => [kind, savedPaper(kind)]))), []);
   useEffect(() => { void printerSetup().then(setSetup); }, []);
+  if (!isAdmin) return <p>Solo la administración puede configurar la impresora.</p>;
 
   return (
     <>

@@ -56,7 +56,7 @@ export default function AdminDispatch() {
   // El lector puede ir más rápido que la conexión: las lecturas se atienden en orden.
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const lastRequest = useRef(0);
-  const canUse = own || staff.role === "admin" || staff.role === "packer";
+  const canUse = own || staff.role === "admin";
 
   const loadDrivers = useCallback(async () => {
     if (!supabase) return;
@@ -201,7 +201,7 @@ export default function AdminDispatch() {
 
   return (
     <>
-      <div className="staff-heading"><h1>{own ? "Recibir pedidos" : staff.role === "admin" ? "Asignar pedidos al delivery" : "Pedidos del delivery"}</h1>{driver && <button className="staff-button is-light" type="button" onClick={() => void load()}>Actualizar</button>}</div>
+      <div className="staff-heading"><h1>{own ? "Recibir pedidos" : "Asignar pedidos al delivery"}</h1>{driver && <button className="staff-button is-light" type="button" onClick={() => void load()}>Actualizar</button>}</div>
       {notice && <p className="staff-card" role="status">✓ {notice}{own && report?.orders.length === 0 && <> <Link href="/admin/entregas">Ir a Mis entregas</Link></>}</p>}
       {errorMessage && !signing && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card">

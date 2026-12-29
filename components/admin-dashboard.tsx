@@ -22,7 +22,7 @@ const quickActions = [
   { label: "Nuevo pedido", hint: "Apartar o confirmar", href: "/admin/pedidos/nuevo", icon: "M6 3h12v18H6ZM12 8v8M8 12h8", roles: ["admin", "seller"] },
   { label: "Pedidos", hint: "Ver por estado y ruta", href: "/admin/pedidos", icon: "M6 3h12v18H6ZM9 8h6M9 12h6M9 16h4", roles: ["admin", "seller", "packer"] },
   { label: "Clientes por avisar", hint: "Rutas de hoy y apartados", href: "/admin/avisos", icon: "M4 5h16v11H9l-5 4ZM8 9h8M8 12h5", roles: ["admin", "seller"] },
-  { label: "Asignar pedidos al delivery", hint: "Por ruta o por pedido", href: "/admin/despacho", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["admin", "packer"] },
+  { label: "Asignar pedidos al delivery", hint: "Por ruta o por pedido", href: "/admin/despacho", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["admin"] },
   { label: "Reimprimir hojas", hint: "Hojas de embalaje", href: "/admin/hojas", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["packer"] },
   { label: "Mis entregas", hint: "Entregar y cobrar", href: "/admin/entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["delivery"] },
   { label: "Registrar producto", hint: "Fotos, colores y tallas", href: "/admin/productos", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM12 9v6M9 12h6", roles: ["admin"] },
@@ -30,7 +30,7 @@ const quickActions = [
   { label: "Pagos y depósitos", hint: "Por confirmar y saldos", href: "/admin/pagos", icon: "M3 6h18v12H3ZM3 10h18M7 15h4", roles: ["admin"] },
   { label: "Reportes", hint: "Ventas y ganancias", href: "/admin/reportes", icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8", roles: ["admin"] },
   { label: "Empleados", hint: "Puestos y accesos", href: "/admin/empleados", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M18 8v6M15 11h6", roles: ["admin"] },
-  { label: "Impresora", hint: "Papel y prueba", href: "/admin/impresora", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["admin", "packer"] },
+  { label: "Impresora", hint: "Papel y prueba", href: "/admin/impresora", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["admin"] },
 ];
 const formatPrice = (amount: number) =>
   new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", maximumFractionDigits: 0 }).format(amount);
