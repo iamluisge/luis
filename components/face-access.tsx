@@ -6,7 +6,7 @@ import { canReadFaces, forgetFace, hasFace, saveFace } from "@/lib/device-face";
 import type { Translate } from "@/lib/i18n";
 import { isMyPassword, setRememberSession } from "@/lib/supabase-browser";
 
-const FaceIcon = () => <svg className="face-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.500v1M15 9.500v1M12 9.500v3.500h-1M9 15.500c1.800 1.400 4.200 1.400 6 0" /></svg>;
+export const FaceIcon = () => <svg className="face-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.500v1M15 9.500v1M12 9.500v3.500h-1M9 15.500c1.800 1.400 4.200 1.400 6 0" /></svg>;
 
 /** En la cuenta de cada persona: activa o quita la entrada con su rostro en este dispositivo. */
 export default function FaceAccess({ email, t }: { email: string; t: Translate }) {

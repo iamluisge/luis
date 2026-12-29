@@ -4,17 +4,17 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
-import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
+import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, isMyPassword, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
 import CustomerFields, { AddressFields, Must, type MissingField } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
-import FaceAccess from "@/components/face-access";
+import FaceAccess, { FaceIcon } from "@/components/face-access";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import PhoneCheck from "@/components/phone-check";
-import { canReadFaces, forgetFace, hasFace, isFaceOf } from "@/lib/device-face";
+import { canReadFaces, forgetFace, hasFace, isFaceOf, saveFace } from "@/lib/device-face";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -98,8 +98,21 @@ function ClearableField({ label, marked, hint, clearLabel, value, onChange, onCl
 
 const keepPassed = () => {};
 
+const signUpErrors: Record<string, string> = {
+  phone: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
+  phone_taken: "Ese número de teléfono ya está registrado. Inicia sesión si ya tienes una cuenta.",
+  email: "Revisa el correo electrónico.",
+  password: "Esa contraseña es muy fácil de adivinar. Prueba con otra.",
+  many: "Hubo demasiados intentos. Espera un momento y vuelve a intentarlo.",
+};
+/** Crea la cuenta en la tienda, o encuentra la que quedó sin confirmar. */
+async function askSignUp(body: Record<string, unknown>) {
+  const response = await fetch("/api/sign-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return await response.json().catch(() => ({ state: "failed" })) as { state: string; account?: string; emailed?: boolean };
+}
+
 /** El enlace que confirma el correo de una cuenta nueva sale por el servicio de correos de la tienda. */
-async function sendEmailLink(to: { account: string } | { email: string }) {
+async function sendEmailLink(to: { account: string } | { email: string } | { recover: string }) {
   const response = await fetch("/api/email-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(to) }).catch(() => null);
   return response?.ok ? (await response.json() as { state: "sent" | "asked" | "wait" | "many" | "confirmed" | "unknown" }).state : "failed";
 }
@@ -124,8 +137,13 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
-  /** La cuenta que se está abriendo con el rostro. */
-  const [facing, setFacing] = useState<SavedAccount | null>(null);
+  /** Con la cámara abierta: las cuentas que puede abrir ese rostro, o el correo donde se está guardando por primera vez. */
+  const [facing, setFacing] = useState<{ accounts: SavedAccount[] } | { saving: string } | null>(null);
+  /** Quiere entrar con el rostro y aquí no está guardado: se escanea en cuanto entre con su contraseña. */
+  const [wantsFace, setWantsFace] = useState(false);
+  const [faceHint, setFaceHint] = useState("");
+  const [canUseFace, setCanUseFace] = useState(false);
+  useEffect(() => setCanUseFace(canReadFaces()), []);
   const [customer, setCustomer] = useState(emptyCustomer);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -138,6 +156,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setConfirmPassword("");
     setBlockedField("");
     setFacing(null);
+    setWantsFace(false);
+    setFaceHint("");
   }, [mode, open]);
 
   // Quien ya compraba en la tienda se reconoce por su teléfono: no se registra dos veces y solo llena lo que falta.
@@ -354,58 +374,36 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           }
         }
 
-        const { data, error } = await supabase.auth.signUp({
+        const answer = await askSignUp({
           email: normalizedEmail,
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/?account=verified`,
-            data: {
-              full_name: `${customer.firstName.trim()} ${customer.lastName.trim()}`,
-              first_name: customer.firstName.trim(),
-              last_name: customer.lastName.trim(),
-              phone,
-              // Lo que ya estaba guardado no se manda.
-              ...(customer.province && customer.municipality && { province: customer.province, municipality: customer.municipality }),
-              ...(customer.sector.trim() && { sector: customer.sector.trim() }),
-              ...(customer.address.trim() && { address: customer.address.trim() }),
-              ...(wanted && { username: wanted }),
-            },
+          data: {
+            full_name: `${customer.firstName.trim()} ${customer.lastName.trim()}`,
+            first_name: customer.firstName.trim(),
+            last_name: customer.lastName.trim(),
+            phone,
+            // Lo que ya estaba guardado no se manda.
+            ...(customer.province && customer.municipality && { province: customer.province, municipality: customer.municipality }),
+            ...(customer.sector.trim() && { sector: customer.sector.trim() }),
+            ...(customer.address.trim() && { address: customer.address.trim() }),
+            ...(wanted && { username: wanted }),
           },
         });
-        if (error) {
-          const lowerMessage = error.message.toLowerCase();
-          if (
-            lowerMessage.includes("phone") ||
-            lowerMessage.includes("23505") ||
-            lowerMessage.includes("database error saving new user")
-          ) {
-            showError("Ese número de teléfono ya está registrado. Inicia sesión si ya tienes una cuenta.");
-          } else if (lowerMessage.includes("already registered")) {
-            setMode("login");
-            showError("Ese correo ya tiene una cuenta. Inicia sesión.");
-          } else {
-            showError(error.message);
-          }
-          return;
-        }
-
-        if (data.user?.identities?.length === 0) {
+        if (answer.state === "taken") {
           setMode("login");
           showError("Ese correo ya tiene una cuenta. Inicia sesión.");
           return;
         }
-
-        if (data.session && !data.user?.email_confirmed_at) {
-          const { error: signOutError } = await supabase.auth.signOut();
-          if (signOutError) {
-            console.error("No se pudo cerrar una sesión no verificada.", signOutError);
-          }
+        if (answer.state !== "created" || !answer.account) {
+          showError(signUpErrors[answer.state] ?? "No se pudo crear la cuenta. Inténtalo otra vez en un momento.");
+          return;
         }
-        if (data.user) {
-          window.sessionStorage.setItem(newAccountKey, data.user.id);
-          setNewAccount(data.user.id);
-          const sent = await sendEmailLink({ account: data.user.id });
-          if (sent !== "sent") console.warn("No salió el enlace del correo.", sent);
+        window.sessionStorage.setItem(newAccountKey, answer.account);
+        setNewAccount(answer.account);
+        if (!answer.emailed) {
+          setMode("verify");
+          showError("Tu cuenta se creó, pero el correo no salió. Toca «Reenviar verificación».");
+          return;
         }
         setMode("verify");
         setNotice("¡Ya casi! Faltan dos pasos: escribir el código que te enviamos por WhatsApp y abrir el enlace que te enviamos al correo. Revisa también el spam.");
@@ -439,6 +437,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           }
           if (typeof found === "string") normalizedEmail = found;
         }
+        if (wantsFace && await isMyPassword(normalizedEmail, password).catch(() => false)) {
+          setFacing({ saving: normalizedEmail });
+          return;
+        }
         const { data, error } = await supabase.auth.signInWithPassword({
           email: normalizedEmail,
           password,
@@ -449,6 +451,18 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             code: error.code,
           });
           const errorCode = error.code?.toLowerCase() ?? "";
+          // La creó y no la terminó de confirmar: sigue desde ahí, con sus botones para reenviar.
+          if (errorCode === "email_not_confirmed") {
+            const pending = await askSignUp({ email: normalizedEmail, password, resume: true });
+            if (pending.account) {
+              window.sessionStorage.setItem(newAccountKey, pending.account);
+              setNewAccount(pending.account);
+              setEmail(normalizedEmail);
+              setMode("verify");
+              setNotice("Tu cuenta ya está creada. Solo falta confirmarla: escribe el código de WhatsApp y abre el enlace del correo. Si no te llegó, toca «Reenviar verificación».");
+              return;
+            }
+          }
           const errorText = error.message.toLowerCase();
           const message =
             errorCode === "email_not_confirmed" || errorText.includes("email not confirmed")
@@ -477,10 +491,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       }
 
       if (mode === "forgot") {
-        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-          redirectTo: `${window.location.origin}/?account=recovery`,
-        });
-        if (error) {
+        if (await sendEmailLink({ recover: normalizedEmail }) === "failed") {
           showError("No se pudo enviar el correo de recuperación. Inténtalo de nuevo.");
           return;
         }
@@ -593,11 +604,40 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     document.getElementById(found ? "account-submit" : "account-password")?.focus();
   }
 
-  /** Solo abre la cuenta si es el rostro que se guardó en este dispositivo. */
-  function enterWithFace(account: SavedAccount, capture: FaceCapture) {
+  /** El botón del rostro: abre la cámara, o explica cómo activarlo la primera vez. */
+  function openFace() {
+    setErrorMessage("");
+    setNotice("");
+    const known = accounts.filter((account) => hasFace(account.email));
+    const ready = known.filter((account) => account.token);
+    if (ready.length > 0) return setFacing({ accounts: ready });
+    setWantsFace(known.length === 0);
+    setFaceHint(known.length > 0 ? "Por seguridad, escribe tu contraseña una vez más. Después podrás volver a entrar sin ella." : "Tu rostro todavía no está guardado en este dispositivo. Escribe tu usuario y tu contraseña esta vez, y enseguida lo escaneas. La próxima vez entras solo con tu rostro.");
+    document.getElementById(email ? "account-password" : "account-email")?.focus();
+  }
+
+  async function faceRead(capture: FaceCapture) {
+    if (!facing || !supabase) return;
     setFacing(null);
-    if (isFaceOf(account.email, capture.descriptor)) void enterWithAccount(account);
-    else showError("Ese rostro no es el de esta cuenta. Inténtalo otra vez o entra con tu contraseña.");
+    if ("saving" in facing) {
+      saveFace(facing.saving, capture.descriptor);
+      setRememberSession(true);
+      setBusy(true);
+      const { error } = await supabase.auth.signInWithPassword({ email: facing.saving, password });
+      setBusy(false);
+      if (error) {
+        console.error("No se pudo entrar después de guardar el rostro.", error);
+        return showError("Tu rostro quedó guardado, pero no se pudo entrar. Inténtalo otra vez.");
+      }
+      setAccounts(saveAccount({ email: facing.saving, name: "", token: "" }));
+      setPassword("");
+      setNotice("Sesión iniciada.");
+      return;
+    }
+    // Solo abre la cuenta si es el rostro que se guardó en este dispositivo.
+    const account = facing.accounts.find(({ email: owner }) => isFaceOf(owner, capture.descriptor));
+    if (!account) return showError("Ese rostro no es el de esta cuenta. Inténtalo otra vez o entra con tu contraseña.");
+    await enterWithAccount(account);
   }
 
   async function enterWithAccount(account: SavedAccount) {
@@ -728,7 +768,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
-            {mode === "login" && facing && <section className="account-facing"><FaceCamera onCapture={(capture) => enterWithFace(facing, capture)} onProblem={(text) => { setFacing(null); showError(text); }} t={t} /><button type="button" onClick={() => setFacing(null)}>{t("Volver")}</button></section>}
+            {mode === "login" && facing && <section className="account-facing"><FaceCamera onCapture={(capture) => void faceRead(capture)} onProblem={(text) => { setFacing(null); setWantsFace(false); showError(text); }} t={t} /><button type="button" onClick={() => { setFacing(null); setWantsFace(false); }}>{t("Volver")}</button></section>}
+            {mode === "login" && !facing && canUseFace && <button className="face-enter" type="button" disabled={busy} onClick={openFace}><FaceIcon /><span><strong>{t("Entrar con reconocimiento facial")}</strong><small>{t("Mira a la cámara y entra sin contraseña")}</small></span></button>}
+            {mode === "login" && !facing && faceHint && <p className="account-message account-success face-hint" role="status">{t(faceHint)}</p>}
             {mode === "login" && !facing && accounts.length > 0 && (
               <section className="account-saved" aria-labelledby="account-saved-title">
                 <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>
@@ -738,7 +780,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                     const byFace = Boolean(account.token) && hasFace(account.email) && canReadFaces();
                     return (
                       <li key={account.email} className={account.token ? "is-ready" : undefined}>
-                        <button type="button" disabled={busy} onClick={() => { if (byFace) { setErrorMessage(""); setNotice(""); setFacing(account); } else void enterWithAccount(account); }}>
+                        <button type="button" disabled={busy} onClick={() => { if (byFace) { setErrorMessage(""); setNotice(""); setFacing({ accounts: [account] }); } else void enterWithAccount(account); }}>
                           <span className="account-initial" aria-hidden="true">{(account.name || login)[0].toUpperCase()}</span>
                           <span><strong>{account.token ? t("Entrar como {name}", { name: account.name || login }) : account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(byFace ? "Entrar con reconocimiento facial" : account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
                         </button>
