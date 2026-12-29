@@ -21,13 +21,22 @@ export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey || !hasEmail()) return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });
-  const { account } = (await request.json().catch(() => null) ?? {}) as { account?: unknown };
-  if (typeof account !== "string" || !id.test(account)) return NextResponse.json({ error: "ACCOUNT_REQUIRED" }, { status: 400 });
+  const body = (await request.json().catch(() => null) ?? {}) as { account?: unknown; email?: unknown };
+  const byEmail = typeof body.email === "string" && body.email.includes("@") ? body.email : null;
+  if (!byEmail && !(typeof body.account === "string" && id.test(body.account))) return NextResponse.json({ error: "ACCOUNT_REQUIRED" }, { status: 400 });
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   try {
+    let account = body.account as string;
+    if (byEmail) {
+      const { data, error } = await client.rpc("account_to_confirm", { p_email: byEmail });
+      if (error) throw error;
+      // No se dice si ese correo tiene cuenta o no.
+      if (!data) return NextResponse.json({ state: "asked" });
+      account = data as string;
+    }
     const { data: state, error } = await client.rpc("start_email_check", { p_account: account });
     if (error) throw error;
-    if (state !== "send") return NextResponse.json({ state });
+    if (state !== "send") return NextResponse.json({ state: byEmail ? "asked" : state });
     const { data: found, error: findError } = await client.auth.admin.getUserById(account);
     if (findError || !found.user.email) throw findError ?? new Error("La cuenta no tiene correo.");
     // Este enlace confirma el correo y deja la sesión abierta.
@@ -35,7 +44,7 @@ export async function POST(request: Request) {
     if (linkError) throw linkError;
     const link = made.properties.action_link;
     await emailAccount(client, account, `confirma-${account}-${Date.now()}`, "Confirma tu correo en Winkel", `Toca este enlace para confirmar tu correo y terminar de crear tu cuenta en Winkel:\n\n${link}\n\nVence en 1 hora. Si no creaste esta cuenta, no hagas nada.`, page(link));
-    return NextResponse.json({ state: "sent" });
+    return NextResponse.json({ state: byEmail ? "asked" : "sent" });
   } catch (cause) {
     console.error("No se pudo mandar el enlace del correo.", cause);
     return NextResponse.json({ error: "UNAVAILABLE" }, { status: 503 });

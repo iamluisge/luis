@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { prepareFaceReader } from "@/lib/face-reader";
+import type { Translate } from "@/lib/i18n";
 
 export type FaceCapture = { descriptor: number[]; photo: string };
 
@@ -59,7 +60,9 @@ function snapshot(video: HTMLVideoElement, box: { x: number; y: number; width: n
  * Lee el rostro de quien está frente a la cámara. Antes de aceptarlo pide parpadear y sonreír,
  * para que no sirva poner una foto. Todo se calcula en el dispositivo.
  */
-export default function FaceCamera({ onCapture, onProblem }: { onCapture: (capture: FaceCapture) => void; /** Quien la usa muestra el error a su manera. */ onProblem?: (text: string) => void }) {
+const asIs: Translate = (text) => text;
+
+export default function FaceCamera({ onCapture, onProblem, t = asIs }: { t?: Translate; onCapture: (capture: FaceCapture) => void; /** Quien la usa muestra el error a su manera. */ onProblem?: (text: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [message, setMessage] = useState("Preparando la cámara…");
   const meshRef = useRef<HTMLCanvasElement>(null);
@@ -180,7 +183,7 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
     };
   }, [attempt]);
 
-  if (problem) return <div className="face-camera"><p className="staff-error" role="alert">{problem}</p><button className="staff-button" type="button" onClick={() => setAttempt(attempt + 1)}>Intentar otra vez</button></div>;
+  if (problem) return <div className="face-camera"><p className="staff-error" role="alert">{t(problem)}</p><button className="staff-button" type="button" onClick={() => setAttempt(attempt + 1)}>{t("Intentar otra vez")}</button></div>;
   return (
     <div className="face-camera">
       <div className={`face-scan${seen ? " is-seen" : ""}${stage === "check" ? " is-done" : ""}`}>
@@ -189,8 +192,8 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
         <i className="face-scan-line" aria-hidden="true" />
         <i className="face-scan-corners" aria-hidden="true" />
       </div>
-      <ol className="face-stages" aria-hidden="true">{stages.map(({ step, label }) => <li key={step} className={passed[stage] > passed[step] ? "is-done" : stage === step && seen ? "is-now" : undefined}>{label}</li>)}</ol>
-      <p role="status">{message}</p>
+      <ol className="face-stages" aria-hidden="true">{stages.map(({ step, label }) => <li key={step} className={passed[stage] > passed[step] ? "is-done" : stage === step && seen ? "is-now" : undefined}>{t(label)}</li>)}</ol>
+      <p role="status">{t(message)}</p>
     </div>
   );
 }

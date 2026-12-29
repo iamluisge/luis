@@ -7,6 +7,7 @@ import { ProfilePhotoButton, useProfilePhoto } from "@/components/profile-photo"
 import RemoteClock, { type RemoteToday } from "@/components/remote-clock";
 import { translate } from "@/lib/i18n";
 import { staffRoleNames, usernameOf, type StaffRole } from "@/lib/staff";
+import FaceAccess from "@/components/face-access";
 import { getSupabaseBrowserClient, isMyPassword } from "@/lib/supabase-browser";
 
 const t = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
@@ -103,6 +104,7 @@ export default function StaffAccount({ remoteToday, staff, email, onSignOut }: {
           ) : (
             <ul>
               <li><button type="button" onClick={() => { setNotice(""); setChanging(true); }}><Icon path="M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3M12 15v2" />Cambiar contraseña</button></li>
+              <li><FaceAccess email={email} t={t} /></li>
               <li><Link href="/admin/novedades" onClick={() => setOpen(false)}><Icon path="M6 16V11a6 6 0 1 1 12 0v5l2 2H4ZM10 21h4" />Mis novedades</Link></li>
               {staff.role !== "delivery" && !remoteToday && <li><Link href="/admin/asistencia" onClick={() => setOpen(false)}><Icon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2" />{staff.role === "admin" ? "Asistencia del equipo" : "Mi asistencia"}</Link></li>}
               <li className="is-exit"><button type="button" onClick={onSignOut}><Icon path="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" />Cerrar sesión</button></li>

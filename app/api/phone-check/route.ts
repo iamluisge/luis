@@ -46,10 +46,17 @@ export async function POST(request: Request) {
   const { code, name, ...check } = data as { id?: string; phone: string | null; wait?: number; passed?: true; code?: string; name?: string };
   if (!code || !check.phone) return NextResponse.json(check);
   // El código solo viaja por WhatsApp: aquí nunca se le devuelve a la página.
-  const failure = await sendWhatsApp([{
-    phone: check.phone, name: name || check.phone, variables: [code],
+  const send = () => sendWhatsApp([{
+    phone: check.phone!, name: name || check.phone!, variables: [code],
     body: `*${code}* es tu código para confirmar tu WhatsApp en Winkel.\n\nEscríbelo en la página. Vence en 15 minutos. No se lo des a nadie.`,
   }], { campaign: "Código de confirmación", template: "code", urgent: true, needsCredits: true });
+  let failure = await send();
+  // Con muchas consultas a la vez WhaTicket rechaza por un momento.
+  for (const pause of [3_000, 7_000]) {
+    if (failure !== "rejected") break;
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    failure = await send();
+  }
   if (failure) console.error(`No salió el código de confirmación: ${failure}`);
   return NextResponse.json({ ...check, ...(failure && { undelivered: true }) });
 }

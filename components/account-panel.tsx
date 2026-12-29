@@ -11,7 +11,10 @@ import CustomerFields, { AddressFields, Must, type MissingField } from "@/compon
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
+import FaceAccess from "@/components/face-access";
+import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import PhoneCheck from "@/components/phone-check";
+import { canReadFaces, forgetFace, hasFace, isFaceOf } from "@/lib/device-face";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -96,9 +99,9 @@ function ClearableField({ label, marked, hint, clearLabel, value, onChange, onCl
 const keepPassed = () => {};
 
 /** El enlace que confirma el correo de una cuenta nueva sale por el servicio de correos de la tienda. */
-async function sendEmailLink(account: string) {
-  const response = await fetch("/api/email-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account }) }).catch(() => null);
-  return response?.ok ? (await response.json() as { state: "sent" | "wait" | "many" | "confirmed" | "unknown" }).state : "failed";
+async function sendEmailLink(to: { account: string } | { email: string }) {
+  const response = await fetch("/api/email-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(to) }).catch(() => null);
+  return response?.ok ? (await response.json() as { state: "sent" | "asked" | "wait" | "many" | "confirmed" | "unknown" }).state : "failed";
 }
 
 export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
@@ -121,6 +124,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
+  /** La cuenta que se está abriendo con el rostro. */
+  const [facing, setFacing] = useState<SavedAccount | null>(null);
   const [customer, setCustomer] = useState(emptyCustomer);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -132,7 +137,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setShowPassword(false);
     setConfirmPassword("");
     setBlockedField("");
-  }, [mode]);
+    setFacing(null);
+  }, [mode, open]);
 
   // Quien ya compraba en la tienda se reconoce por su teléfono: no se registra dos veces y solo llena lo que falta.
   const typedPhone = (mode === "register" && !user) || (needsCode && !incomplete) ? (user && profile?.phone_verified_at && profile.phone) || customerPhone(customer) : null;
@@ -297,6 +303,14 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const typedByHand = { onCopy: block, onCut: block, onPaste: block, onDrop: block, onDragStart: block };
   const hintOf = (id: string) => blockedField === id ? t("Aquí no se puede copiar ni pegar. Escríbelo con el teclado.") : undefined;
 
+  /** Pasó más de una hora sin confirmar: la cuenta se borró y hay que crearla de nuevo. Lo que ya se escribió sigue ahí. */
+  function registrationGone() {
+    window.sessionStorage.removeItem(newAccountKey);
+    setNewAccount("");
+    setMode("register");
+    showError("Ese registro venció porque no se confirmó a tiempo. Crea la cuenta otra vez y te enviamos un código y un enlace nuevos.");
+  }
+
   async function submitAccountForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
@@ -390,7 +404,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         if (data.user) {
           window.sessionStorage.setItem(newAccountKey, data.user.id);
           setNewAccount(data.user.id);
-          const sent = await sendEmailLink(data.user.id);
+          const sent = await sendEmailLink({ account: data.user.id });
           if (sent !== "sent") console.warn("No salió el enlace del correo.", sent);
         }
         setMode("verify");
@@ -399,28 +413,17 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       }
 
       if (mode === "verify") {
-        const sent = newAccount ? await sendEmailLink(newAccount) : "unknown";
+        const sent = await sendEmailLink(newAccount ? { account: newAccount } : { email: normalizedEmail });
+        if (sent === "unknown") return registrationGone();
+        if (sent === "asked") return setNotice("Si ese correo está pendiente de confirmar, te enviamos el enlace. Revisa también el spam. Si no llega, crea la cuenta otra vez.");
+        if (sent === "many") return showError("Pediste muchos enlaces hoy. Inténtalo mañana o escríbele a Winkel por WhatsApp.");
         if (sent === "sent") return setNotice("Enviamos otro enlace de verificación. Revisa tu correo y spam.");
         if (sent === "wait") return setNotice("Espera un minuto antes de pedir otro enlace.");
         if (sent === "confirmed") {
           setMode("login");
           return setNotice("Tu correo ya está confirmado. Inicia sesión.");
         }
-        // Desde otro teléfono no se sabe qué cuenta es: se pide por el correo escrito.
-        const { error } = await supabase.auth.resend({
-          type: "signup",
-          email: normalizedEmail,
-          options: { emailRedirectTo: `${window.location.origin}/?account=verified` },
-        });
-        if (error) {
-          console.error("No se pudo reenviar la verificación de Winkel.", {
-            status: error.status,
-            code: error.code,
-          });
-          showError("No se pudo reenviar el enlace. Revisa el correo e inténtalo de nuevo; si el registro venció, crea la cuenta otra vez.");
-          return;
-        }
-        setNotice("Enviamos otro enlace de verificación. Revisa tu correo y spam.");
+        showError("No pudimos enviarte el enlace ahora mismo. Inténtalo otra vez en un momento.");
         return;
       }
 
@@ -590,6 +593,13 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     document.getElementById(found ? "account-submit" : "account-password")?.focus();
   }
 
+  /** Solo abre la cuenta si es el rostro que se guardó en este dispositivo. */
+  function enterWithFace(account: SavedAccount, capture: FaceCapture) {
+    setFacing(null);
+    if (isFaceOf(account.email, capture.descriptor)) void enterWithAccount(account);
+    else showError("Ese rostro no es el de esta cuenta. Inténtalo otra vez o entra con tu contraseña.");
+  }
+
   async function enterWithAccount(account: SavedAccount) {
     if (!supabase) return;
     setEmail(usernameOf(account.email) || account.email);
@@ -705,6 +715,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                   </form>
                 </details>
               )}
+              {user.email && <FaceAccess email={user.email} t={t} />}
               <ProblemReport t={t} />
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
@@ -717,26 +728,28 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 <button type="button" aria-pressed={mode === "register"} onClick={() => go("register")}>{t("Crear cuenta")}</button>
               </div>
             )}
-            {mode === "login" && accounts.length > 0 && (
+            {mode === "login" && facing && <section className="account-facing"><FaceCamera onCapture={(capture) => enterWithFace(facing, capture)} onProblem={(text) => { setFacing(null); showError(text); }} t={t} /><button type="button" onClick={() => setFacing(null)}>{t("Volver")}</button></section>}
+            {mode === "login" && !facing && accounts.length > 0 && (
               <section className="account-saved" aria-labelledby="account-saved-title">
                 <h3 id="account-saved-title">{t("Elige tu cuenta")}</h3>
                 <ul>
                   {accounts.map((account) => {
                     const login = usernameOf(account.email) || account.email;
+                    const byFace = Boolean(account.token) && hasFace(account.email) && canReadFaces();
                     return (
                       <li key={account.email} className={account.token ? "is-ready" : undefined}>
-                        <button type="button" disabled={busy} onClick={() => void enterWithAccount(account)}>
+                        <button type="button" disabled={busy} onClick={() => { if (byFace) { setErrorMessage(""); setNotice(""); setFacing(account); } else void enterWithAccount(account); }}>
                           <span className="account-initial" aria-hidden="true">{(account.name || login)[0].toUpperCase()}</span>
-                          <span><strong>{account.token ? t("Entrar como {name}", { name: account.name || login }) : account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
+                          <span><strong>{account.token ? t("Entrar como {name}", { name: account.name || login }) : account.name || login}</strong>{account.name && <small>{login}</small>}<small>{t(byFace ? "Entrar con reconocimiento facial" : account.token ? "Entrar sin contraseña" : "Pide contraseña")}</small></span>
                         </button>
-                        <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: login })} onClick={() => setAccounts(forgetAccount(account.email))}>×</button>
+                        <button type="button" aria-label={t("Quitar {email} de este dispositivo", { email: login })} onClick={() => { forgetFace(account.email); setAccounts(forgetAccount(account.email)); }}>×</button>
                       </li>
                     );
                   })}
                 </ul>
               </section>
             )}
-            {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} canChange={false} onPassed={keepPassed} t={t} />}
+            {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} canChange={false} onPassed={keepPassed} onGone={registrationGone} t={t} />}
             <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "verify" && newAccount && <strong>{t("Confirma tu correo")}</strong>}
               {mode === "register" && (

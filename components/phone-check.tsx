@@ -21,12 +21,13 @@ async function ask(body: Record<string, unknown>) {
   const { data } = await getSupabaseBrowserClient()!.auth.getSession();
   const response = await fetch("/api/phone-check", { method: "POST", headers: { "Content-Type": "application/json", ...(data.session && { Authorization: `Bearer ${data.session.access_token}` }) }, body: JSON.stringify(body) });
   const answer = await response.json().catch(() => ({})) as Record<string, unknown> & { error?: string };
+  if (answer.error === "ACCOUNT_REQUIRED") return { gone: true };
   if (!response.ok) throw new Error(problems[answer.error ?? ""] ?? unavailable);
   return answer;
 }
 
 /** La tienda le manda un código al WhatsApp del cliente, y él lo escribe aquí. "canChange": ya entró en su cuenta y puede poner otro número. */
-export default function PhoneCheck({ account, canChange, onPassed, t }: { account: string; canChange: boolean; onPassed: () => void; t: Translate }) {
+export default function PhoneCheck({ account, canChange, onPassed, onGone, t }: { account: string; canChange: boolean; onPassed: () => void; /** El registro venció y la cuenta ya no existe. */ onGone?: () => void; t: Translate }) {
   const [check, setCheck] = useState<Check | null>(null);
   const [code, setCode] = useState("");
   const [passed, setPassed] = useState(false);
@@ -37,13 +38,19 @@ export default function PhoneCheck({ account, canChange, onPassed, t }: { accoun
   const [problem, setProblem] = useState("");
   const [resent, setResent] = useState(false);
   const started = useRef("");
+  const gone = useRef(onGone);
+  gone.current = onGone;
 
   const send = useCallback(async (more: { phone?: string; again?: true } = {}) => {
     setBusy(true);
     setProblem("");
     setResent(false);
     try {
-      const next = await ask({ account, ...more }) as unknown as Check;
+      const next = await ask({ account, ...more }) as unknown as Check & { gone?: true };
+      if (next.gone) {
+        if (gone.current) return gone.current();
+        throw new Error(unavailable);
+      }
       setCheck(next);
       setLeft(next.wait ?? 0);
       setChanging(false);

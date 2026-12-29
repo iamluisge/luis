@@ -3475,3 +3475,32 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .errand-form > div:first-child { display: flex; flex-wrap: wrap; gap: 8px; }
 .errand-form > div:first-child button { min-height: 44px; padding: 0 16px; border: 1px solid #cfcfd6; border-radius: 999px; background: #fff; color: #111; cursor: pointer; font: inherit; font-weight: 600; }
 .errand-form > div:first-child button[aria-pressed=true] { border-color: #111; background: #111; color: #fff; }
+
+.face-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.face-access summary { cursor: pointer; list-style: none; }
+.face-access summary b { padding: 3px 10px; border-radius: 999px; background: #e3f6ea; color: #0b6b34; font-size: 12px; }
+.face-access > div { padding: 4px 18px 20px; display: grid; gap: 12px; }
+.face-access p { margin: 0; color: #55555e; font-size: 14px; line-height: 1.45; }
+.face-access ul { margin: 0; padding: 0; list-style: none; }
+.face-access li { padding: 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #ececef; }
+.face-access li :is(strong, small) { display: block; }
+.face-access li small { color: #63636b; }
+.face-access form { margin: 0; padding: 0; display: grid; gap: 12px; }
+.face-access label { display: grid; gap: 6px; font-weight: 600; }
+.face-access input { min-height: 48px; padding: 0 14px; border: 1px solid #cfcfd6; border-radius: 12px; font: inherit; font-size: 16px; }
+.face-access > div button, .staff-account-panel li .face-access > div button { width: 100%; min-height: 48px; padding: 0 16px; display: block; border: 0; border-radius: 14px; background: #111; color: #fff; cursor: pointer; font: inherit; font-weight: 700; text-align: center; }
+.face-access > div .is-light, .staff-account-panel li .face-access > div .is-light, .face-access > div li button, .staff-account-panel li .face-access > div li button { background: #ededf0; color: #111; }
+.face-access > div li button, .staff-account-panel li .face-access > div li button { width: auto; min-height: 44px; }
+.face-access > div button:disabled { opacity: .5; }
+.face-access .is-good { color: #0b6b34; font-weight: 600; }
+.face-access .is-bad { color: #b42318; font-weight: 600; }
+.staff-account-panel .face-access summary { min-height: 50px; padding: 0 14px; display: flex; align-items: center; gap: 14px; border-radius: 14px; font-size: 15px; font-weight: 600; }
+.staff-account-panel .face-access summary:hover { background: #f3f3f5; }
+.staff-account-panel .face-access summary .face-icon { width: 21px; height: 21px; }
+.staff-account-panel .face-access > div { padding: 6px 14px 14px; }
+.staff-account-panel .face-access ul { padding: 0; }
+.face-access .face-camera p, .account-facing .face-camera p { margin: 0; color: #111; font-size: 18px; font-weight: 700; text-align: center; }
+.face-access .face-camera .staff-error { color: #b42318; font-size: 15px; font-weight: 500; }
+.account-facing { margin-bottom: 22px; display: grid; justify-items: center; gap: 8px; }
+.account-facing > .face-camera { width: 100%; }
+.account-facing > button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: #ededf0; color: #111; font: inherit; font-weight: 700; }
