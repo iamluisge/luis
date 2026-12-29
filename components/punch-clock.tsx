@@ -15,7 +15,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { wait } from "@/lib/winky-turn";
 
 type Status = "remote" | "loading" | "ready" | "forbidden" | "faceless" | "away" | "unset" | "unavailable";
-type Result = { good: boolean; text: string; /** Qué se marcó. */ mark?: string; over?: number; detail?: string; photo?: string; /** Ya terminó: va camino a Inicio. */ leaving?: boolean };
+type Result = { good: boolean; text: string; /** Qué se marcó. */ mark?: string; over?: number; detail?: string; /** Qué tan lejos quedó del rostro registrado, para saber por qué falló. */ measured?: string; photo?: string; /** Ya terminó: va camino a Inicio. */ leaving?: boolean };
 const home = "/admin";
 
 async function askServer(device: string) {
@@ -138,13 +138,13 @@ export default function PunchClock() {
         headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
         body: JSON.stringify(own ? { payload } : { payload, signature: await signWithDevice(payload) }),
       });
-      const answer = await response.json().catch(() => null) as { name?: string; kind?: DayMark; over?: number; at?: string; error?: string; already?: boolean } | null;
+      const answer = await response.json().catch(() => null) as { name?: string; kind?: DayMark; over?: number; at?: string; error?: string; already?: boolean; measured?: string } | null;
       if (response.ok && answer?.at && answer.kind) {
         const at = clock(answer.at);
         const { kind, name: person, over = 0 } = answer;
         const greeting = { came: `¡Hola, ${person}!`, lunch_out: `¡Buen provecho, ${person}!`, lunch_in: `¡Qué bueno que volviste, ${person}!`, left: `¡Hasta luego, ${person}!` }[kind];
         show({ good: true, photo: capture.photo, detail: at, text: greeting, mark: dayMarks[kind], over, leaving: own || await isMySession(person) });
-      } else show({ good: false, text: answer?.error ?? "No se pudo marcar. Inténtalo otra vez.", leaving: own && answer?.already });
+      } else show({ good: false, text: answer?.error ?? "No se pudo marcar. Inténtalo otra vez.", leaving: own && answer?.already, measured: answer?.measured });
       if (response.status === 403) void check();
     } catch (error) {
       console.error("No se pudo marcar la asistencia.", error);
@@ -192,6 +192,7 @@ export default function PunchClock() {
                     </div>
                     <strong>{result.leaving ? "Ya estabas registrado" : "No se registró tu asistencia"}</strong>
                     <p>{result.text}</p>
+                    {result.measured && <small translate="no">{result.measured}</small>}
                     {result.leaving && <small>Entrando a Inicio…</small>}
                   </div>
                 ))}

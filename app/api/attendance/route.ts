@@ -10,13 +10,14 @@ export const dynamic = "force-dynamic";
 const maxAge = 2 * 60_000;
 const errors: Record<string, string> = {
   FACE_UNKNOWN: "No te reconocimos. Ponte de frente, con buena luz, e inténtalo otra vez. Si eres nuevo, el administrador principal debe registrar tu rostro en Empleados.",
+  FACE_FAR: "No te reconocimos. Ponte de frente, con buena luz y sin gorra ni lentes, e inténtalo otra vez.",
   TOO_SOON: "Ya quedó marcado hace un momento.",
   FACE_OTHER: "Ese rostro no es el de esta cuenta. Cada quien marca desde su propio usuario.",
   NO_FACE: "Tu rostro todavía no está registrado. Lo registra el administrador principal en Empleados.",
   NOT_STAFF: "Esta cuenta no marca asistencia.",
   DAY_DONE: "Ya tienes todos tus registros de hoy. ¡Hasta mañana!",
 };
-const fail = (error: string, status: number, already = false) => NextResponse.json({ error, already }, { status });
+const fail = (error: string, status: number, already = false, measured?: string) => NextResponse.json({ error, already, measured }, { status });
 
 function connect() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
     const known = Object.keys(errors).find((code) => error.message.includes(code));
     if (!known) console.error("No se pudo marcar la asistencia.", error);
     // Lo suyo ya estaba marcado: no hay nada que volver a pedirle.
-    return fail(known ? errors[known] : "No se pudo marcar. Inténtalo otra vez.", known ? 422 : 500, known === "TOO_SOON" || known === "DAY_DONE");
+    return fail(known ? errors[known] : "No se pudo marcar. Inténtalo otra vez.", known ? 422 : 500, known === "TOO_SOON" || known === "DAY_DONE", known?.startsWith("FACE_") ? error.details || undefined : undefined);
   }
   return NextResponse.json(result);
 }

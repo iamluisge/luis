@@ -48,7 +48,7 @@ export function RemoteSign({ days, onSigned }: { days: ShortDay[]; onSigned: () 
         <ul className="remote-days">
           {days.map((day) => <li key={day.day}><b>{longDay(day.day)}</b><span>{day.worked > 0 ? `Trabajaste ${hoursText(day.worked)}` : "No trabajaste"}</span><span>Faltó {hoursText(day.missing)}</span></li>)}
         </ul>
-        <p>Ese tiempo se te va a descontar de tu sueldo{amount > 0 && `: ${money(amount)}`}. Si trabajas horas extra en esta misma quincena, lo repones.</p>
+        <p>Ese tiempo se te va a descontar de tu sueldo{amount > 0 && `: ${money(amount)}`}. Puedes reponerlo otro día de esta misma quincena, después de cumplir la meta de ese día.</p>
         <SignaturePad label="Tu firma: vi este aviso" onChange={setSignature} />
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Firmar y continuar"}</button>

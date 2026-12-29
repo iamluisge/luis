@@ -6,9 +6,11 @@ import { prepareFaceReader } from "@/lib/face-reader";
 export type FaceCapture = { descriptor: number[]; photo: string };
 
 const timeLimit = 60_000;
+/** Lo que puede perderse el rostro sin empezar de nuevo: en un teléfono lento pasa al parpadear. */
+const blinkOfAnEye = 400;
 
 type Step = "front" | "blink" | "smile" | "check";
-const messages: Record<Step, string> = { front: "Mira de frente a la cámara", blink: "Parpadea una vez", smile: "¡Bien! Ahora sonríe", check: "¡Listo! Quédate un segundo…" };
+const messages: Record<Step, string> = { front: "Mira de frente a la cámara", blink: "Cierra los ojos un segundo y ábrelos", smile: "¡Bien! Ahora sonríe", check: "¡Listo! Quédate un segundo…" };
 
 const cameraErrors: Record<string, string> = {
   NotAllowedError: "El navegador no deja usar la cámara. Pulsa el candado junto a la dirección de la página, permite la cámara e inténtalo otra vez.",
@@ -17,7 +19,7 @@ const cameraErrors: Record<string, string> = {
 };
 
 /** Lo que se va comprobando, para verlo llenarse. */
-const stages: { step: Step; label: string }[] = [{ step: "front", label: "Rostro" }, { step: "blink", label: "Parpadeo" }, { step: "smile", label: "Sonrisa" }];
+const stages: { step: Step; label: string }[] = [{ step: "front", label: "Rostro" }, { step: "blink", label: "Ojos" }, { step: "smile", label: "Sonrisa" }];
 const passed: Record<Step, number> = { front: 0, blink: 1, smile: 2, check: 3 };
 
 /** Los puntos del rostro sobre la imagen, siguiéndolo. El video se ve en un cuadro: se dibuja en el mismo recorte. */
@@ -97,6 +99,8 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
       let open = 1;
       let closed = false;
       let smiling = 0;
+      let serious = 1;
+      let lastSeen = 0;
       let photo = "";
       const started = Date.now();
       while (active && Date.now() - started < timeLimit) {
@@ -108,6 +112,8 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
         else if (Math.max(...xs) - Math.min(...xs) < 0.15) setMessage("Acércate un poco más");
         else setMessage(messages[step]);
         const good = faces.length === 1 && Math.max(...xs) - Math.min(...xs) >= 0.15;
+        if (good) lastSeen = Date.now();
+        else if (!faces.length && Date.now() - lastSeen < blinkOfAnEye) continue;
         drawFace(meshRef.current, video, faces.length === 1 ? faces[0] : null, step === "check");
         setSeen(good);
         setStage(good ? step : "front");
@@ -119,6 +125,7 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
           smiling = 0;
           closed = false;
           open = 1;
+          serious = 1;
           continue;
         }
         const measure = (name: string) => shapes[0].categories.find((shape) => shape.categoryName === name)?.score ?? 0;
@@ -126,13 +133,16 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
         const smile = (measure("mouthSmileLeft") + measure("mouthSmileRight")) / 2;
 
         if (step === "blink") {
-          if (eyes > open + 0.3) closed = true;
-          else if (closed && eyes < open + 0.15) step = "smile";
+          if (eyes > open + 0.22) closed = true;
+          else if (closed && eyes < open + 0.12) step = "smile";
         } else if (step === "smile") {
-          smiling = smile > 0.5 ? smiling + 1 : 0;
-          if (smiling >= 4) step = "check";
+          smiling = smile > Math.min(0.5, Math.max(0.3, serious + 0.2)) ? smiling + 1 : 0;
+          if (smiling >= 3) step = "check";
         } else if (step === "check" || eyes < 0.5) {
-          if (step === "front") open = Math.min(open, eyes);
+          if (step === "front") {
+            open = Math.min(open, eyes);
+            serious = Math.min(serious, smile);
+          }
           const descriptor = await reader.describe(video, faces[0], video.videoWidth, video.videoHeight);
           if (!active) return;
           (step === "front" ? front : after).push(descriptor);
@@ -150,7 +160,7 @@ export default function FaceCamera({ onCapture, onProblem }: { onCapture: (captu
           return;
         }
       }
-      if (active) throw new Error(`${step === "blink" ? "No vimos que parpadearas." : step === "smile" ? "No vimos que sonrieras." : "No se pudo leer el rostro."} Busca buena luz, quítate la gorra o los lentes e inténtalo otra vez.`);
+      if (active) throw new Error(`${step === "blink" ? "No vimos que cerraras los ojos." : step === "smile" ? "No vimos que sonrieras." : "No se pudo leer el rostro."} Busca buena luz, quítate la gorra o los lentes e inténtalo otra vez.`);
     }
 
     setProblem("");

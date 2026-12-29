@@ -18,7 +18,7 @@ const mutedMs = 20_000;
 export const reasons = ["Preparando un pedido", "Atendiendo a una cliente", "Organizando mercancía", "Recibiendo mercancía"];
 
 /** "today", "days" y "away" solo le llegan a quien trabaja remoto. */
-type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number }; days?: ShortDay[]; away?: Away } | null;
+type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number; debt?: number }; days?: ShortDay[]; away?: Away } | null;
 /** "opened": cuándo salió la pregunta en el reloj de esta página, que no cambia si alguien mueve la hora. */
 type Question = { id: string; opened: number };
 

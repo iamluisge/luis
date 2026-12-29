@@ -10,9 +10,9 @@ export const Must = ({ children }: { children: ReactNode }) => <span>{children} 
 
 /** Los datos que le faltan a quien ya era cliente. La provincia incluye su municipio. */
 export type MissingField = "last_name" | "province" | "sector" | "address";
-type CustomerFieldsProps = { value: CustomerForm; onChange: (value: CustomerForm) => void; t: Translate; /** Si ya es cliente, solo se le pide lo que falta. */ missing?: MissingField[]; /** Lo que se dice debajo del teléfono. */ note?: ReactNode };
+type CustomerFieldsProps = { value: CustomerForm; onChange: (value: CustomerForm) => void; t: Translate; /** Si ya es cliente, solo se le pide lo que falta. */ missing?: MissingField[]; /** Lo que se dice debajo del teléfono. */ note?: ReactNode; /** El teléfono ya está confirmado: no se pregunta. */ hidePhone?: boolean };
 
-export default function CustomerFields({ value, onChange, t, missing, note }: CustomerFieldsProps) {
+export default function CustomerFields({ value, onChange, t, missing, note, hidePhone }: CustomerFieldsProps) {
   const set = (change: Partial<CustomerForm>) => onChange({ ...value, ...change });
 
   // Al pegar un número completo se separa solo; al escribir se aceptan 7 dígitos.
@@ -26,7 +26,7 @@ export default function CustomerFields({ value, onChange, t, missing, note }: Cu
     <>
       <label><Must>{t("Nombre")}</Must><input required minLength={2} maxLength={60} autoComplete="given-name" value={value.firstName} onChange={(event) => set({ firstName: event.target.value })} /></label>
       <label><Must>{t("Apellido")}</Must><input required minLength={2} maxLength={60} autoComplete="family-name" value={value.lastName} onChange={(event) => set({ lastName: event.target.value })} /></label>
-      <div className="phone-fields">
+      {!hidePhone && <div className="phone-fields">
         <label><Must>{t("Código de área")}</Must>
           <select required value={value.areaCode} onChange={(event) => set({ areaCode: event.target.value })}>
             <option value="" disabled>{t("Elige")}</option>
@@ -34,7 +34,7 @@ export default function CustomerFields({ value, onChange, t, missing, note }: Cu
           </select>
         </label>
         <label><Must>{t("Teléfono (7 dígitos)")}</Must><input required type="tel" inputMode="numeric" autoComplete="tel-local" pattern="[0-9]{7}" title={t("Escribe los 7 dígitos del teléfono.")} placeholder="1234567" value={value.phoneNumber} onChange={(event) => setPhone(event.target.value)} /></label>
-      </div>
+      </div>}
       {note}
       <AddressFields value={value} onChange={set} t={t} missing={missing} />
     </>

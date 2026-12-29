@@ -3464,3 +3464,29 @@ button:hover > :is(.mega-art, .drawer-pick-art) img { transform: scale(1.07); }
 .order-form .known-customer.is-hint { border-color: #ead9dd; background: #faf4f5; color: #5c4a4f; }
 .order-form .known-customer.is-taken { border-color: #f0c3c9; background: #fdeef0; color: #8d1226; }
 .known-customer button { margin-top: 8px; padding: 8px 16px; display: block; border: 0; border-radius: 999px; background: #8d1226; color: #fff; font: inherit; font-weight: 700; }
+.account-clock { display: block; color: inherit; text-decoration: none; }
+.remote-clock.is-menu { margin: 12px 12px 0; padding: 18px 16px; flex-direction: column; gap: 14px; border-radius: 18px; box-shadow: none; }
+.is-menu .remote-dial { width: 168px; height: 168px; }
+.is-menu .remote-dial strong { font-size: 30px; }
+.is-menu .remote-facts { width: 100%; flex: none; gap: 8px; }
+.is-menu .remote-facts p { padding: 9px 14px; font-size: 14px; }
+.is-menu .remote-facts b { font-size: 18px; }
+
+/* Confirmar el WhatsApp de la cuenta. */
+.phone-check { margin: 0 0 18px; padding: 18px; display: grid; gap: 12px; border: 1px solid #a9dcbc; border-radius: 18px; background: #f0faf4; color: #14382a; }
+.phone-check > strong { font-size: 18px; }
+.phone-check p { margin: 0; font-size: 15px; line-height: 1.45; }
+.phone-check small { color: #4c6a5d; font-size: 13px; line-height: 1.4; }
+.phone-check .phone-check-code { padding: 10px; display: grid; justify-items: center; border-radius: 14px; background: #fff; }
+.phone-check-code b { font-size: 32px; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+.phone-check-send { min-height: 54px; padding: 0 18px; display: grid; place-items: center; border-radius: 999px; background: #128c4a; color: #fff; font-size: 16px; font-weight: 700; text-align: center; text-decoration: none; }
+.phone-check-wait { display: flex; align-items: center; gap: 10px; }
+.phone-check-wait span { width: 18px; height: 18px; flex: none; border: 3px solid #bfe3cc; border-top-color: #128c4a; border-radius: 50%; animation: phone-check-turn 1s linear infinite; }
+@keyframes phone-check-turn { to { transform: rotate(1turn); } }
+.phone-check-other { justify-self: start; padding: 6px 0; border: 0; background: none; color: #14382a; font: inherit; font-size: 14px; text-decoration: underline; }
+.phone-check form { display: grid; gap: 10px; }
+.phone-check label { display: grid; gap: 6px; font-weight: 600; }
+.phone-check input { min-height: 48px; padding: 0 14px; border: 1px solid #c9d9d0; border-radius: 12px; font: inherit; }
+.phone-check form button, .phone-check-problem button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #111; color: #fff; font: inherit; font-weight: 700; }
+.phone-check .phone-check-problem { color: #a50012; }
+.phone-check.is-done { background: #128c4a; color: #fff; }

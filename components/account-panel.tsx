@@ -12,6 +12,7 @@ import CustomerFields, { AddressFields, Must, type MissingField } from "@/compon
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
+import PhoneCheck from "@/components/phone-check";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -19,7 +20,9 @@ import { faceError, faceLoginReady } from "@/lib/passkeys";
 import { isStaffDevice, isStaffRole, isStorePreview, loginEmail, markStaffDevice, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 
 type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
-type Profile = { full_name: string; role: "customer" | StaffRole; username?: string | null };
+type Profile = { full_name: string; role: "customer" | StaffRole; username?: string | null; phone?: string | null; /** Vacío si todavía no confirma su WhatsApp. */ phone_verified_at?: string | null };
+/** La cuenta que se acaba de crear en esta pestaña, para seguir con su WhatsApp al volver. */
+const newAccountKey = "winkel-cuenta-nueva";
 const usernameErrors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ.",
@@ -40,6 +43,7 @@ type AccountPanelProps = {
 };
 
 const activationErrors: Record<string, string> = {
+  PHONE_UNVERIFIED: "Confirma primero tu WhatsApp.",
   PHONE_TAKEN: "Ese teléfono ya pertenece a otra cuenta. Usa otro número o comunícate con Winkel.",
   INVALID_PHONE: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
 };
@@ -91,6 +95,8 @@ function ClearableField({ label, marked, hint, clearLabel, value, onChange, onCl
   );
 }
 
+const keepPassed = () => {};
+
 export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -98,6 +104,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [needsCode, setNeedsCode] = useState(false);
   /** Ya entró con su código, pero le faltan estos datos. */
   const [incomplete, setIncomplete] = useState<MissingField[] | null>(null);
+  const [newAccount, setNewAccount] = useState("");
   const [known, setKnown] = useState<Known | null>(null);
   const [mode, setMode] = useState<AccountMode>("login");
   const [email, setEmail] = useState("");
@@ -126,7 +133,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   }, [mode]);
 
   // Quien ya compraba en la tienda se reconoce por su teléfono: no se registra dos veces y solo llena lo que falta.
-  const typedPhone = (mode === "register" && !user) || (needsCode && !incomplete) ? customerPhone(customer) : null;
+  const typedPhone = (mode === "register" && !user) || (needsCode && !incomplete) ? (user && profile?.phone_verified_at && profile.phone) || customerPhone(customer) : null;
   useEffect(() => {
     if (!supabase || !typedPhone) return;
     let active = true;
@@ -139,6 +146,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   }, [supabase, typedPhone]);
 
   useEffect(() => {
+    const created = window.sessionStorage.getItem(newAccountKey);
+    if (created) {
+      setNewAccount(created);
+      setMode("verify");
+    }
     setRemember(shouldRememberSession());
     const saved = getSavedAccounts();
     setAccounts(saved);
@@ -216,6 +228,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       setUser(session?.user ?? null);
       if (session?.user) void loadProfile(session.user.id);
       else setProfile(null);
+      if (session?.user) {
+        window.sessionStorage.removeItem(newAccountKey);
+        setNewAccount("");
+      }
       if (event === "SIGNED_IN" && session?.user.email_confirmed_at) {
         setNotice("Tu correo está verificado y ya iniciaste sesión.");
         setErrorMessage("");
@@ -373,8 +389,12 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             console.error("No se pudo cerrar una sesión no verificada.", signOutError);
           }
         }
+        if (data.user) {
+          window.sessionStorage.setItem(newAccountKey, data.user.id);
+          setNewAccount(data.user.id);
+        }
         setMode("verify");
-        setNotice("Te enviamos un enlace de verificación. Revisa tu correo y spam. Si el enlace vence, solicita otro aquí.");
+        setNotice("¡Ya casi! Faltan dos pasos: confirmar tu WhatsApp y abrir el enlace que te enviamos al correo. Revisa también el spam.");
         return;
       }
 
@@ -502,11 +522,26 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     setNotice("Usuario guardado. Ya puedes entrar con él o con tu correo.");
   }
 
+  /** Confirmó su WhatsApp después de entrar: puede que con eso ya tenga su código. */
+  async function phonePassed() {
+    if (!supabase || !user) return;
+    const [status, lacking, person] = await Promise.all([supabase.rpc("my_code_status"), supabase.rpc("my_missing_data"), supabase.from("profiles").select("*").eq("id", user.id).maybeSingle<Profile>()]);
+    if (status.error || person.error) console.error("No se pudo actualizar la cuenta.", status.error ?? person.error);
+    const lacks = (lacking.data as MissingField[] | null)?.length ? lacking.data as MissingField[] : null;
+    setIncomplete(lacks);
+    if (person.data) setProfile(person.data);
+    if (status.data === "active" && !lacks) {
+      setNeedsCode(false);
+      setNotice("¡Listo! Tu código de cliente está activo. Ya puedes hacer pedidos.");
+      onActivated();
+    }
+  }
+
   async function activateCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     const phone = customerPhone(customer);
-    if (!phone && !incomplete) {
+    if (!phone && !incomplete && !profile?.phone_verified_at) {
       showError(activationErrors.INVALID_PHONE);
       return;
     }
@@ -658,13 +693,14 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         ) : user && !choosingPassword ? (isStaff || !profile ? <p className="account-role">{t("Cargando…")}</p> :
           <div className="account-content">
             {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
-            {needsCode && (
+            {needsCode && !incomplete && profile.phone_verified_at === null && <PhoneCheck account={user.id} canChange onPassed={() => void phonePassed()} t={t} />}
+            {needsCode && (incomplete || profile.phone_verified_at !== null) && (
               <form className="order-form account-form" onSubmit={activateCode}>
                 <strong>{t(incomplete ? "Completa los datos que faltan para poder comprar" : "Completa tus datos para activar tu código de cliente")}</strong>
                 {incomplete ? <>
                   {incomplete.includes("last_name") && <label><Must>{t("Apellido")}</Must><input required minLength={2} maxLength={60} autoComplete="family-name" value={customer.lastName} onChange={(event) => setCustomer({ ...customer, lastName: event.target.value })} /></label>}
                   <AddressFields value={customer} onChange={(change) => setCustomer({ ...customer, ...change })} t={t} missing={incomplete} />
-                </> : <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={phoneNote} />}
+                </> : <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={phoneNote} hidePhone={Boolean(profile.phone_verified_at)} />}
                 <button className="primary-button checkout-button" type="submit" disabled={busy}>{busy ? t("Un momento…") : t(incomplete ? "Guardar mis datos" : "Activar mi código")}</button>
               </form>
             )}
@@ -716,7 +752,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 </ul>
               </section>
             )}
+            {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} canChange={false} onPassed={keepPassed} t={t} />}
             <form className="order-form account-form" onSubmit={submitAccountForm}>
+              {mode === "verify" && newAccount && <strong>{t("Confirma tu correo")}</strong>}
               {mode === "register" && (
                 <>
                   <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
@@ -767,7 +805,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               {(mode === "verify" || mode === "forgot") && <button type="button" onClick={() => go("login")}>{t("Volver a iniciar sesión")}</button>}
               {mode === "new-password" && <button type="button" onClick={() => go("forgot")}>{t("Solicitar otro enlace")}</button>}
             </div>
-            {mode === "register" && <p className="account-footnote">{t("La cuenta solo estará disponible después de verificar tu correo.")}</p>}
+            {mode === "register" && <p className="account-footnote">{t("La cuenta solo estará disponible después de confirmar tu correo y tu WhatsApp.")}</p>}
           </>
         )}
 

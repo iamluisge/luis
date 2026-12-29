@@ -116,7 +116,7 @@ export default function AdminAttendance() {
 
   return (
     <>
-      <div className="staff-heading"><h1>Asistencia</h1></div>
+      <div className="staff-heading"><h1>{mine?.remote ? "Mi tiempo de trabajo" : "Asistencia"}</h1></div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!mine && !errorMessage && <p>Cargando…</p>}
@@ -167,7 +167,7 @@ export default function AdminAttendance() {
           <ul className="staff-list">
             {today.map(({ person, mark: day }) => (
               <li key={person.id}>
-                <span><strong>{person.name}</strong><small>{person.remote ? `Remoto · ${hoursText(day?.worked ?? 0)} de ${hoursText(person.remote)}` : !person.has_face ? "Falta registrar su rostro en Empleados" : day ? marksText(day) : ""}</small>{day && faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span>
+                <span><strong>{person.name}</strong><small>{person.remote ? `Remoto · Lleva ${hoursText(day?.worked ?? 0)} de ${hoursText(person.remote)}${day?.state === "remote_now" && day.worked < person.remote ? ` · Le faltan ${hoursText(person.remote - day.worked)}` : ""}` : !person.has_face ? "Falta registrar su rostro en Empleados" : day ? marksText(day) : ""}</small>{day && faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span>
                 <span>{day ? dayStates[day.state] : "Hoy no se trabaja"}</span>
               </li>
             ))}

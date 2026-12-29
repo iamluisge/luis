@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isPhoneCheck } from "@/lib/phone-check";
 import { winBackMark } from "@/lib/win-back";
 import { asksCancelAll, asksChange, asksMore, assistantTexts, creoleGreeting, dataFields, dataMark, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
@@ -533,6 +534,8 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   const last = fresh.at(-1)?.createdAt;
   if (!last) return quiet(null, chat.items);
   const written = fresh.map((message) => message.body ?? "").join("\n");
+  // El código con que confirma su WhatsApp en la web lo atiende la página.
+  if (isPhoneCheck(fresh.at(-1)!.body ?? "")) return quiet(last, chat.items);
   const called = callsWinky(written);
   const spokenTo = messages.filter((message) => message.fromMe && !isAutomatic(message) && message.sentFrom !== "CHATBOT" && !(isTest && isByHand(message)));
   /** Nadie de la tienda le ha escrito en ese tiempo. */
