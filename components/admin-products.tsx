@@ -17,6 +17,7 @@ import SeasonPanel from "@/components/season-panel";
 import { isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { productColor } from "@/lib/photo";
+import { repeatedPhotoIn } from "@/lib/repeated-photos";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type InventoryVariant = { id: string; color: string; design: string; size: string; stock: number };
@@ -97,9 +98,25 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [season, setSeason] = useState<Season | "">("");
   const [hiddenSeasons, setHiddenSeasons] = useState<Season[]>([]);
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
-  const [onlyWithoutGender, setOnlyWithoutGender] = useState(false);
   const [onlyWithoutPrice, setOnlyWithoutPrice] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
+  const [repeatedPhoto, setRepeatedPhoto] = useState("");
+  const completingId = completing?.id ?? "";
+
+  // Al elegir una foto que ya tiene otro producto se dice enseguida, sin esperar a guardar.
+  useEffect(() => {
+    let active = true;
+    const files = [...Object.values(options.photos).flat(), ...options.unplaced];
+    if (!supabase || files.length === 0) {
+      setRepeatedPhoto("");
+      return;
+    }
+    const timer = window.setTimeout(() => void supabase.auth.getSession()
+      .then(({ data }) => data.session ? repeatedPhotoIn(files, completingId, data.session.access_token) : "")
+      .then((problem) => { if (active) setRepeatedPhoto(problem); })
+      .catch((error: unknown) => console.warn("No se pudo comprobar si las fotos están en otro producto.", error)), 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [completingId, options.photos, options.unplaced, supabase]);
 
   useEffect(() => {
     let active = true;
@@ -228,6 +245,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     if (priceProblem) return missing(priceProblem, "precios");
     const problem = optionsProblem(options);
     if (problem) return missing(problem, "opciones");
+    if (repeatedPhoto) return missing(repeatedPhoto, "opciones");
     const pendingReview = aiFieldsProblem(aiFields);
     if (pendingReview) return missing(pendingReview, "descripcion");
     if (!gender) return missing("Elige para quién es: mujer, hombre, unisex o sin género.", "genero");
@@ -461,7 +479,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutGender || !product.gender) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -508,7 +526,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
             <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
 
-            <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} /></div>
+            <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} />{repeatedPhoto && <p className="staff-error repeated-photo" role="alert">🚫 {repeatedPhoto}</p>}</div>
             <div {...part("descripcion")}><ProductAiFields key={formNumber} photoGroups={[...photoGroupsOf(options).map((group) => options.photos[group] ?? []), options.unplaced]} value={aiFields} onChange={setAiFields} /></div>
 
             <div {...part("genero")}><fieldset className="inventory-fieldset product-options">
@@ -554,7 +572,6 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <SeasonPanel products={inventory} hidden={hiddenSeasons} showing={onlySeason} onShow={(value) => { setOnlySeason(value); setLimit(listSize); }} onChanged={async () => { if (!await reload()) setErrorMessage("Se guardó. Recarga la página para verlo."); }} />
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
-            <label className="staff-check"><input type="checkbox" checked={onlyWithoutGender} onChange={(event) => { setOnlyWithoutGender(event.target.checked); setLimit(listSize); }} />Solo los que faltan por marcar género</label>
             <label className="staff-check"><input type="checkbox" checked={onlyWithoutPrice} onChange={(event) => { setOnlyWithoutPrice(event.target.checked); setLimit(listSize); }} />Solo los que les falta el precio</label>
             {listNotice && <p className="inventory-message inventory-success" role="status">{listNotice}</p>}
             {visible.length === 0 ? (

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chosenLanguage } from "@/lib/language";
 import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
+import { filmImage, hasFilm } from "@/lib/winky-films";
+import { followVoice } from "@/lib/winky-lips";
 import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
 import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
@@ -78,6 +80,7 @@ export function useWinkyVoice(canMute = false) {
         try {
           audio.src = url;
           audio.defaultPlaybackRate = audio.playbackRate = bark || sound || blob?.type.includes("natural") ? 1 : speechRate;
+          void followVoice(audio, blob ?? url);
           await audio.play();
           setTalking(true);
           await new Promise<void>((done) => {
@@ -125,7 +128,12 @@ async function loadArrival(arrival: Arrival) {
   const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
     arrival === "moto" || arrival === "hombro" ? sung(arrival, language, recorded) : recorded(),
-    ...drawings.map((name) => { const image = new Image(); image.src = `/winky/${name}.webp`; return image.decode(); }),
+    ...drawings.map((name): Promise<unknown> => {
+      if (hasFilm(name)) return filmImage(name); 
+      const image = new Image();
+      image.src = `/winky/${name}.webp`;
+      return image.decode();
+    }),
   ]);
   return sound;
 }

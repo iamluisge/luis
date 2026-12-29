@@ -46,7 +46,7 @@ export default function IdleSign({ owed, onSigned }: { owed: Owed; onSigned: () 
   return (
     <div className="staff-dialog">
       <form className="idle-owed" role="dialog" aria-modal="true" aria-labelledby="idle-owed-title" onSubmit={(event) => void sign(event)}>
-        <WinkyFigure talking={false} />
+        <WinkyFigure talking={false} quiet />
         <h2 id="idle-owed-title">Estuviste sin trabajar este tiempo:</h2>
         <strong>{hoursText(owed.minutes)}</strong>
         <p>El {longDay(owed.day)} no hubo actividad desde las {clock(owed.since)}, no le contestaste a Winky y a las {clock(owed.returned)} volviste a entrar. Este tiempo se te va a descontar de tu sueldo.</p>

@@ -866,7 +866,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
               {mode === "verify" && newAccount && <strong>{t("Confirma tu correo")}</strong>}
               {mode === "register" && (
                 <>
-                  {recovery && <p className="known-customer" role="status"><strong>{t("✓ Confirmamos que la cuenta del {phone} es tuya.", { phone: formatPhone(recovery.phone) })}</strong> {t("Revisa tus datos, cambia lo que haga falta y pon tu correo y una contraseña nueva. Conservas tus pedidos y tus Winky puntos.")}</p>}
+                  {recovery?.fresh && <p className="known-customer" role="status"><strong>{t("✓ Confirmamos que el {phone} es tuyo.", { phone: formatPhone(recovery.phone) })}</strong> {t("Ese número está en una cuenta del equipo, que sigue igual. Aquí abres tu cuenta de cliente: usa un correo distinto al de la otra.")}</p>}
+                  {recovery && !recovery.fresh && <p className="known-customer" role="status"><strong>{t("✓ Confirmamos que la cuenta del {phone} es tuya.", { phone: formatPhone(recovery.phone) })}</strong> {t("Revisa tus datos, cambia lo que haga falta y pon tu correo y una contraseña nueva. Conservas tus pedidos y tus Winky puntos.")}</p>}
                   <p className="account-required"><i className="required-mark" aria-hidden="true">*</i> {t("Datos obligatorios")}</p>
                   <CustomerFields value={customer} onChange={setCustomer} t={t} missing={missing} note={recovery ? null : phoneNote} hidePhone={Boolean(recovery)} />
                   {!recovery && <label>{t("Usuario (opcional)")}<input {...usernameField} autoComplete="off" title={t("Letras y números, sin espacios, acentos ni ñ.")} value={username} onChange={(event) => setUsername(event.target.value)} /></label>}

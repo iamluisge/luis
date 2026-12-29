@@ -27,6 +27,37 @@ async function uploadPrivatePhoto(bucket: string, file: File): Promise<string> {
 export const uploadVoucher = (file: File) => uploadPrivatePhoto(voucherBucket, file);
 export const uploadProof = (file: File) => uploadPrivatePhoto(proofBucket, file);
 
+/** Ese papel ya se había usado: "message" dice cuál es. */
+export class RepeatedReceipt extends Error {}
+async function refuseRepeated(path: string, amount: number, voucher: boolean) {
+  const { data } = await getSupabaseBrowserClient()!.auth.getSession();
+  const response = await fetch("/api/receipt-check", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify({ path, amount, voucher }) });
+  const answer = await response.json().catch(() => null) as { repeated?: string | null } | null;
+  if (answer?.repeated) throw new RepeatedReceipt(answer.repeated);
+  if (!response.ok) throw new Error(`No se pudo comprobar el recibo: HTTP ${response.status}`);
+}
+/** Sube el recibo o el depósito del delivery, y no lo deja pasar si ya estaba registrado. */
+export async function uploadReceipt(file: File, amount: number) {
+  const path = await uploadProof(file);
+  await refuseRepeated(path, amount, false);
+  return path;
+}
+/** Sube el comprobante de un cliente, y no lo deja pasar si la tienda ya lo había confirmado en otro pago. */
+export async function uploadNewVoucher(file: File, amount: number) {
+  const path = await uploadVoucher(file);
+  try {
+    await refuseRepeated(path, amount, true);
+  } catch (error) {
+    if (error instanceof RepeatedReceipt) throw error;
+    // Un pedido no se pierde por esto: administración revisa el comprobante antes de confirmarlo.
+    console.warn("El comprobante se envió sin comprobar si ya se había usado.", error);
+  }
+  return path;
+}
+export const usedVoucher = "Este pago no se puede enviar: ese comprobante ya se había usado y la tienda lo confirmó anteriormente.";
+export const repeatedReceipt = (error: unknown, paper: string) => error instanceof RepeatedReceipt ? error.message
+  : (error as { message?: string })?.message?.includes("REPEATED_RECEIPT") ? `${paper} ya está registrado. No se puede subir dos veces.` : "";
+
 /** Lo que la inteligencia artificial pudo leer en un comprobante. */
 export type VoucherReading = { is_voucher: boolean; reference: string; amount: number | null; date: string; bank: string; account: string; sender: string };
 /** Lo que administración comprobó antes de confirmar. */

@@ -42,7 +42,7 @@ export function RemoteSign({ days, onSigned }: { days: ShortDay[]; onSigned: () 
   return (
     <div className="staff-dialog">
       <form className="idle-owed" role="dialog" aria-modal="true" aria-labelledby="remote-sign-title" onSubmit={(event) => void sign(event)}>
-        <WinkyFigure talking={false} />
+        <WinkyFigure talking={false} quiet />
         <h2 id="remote-sign-title">No cumpliste tu horario. Te faltó:</h2>
         <strong>{hoursText(missing)}</strong>
         <ul className="remote-days">
@@ -66,7 +66,7 @@ export function RemoteAway({ away, onSeen }: { away: Away; onSeen: () => void })
   return (
     <div className="staff-dialog">
       <div className="idle-owed" role="dialog" aria-modal="true" aria-labelledby="remote-away-title">
-        <WinkyFigure talking={false} />
+        <WinkyFigure talking={false} quiet />
         <h2 id="remote-away-title">Perdiste este tiempo:</h2>
         <strong>{hoursText(away.minutes)}</strong>
         <p>Desde las {clock(away.since)} no hubo actividad y a las {clock(away.returned)} volviste a entrar. Ese tiempo no te cuenta: repónlo hoy para llegar a tu meta, o se te descuenta.</p>

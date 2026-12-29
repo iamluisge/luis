@@ -18,7 +18,7 @@ import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart
 import { formatPhone } from "@/lib/dominican-republic";
 import { depositText, dueOf, invoiceName, itemName, money, shortDate } from "@/lib/orders";
 import { returnKinds } from "@/lib/returns";
-import { uploadProof, uploadVoucher } from "@/lib/payments";
+import { uploadNewVoucher, uploadProof, usedVoucher } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const loadFailed = "No se pudieron cargar tus entregas. Recarga la página.";
@@ -158,7 +158,7 @@ export default function AdminDeliveries() {
 
   function fail(error: { message: string }) {
     console.error("No se pudo guardar la entrega.", error);
-    setErrorMessage(error.message.includes("WRONG_STATUS") ? "Ese pedido cambió. Cierra y pulsa Actualizar."
+    setErrorMessage(error.message.includes("VOUCHER_USED") ? usedVoucher : error.message.includes("WRONG_STATUS") ? "Ese pedido cambió. Cierra y pulsa Actualizar."
       : error.message.includes("TRANSFER_IN_REVIEW") ? "Espera a que administración confirme la transferencia."
         : error.message.includes("CASH_SHORT") ? "El cliente debe pagar el total: no puedes poner menos." : error.message.includes("INVALID_TRANSFER") ? "La transferencia no puede ser mayor que lo que debe." : error.message.includes("PHOTO_REQUIRED") ? "Falta la foto o la firma. Tómalas otra vez." : error.message.includes("RETURN_PENDING") ? "Este cliente tiene un cambio por recoger. Cierra, pulsa Actualizar y escribe lo que te entregó." : "No se pudo guardar. Inténtalo otra vez.");
   }
@@ -171,7 +171,7 @@ export default function AdminDeliveries() {
     try {
       if (open.action === "transfer") {
         if (!voucher) return;
-        const { error } = await supabase.rpc("submit_delivery_transfer", { p_order: current.id, p_amount: Number(amount), p_voucher: await uploadVoucher(voucher) });
+        const { error } = await supabase.rpc("submit_delivery_transfer", { p_order: current.id, p_amount: Number(amount), p_voucher: await uploadNewVoucher(voucher, Number(amount)) });
         if (error) return fail(error);
         setNotice(`Comprobante del pedido ${current.number} enviado. Espera a que administración lo confirme antes de entregar.`);
       } else if (open.action === "failed") {

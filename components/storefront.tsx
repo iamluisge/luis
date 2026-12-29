@@ -20,6 +20,7 @@ import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
 import Arriving from "@/components/arriving";
 import { RejectedPayment } from "@/components/my-orders";
+import UsedPayment from "@/components/used-payment";
 import CartWinky from "@/components/cart-winky";
 import NewYear from "@/components/new-year";
 import OfferNews from "@/components/offer-news";
@@ -28,6 +29,7 @@ import WinkyNews from "@/components/winky-news";
 import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, type CatalogView } from "@/components/catalog-tools";
 import ColorCircle, { isSingleColor } from "@/components/color-circle";
+import { usedVoucher } from "@/lib/payments";
 import { compressPhoto } from "@/lib/photo";
 import { daysSince, reminderDays, reservedUntil } from "@/lib/orders";
 import { longDay } from "@/lib/calendar";
@@ -158,6 +160,7 @@ function isStoredCart(value: unknown): value is Record<string, number> {
 }
 
 const orderErrors: Record<string, string> = {
+  VOUCHER_USED: usedVoucher,
   PRODUCT_LIMIT: "El máximo es de 24 unidades de un mismo producto por pedido.",
   OUT_OF_STOCK: "Ya no quedan tantas unidades de ese artículo. Revisa las cantidades de tu carrito.",
   PRODUCT_NOT_AVAILABLE: "Un artículo ya no está disponible. Lo quitamos de tu carrito.",
@@ -1414,7 +1417,7 @@ export default function Storefront() {
                     <form className="order-form" onSubmit={sendOrder}>
                       {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}
                       <DeliveryFields total={toPay} formatPrice={formatPrice} value={delivery} onChange={setDelivery} t={t} savedAddress={customer?.address} />
-                      {orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
+                      {orderError === usedVoucher ? <UsedPayment t={t} /> : orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
                       <button className="primary-button checkout-button" type="submit" disabled={!reserved || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : "Finalizar pedido")}</button>
                     </form>
                   )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { Confetti } from "@/components/confetti";
 import WinkyFigure from "@/components/winky-figure";
 import { Firework } from "@/components/winky-fireworks";
 import WinkyRunner from "@/components/winky-runner";
@@ -42,6 +43,7 @@ export default function OrderSent({ order, total, arrives, inReview, language, o
     <div className="winky-stage order-sent" style={{ "--run": `${arrivalMs(arrival)}ms` } as CSSProperties} onPointerMove={tilt}
       onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("button")) setSparks((current) => [...current.slice(-5), { id: (current.at(-1)?.id ?? 0) + 1, x: event.clientX, y: event.clientY }]); }}>
       <WinkyRunner arrival={arrival} />
+      <Confetti pops={[arrivalMs(arrival) * .6, arrivalMs(arrival)]} pourMs={arrivalMs(arrival) + 11_000} />
       <section ref={card} role="alertdialog" aria-modal="true" aria-labelledby="order-sent-title" aria-describedby="order-sent-text">
         <div className="order-sent-core">
           <svg className="order-sent-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" /><circle cx="60" cy="60" r="52" /><path d="M37 62l16 16 31-34" /></svg>

@@ -2402,36 +2402,18 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .winky-panel > header { gap: 8px; }
 .winky-panel > header > div { flex: 1; }
 .winky-panel > header button { margin: 0; flex: none; align-self: flex-start; }
-.winky-hero { width: 132px; margin: -6px 0 -30px; flex: none; z-index: 1; filter: drop-shadow(0 6px 10px #0006); transform-origin: 50% 90%; animation: winky-idle 4.8s steps(1) infinite, winky-hop .9s cubic-bezier(.3, 1.500, .5, 1) both; }
-.winky-hero.is-talking { animation-name: winky-speak, winky-hop; animation-duration: 1.8s, .9s; }
+.winky-hero { width: 132px; margin: -6px 0 -30px; flex: none; z-index: 1; filter: drop-shadow(0 6px 10px #0006); transform-origin: 50% 90%; animation: winky-hop .9s cubic-bezier(.3, 1.500, .5, 1) both; }
 @keyframes winky-hop { 0% { opacity: 0; transform: translateY(60px) scale(.3) rotate(-20deg); } 45% { opacity: 1; transform: translateY(-16px) scale(1.12) rotate(9deg); } 70% { transform: translateY(5px) scale(.96) rotate(-5deg); } 100% { transform: none; } }
 .winky-lines { padding-top: 24px; }
 .footer-winky { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; }
 .footer-winky img { width: 34px; height: auto; margin: -8px 0; }
 
-/* Winky de cuerpo entero: ocho movimientos en una sola imagen */
-.winky-figure { aspect-ratio: 480 / 423; flex: none; display: block; background: url("/winky/movimientos.webp") 0 100% / 400% 200% no-repeat; }
-.winky-figure:not(.winky-hero) { animation: winky-idle 4.8s steps(1) infinite; }
-.winky-figure.is-talking:not(.winky-hero) { animation: winky-speak 1.8s steps(1) infinite; }
-@keyframes winky-idle { 0% { background-position: 0 100%; } 46% { background-position: 100% 100%; } 50% { background-position: 0 100%; } 82% { background-position: 100% 0; } 88% { background-position: 0 100%; } 96% { background-position: 100% 100%; } }
-@keyframes winky-speak {
-  0% { background-position: 0 0; }
-  8.33% { background-position: 33.333% 0; }
-  16.67% { background-position: 66.667% 0; }
-  25% { background-position: 100% 0; }
-  33.33% { background-position: 0 0; }
-  41.67% { background-position: 33.333% 100%; }
-  50% { background-position: 66.667% 100%; }
-  58.33% { background-position: 33.333% 0; }
-  66.67% { background-position: 0 100%; }
-  75% { background-position: 100% 0; }
-  83.33% { background-position: 66.667% 0; }
-  91.67% { background-position: 33.333% 100%; }
-}
+/* Winky de cuerpo entero: los cuadros los pinta winky-film.tsx */
+.winky-figure { aspect-ratio: 280 / 264; flex: none; display: block; }
+.winky-film { width: 100%; height: 100%; display: block; }
 
 /* Winky avisa al equipo */
 @keyframes winky-in { from { opacity: 0; transform: translateY(70px) scale(.8); } }
-@media (prefers-reduced-motion: reduce) { .winky-figure, .winky-figure.is-talking { animation: none; } }
 .staff-row-buttons { align-items: center; }
 .staff-row-buttons button.is-danger { color: #a30d22; }
 .staff-row-buttons button.is-danger:hover { background: #fdecee; color: #8f0a1c; }
@@ -2489,7 +2471,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .winky-runner.is-salta { --strip: url("/winky/salta.webp"); --shape: 440 / 413; --size: 300px; --wide: 62vw; --beat: calc(var(--run) * .28); --path: winky-leap; }
 .winky-runner.is-gira { --strip: url("/winky/gira.webp"); --shape: 440 / 426; --size: 300px; --wide: 62vw; --beat: .72s; --path: winky-roll; --ease: cubic-bezier(.2, .6, .3, 1); --pivot: 50% 50%; }
 .winky-runner.is-paracaidas { --strip: url("/winky/paracaidas.webp"); --shape: 440 / 602; --size: 330px; --wide: 66vw; --beat: 1s; --path: winky-float; --ease: ease-out; --pivot: 50% 0; }
-.winky-runner.is-moto { --strip: url("/winky/moto.webp"); --shape: 560 / 447; --size: 440px; --beat: .32s; --path: winky-moto; --pivot: 34% 92%; }
+.winky-runner.is-moto { --shape: 400 / 318; --size: 470px; --wide: 88vw; --path: winky-moto; --pivot: 40% 92%; }
 .winky-runner.is-carro { --strip: url("/winky/carro.webp"); --shape: 560 / 405; --size: 480px; --wide: 86vw; --path: winky-stunt; --pivot: 30% 90%; --steps: winky-driver var(--run) steps(1) both; animation: winky-stunt var(--run) linear both, winky-engine .11s linear infinite; }
 .winky-runner.is-palito { --strip: url("/winky/palito.webp"); --shape: 440 / 612; --size: 340px; --wide: 66vw; --beat: 1.2s; --path: winky-vendor; --pivot: 50% 95%; }
 /* La camioneta de la chatarra se va desbaratando: avanza a tirones, se ahoga y vuelve a arrancar. */
@@ -2843,21 +2825,8 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 @media (max-width: 760px) { .promo-ticker { font-size: 13px; } .promo-ticker-half { height: 36px; } }
 
 /* Winky en la esquina: saluda con la patita, mueve la cabecita y parpadea */
-.winky-button .is-waving { width: 128px; filter: drop-shadow(0 6px 10px #0000003d); transform-origin: 55% 100%; animation: winky-wave 6s steps(1) infinite, winky-sway 3s ease-in-out infinite; }
-.winky-button:hover .is-waving, .winky-button:focus-visible .is-waving { animation: winky-happy 1.2s steps(1) infinite, winky-sway 1.2s ease-in-out infinite; }
-@keyframes winky-wave {
-  0% { background-position: 0 100%; }
-  8% { background-position: 33.333% 0; }
-  13%, 23%, 33%, 43% { background-position: 100% 0; }
-  18%, 28%, 38% { background-position: 33.333% 0; }
-  48% { background-position: 0 100%; }
-  60%, 66% { background-position: 100% 100%; }
-  63%, 69% { background-position: 0 100%; }
-  80% { background-position: 66.667% 100%; }
-  90% { background-position: 0 100%; }
-  96% { background-position: 100% 100%; }
-}
-@keyframes winky-happy { 0% { background-position: 33.333% 100%; } 25% { background-position: 100% 0; } 50% { background-position: 33.333% 0; } 75% { background-position: 100% 0; } }
+.winky-button .is-waving { width: 128px; filter: drop-shadow(0 6px 10px #0000003d); transform-origin: 55% 100%; animation: winky-sway 3s ease-in-out infinite; }
+.winky-button:hover .is-waving, .winky-button:focus-visible .is-waving { animation-duration: 1.2s; }
 @keyframes winky-sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(3deg) translateY(-3px); } }
 @media (max-width: 760px) { .winky-button .is-waving { width: 96px; } }
 @media (prefers-reduced-motion: reduce) { .winky-button .is-waving { animation: none; } }
@@ -3616,40 +3585,16 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 /* La guagua: el mismo camino de la camioneta, más repleta. */
 .winky-runner.is-guagua { --strip: url("/winky/guagua.webp"); --shape: 560 / 448; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 45% 92%; animation: winky-jalopy var(--run) linear both, winky-rattle .13s linear infinite; }
 /* El violín: baja despacio, con todo el drama. */
-.winky-runner.is-violin { --strip: url("/winky/violin.webp"); --shape: 440 / 493; --size: 390px; --wide: 74vw; --beat: 2.8s; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
-@keyframes winky-serenade {
-  0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
-  10% { opacity: 1; transform: translate(-50%, -50%); }
-  22% { transform: translate(-53%, -50%) rotate(-5deg); }
-  36% { transform: translate(-47%, -50%) rotate(5deg); }
-  50% { transform: translate(-53%, -50%) rotate(-5deg); }
-  64% { transform: translate(-47%, -50%) rotate(5deg); }
-  78% { transform: translate(-50%, -50%) scale(1.06); }
-  92% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
-}
+.winky-runner.is-violin { --shape: 380 / 366; --size: 440px; --wide: 84vw; --pivot: 50% 96%; animation: winky-serenade var(--run) ease-in-out both; }
 .winky-stage:has(.is-violin)::before { content: ""; position: absolute; inset: 0; background: radial-gradient(46% 60% at 50% 42%, #7da2ff4d, transparent 72%); pointer-events: none; }
 .winky-stage:has(.is-violin) section { position: relative; z-index: 1; }
 /* La celebración: brinca, y revientan los fuegos artificiales. */
-.winky-runner.is-fiesta { --strip: url("/winky/fiesta.webp"); --shape: 440 / 503; --size: 400px; --wide: 74vw; --beat: 1.2s; --pivot: 50% 96%; animation: winky-party var(--run) linear both; }
-@keyframes winky-party {
-  0% { transform: translate(-50%, 80vh) scale(.7); }
-  7% { transform: translate(-50%, -78%) scale(1.05); }
-  11% { transform: translate(-50%, -46%) scale(1.08, .9); }
-  15%, 31%, 47%, 63%, 79% { transform: translate(-50%, -50%) rotate(-3deg); }
-  20%, 52%, 84% { transform: translate(-56%, -72%) rotate(-7deg); }
-  25%, 41%, 57%, 73% { transform: translate(-50%, -48%) scale(1.06, .93); }
-  36%, 68% { transform: translate(-44%, -72%) rotate(7deg); }
-  90% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
-}
+.winky-runner.is-fiesta { --shape: 330 / 406; --size: 400px; --wide: 76vw; --pivot: 50% 96%; animation: winky-party var(--run) linear both; }
 /* En la tienda no sale ningún cuadro: se queda tocando y, al dar el mensaje, mueve la boca. */
 .winky-stage.is-sad { cursor: pointer; background: #050a1fd9; }
-.is-sad .winky-runner.is-violin { --size: 460px; --wide: 86vw; animation: winky-drop-in .9s ease-out both, winky-sway 3.2s ease-in-out .9s infinite; }
-.is-sad.is-telling .winky-runner.is-violin { --steps: winky-wail .46s steps(1) infinite; }
+.is-sad .winky-runner.is-violin { --size: 520px; --wide: 94vw; animation: winky-drop-in .9s ease-out both; }
 @keyframes winky-drop-in { from { opacity: 0; transform: translate(-50%, 10%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes winky-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
-@keyframes winky-wail { 0% { transform: translateX(-50%); } 50% { transform: translateX(-75%); } }
 .winky-stage.is-party { background: radial-gradient(70% 60% at 50% 45%, #1b2f8fcc, #07071af2); cursor: pointer; }
 .winky-stage:is(.is-party, .is-sad) > strong { position: absolute; left: 50%; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom))); width: max-content; max-width: calc(100vw - 32px); padding: 16px 28px; border-radius: 999px; background: linear-gradient(100deg, #e5122d, #7a1bff 52%, #1e6bff); box-shadow: 0 0 40px #7a1bff99; color: #fff; font-size: clamp(20px, 5vw, 30px); text-align: center; translate: -50% 0; animation: winky-late-in .5s cubic-bezier(.3, 1.5, .5, 1) .9s both; }
 .winky-stage.is-sad > strong { width: min(620px, calc(100vw - 32px)); border-radius: 24px; background: #16255ecc; box-shadow: none; font-size: 20px; animation-delay: 0s; }
@@ -3714,20 +3659,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
 }
 /* Con el megáfono: entra dando zancadas y pregona, estirándose con cada grito. */
-.winky-runner.is-megafono { --strip: url("/winky/megafono.webp"); --shape: 534 / 515; --size: 520px; --wide: 90vw; --beat: 1.2s; --pivot: 40% 96%; --steps: winky-crier-poses var(--run) steps(1) both; animation: winky-crier var(--run) linear both; }
-@keyframes winky-crier-poses { 0%, 12% { transform: translateX(-25%); } 6% { transform: translateX(0); } 18%, 42%, 60% { transform: translateX(-50%); } 23%, 47%, 65% { transform: translateX(-75%); } 80%, 100% { transform: translateX(0); } }
-@keyframes winky-crier {
-  0% { transform: translate(calc(-50vw - 110%), -50%); }
-  6% { transform: translate(calc(-32vw - 85%), -55%) rotate(-4deg); }
-  12% { transform: translate(calc(-12vw - 62%), -50%) rotate(3deg); }
-  18%, 42%, 60% { transform: translate(-54%, -50%) rotate(-5deg) scale(.97); }
-  23%, 47%, 65% { transform: translate(-46%, -51%) rotate(4deg) scale(1.09); }
-  27%, 33%, 39%, 51%, 57%, 69%, 75% { transform: translate(-47%, -50%) rotate(3deg) scale(1.05); }
-  30%, 36%, 54%, 72% { transform: translate(-46%, -51%) rotate(4deg) scale(1.08); }
-  82% { transform: translate(-50%, -50%); }
-  91% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
-}
+.winky-runner.is-megafono { --shape: 370 / 376; --size: 480px; --wide: 90vw; --pivot: 45% 96%; animation: winky-shoulder var(--run) linear both; }
 /* Ajustes de inventario */
 .staff-list li.adjust-row { display: grid; justify-content: stretch; gap: 12px; }
 .adjust-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -3739,39 +3671,41 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .adjust-more { color: #17803d; font-weight: 700; }
 .adjust-less { color: #a30d22; font-weight: 700; }
 /* Cantando «Dame hombro»: llega bailando y mueve un hombro y después el otro. */
-.winky-runner.is-hombro { --strip: url("/winky/hombro.webp"); --shape: 440 / 590; --size: 340px; --wide: 66vw; --beat: 1s; --pivot: 48% 96%; --steps: winky-shoulder-poses var(--run) steps(1) both; animation: winky-shoulder var(--run) linear both; }
-@keyframes winky-shoulder-poses { 0%, 8%, 16%, 24%, 32%, 40%, 72%, 80% { transform: translateX(0); } 4%, 12%, 20%, 28%, 36%, 44%, 76%, 84% { transform: translateX(-25%); } 48% { transform: translateX(-50%); } 88%, 100% { transform: translateX(-75%); } }
+.winky-runner.is-hombro { --shape: 342 / 450; --size: 360px; --wide: 68vw; --pivot: 48% 96%; animation: winky-shoulder var(--run) linear both; }
+/* El cuerpo ya se mueve en la película: aquí solo entra y se va. */
+@keyframes winky-serenade {
+  0% { opacity: 0; transform: translate(-50%, 10%) scale(.9); }
+  10%, 92% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
+}
+@keyframes winky-party {
+  0% { transform: translate(-50%, 80vh) scale(.7); }
+  8% { transform: translate(-50%, -62%) scale(1.04); }
+  13% { transform: translate(-50%, -48%) scale(1.05, .94); }
+  17%, 90% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -140%) scale(.7); }
+}
+@keyframes winky-year {
+  0% { transform: translate(-50%, calc(-55% - 90vh)); animation-timing-function: ease-in; }
+  7%, 90% { opacity: 1; transform: translate(-50%, -55%); }
+  100% { opacity: 0; transform: translate(-50%, -66%) scale(.8); }
+}
 @keyframes winky-shoulder {
-  0% { transform: translate(calc(-50vw - 110%), -50%); }
-  7% { transform: translate(calc(-28vw - 80%), -54%) rotate(-5deg); }
-  14% { transform: translate(calc(-10vw - 60%), -50%) rotate(5deg); }
-  20%, 28%, 36%, 72%, 80% { transform: translate(-54%, -50%) rotate(-6deg) skewX(6deg); }
-  24%, 32%, 40%, 76%, 84% { transform: translate(-46%, -52%) rotate(6deg) skewX(-6deg); }
-  48%, 66% { transform: translate(-50%, -50%) scale(1.06); }
-  54%, 60% { transform: translate(-50%, -53%) rotate(-3deg) scale(1.1); }
-  88% { transform: translate(-50%, -50%) scale(1.08); }
-  92% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+  0% { transform: translate(calc(-50vw - 110%), -50%); animation-timing-function: ease-out; }
+  12%, 86% { transform: translate(-50%, -50%); }
+  92% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; }
   100% { transform: translate(-50%, -62%) scale(.8); opacity: 0; }
 }
 /* Feliz Año Nuevo 2027: llega saltando entre confeti, sopla la corneta y abre los brazos. */
-.winky-runner.is-anonuevo { --strip: url("/winky/anonuevo.webp"); --shape: 516 / 602; --size: 400px; --wide: 76vw; --beat: 1.2s; --pivot: 50% 96%; --steps: winky-year-poses var(--run) steps(1) both; animation: winky-year var(--run) linear both; }
-@keyframes winky-year-poses { 0%, 26%, 62% { transform: translateX(0); } 13%, 36% { transform: translateX(-50%); } 48% { transform: translateX(-25%); } 71%, 100% { transform: translateX(-75%); } }
-@keyframes winky-year {
-  0% { transform: translate(-50%, calc(-50% - 90vh)) rotate(-14deg); }
-  9% { transform: translate(-50%, -44%) scale(1.08, .9); }
-  14% { transform: translate(-50%, -62%) rotate(6deg); }
-  19%, 29%, 41% { transform: translate(-50%, -48%) scale(1.04, .95); }
-  24% { transform: translate(-54%, -66%) rotate(-7deg); }
-  35% { transform: translate(-46%, -64%) rotate(7deg); }
-  46%, 52%, 58% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.05); }
-  49%, 55% { transform: translate(-50%, -52%) rotate(4deg) scale(1.09); }
-  64% { transform: translate(-50%, -68%) rotate(-4deg); }
-  70% { transform: translate(-50%, -48%) scale(1.06, .94); }
-  78%, 90% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
-  100% { opacity: 0; transform: translate(-50%, -60%) scale(.8); }
-}
+.winky-runner.is-anonuevo { --shape: 330 / 492; --size: 460px; --wide: 90vw; --pivot: 50% 98%; animation: winky-year var(--run) linear both; }
 .confetti { position: fixed; z-index: 75; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .new-year-sign { position: fixed; z-index: 71; top: max(4vh, env(safe-area-inset-top)); left: 0; right: 0; pointer-events: none; background: linear-gradient(100deg, #b8860b, #fff3c4 28%, #ffd24a 45%, #fff 55%, #ffd24a 68%, #b8860b); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px #ffb800a6); font-family: "Playfair Display", Georgia, serif; font-size: clamp(76px, 19vw, 190px); font-weight: 800; line-height: 1; letter-spacing: .04em; text-align: center; animation: new-year-sign var(--run) ease-out both, new-year-shine 2.2s linear infinite; }
 @keyframes new-year-sign { 0%, 8% { opacity: 0; transform: scale(.3) rotate(-8deg); } 16% { opacity: 1; transform: scale(1.14); } 21%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-40px); } }
 @keyframes new-year-shine { from { background-position: 200% 0; } to { background-position: -20% 0; } }
 .winky-stage.is-speaking .new-year-sign { animation-play-state: paused, running; }
+/* Un comprobante que ya se había usado */
+.used-payment { padding: 18px; display: grid; justify-items: start; gap: 10px; border: 2px solid #c81e33; border-radius: 18px; background: #fff1f2; color: #5d0713; }
+.used-payment strong { font-size: 18px; }
+.used-payment p { margin: 0; line-height: 1.45; }
+.used-payment .is-whatsapp { width: 100%; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: linear-gradient(120deg, #0b7a3e, #12a150); color: #fff; font-weight: 700; text-align: center; text-decoration: none; }
+.staff-app .repeated-photo, .staff-app .expense-form > .staff-error { margin: 12px 0 0; padding: 14px 16px; border: 2px solid #c81e33; border-radius: 14px; background: #fff1f2; color: #8f0a1c; font-size: 16px; font-weight: 600; line-height: 1.45; }

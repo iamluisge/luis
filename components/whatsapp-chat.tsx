@@ -43,7 +43,7 @@ export function WhatsAppChat({ product, articles, onSee, onPhoto, onAccount, lan
         : (
           <button ref={buttonRef} className="winky-button" type="button" aria-label={t("Pregúntale a Winky")} onClick={() => setOpen(true)}>
             <span>{t("Pregúntale a Winky")}</span>
-            <WinkyFigure className="is-waving" talking={false} />
+            <WinkyFigure className="is-waving" talking={false} quiet />
           </button>
         )}
     </div>

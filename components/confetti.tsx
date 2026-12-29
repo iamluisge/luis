@@ -3,19 +3,18 @@
 import { useEffect, useRef } from "react";
 
 const colors = ["#ffd24a", "#fff3c4", "#e5122d", "#22c7e8", "#b06bff", "#3ddc84", "#ff7ac6"];
-/** Cuánto tiempo sigue saliendo; lo que ya va cayendo termina de caer. */
-const pourMs = 14_000;
+/** Cuándo hala Winky el lanzador en su película de Año Nuevo. */
+const yearPops = [900, 2400];
 
-/** Cuándo hala Winky el lanzador: va con las poses de "winky-year" en globals.css. */
-const pops = [1000, 2400];
-
-/** Sale del lanzador cuando Winky lo hala y cae desde arriba por la pantalla completa, por encima de todo y sin estorbar a los botones. */
-function Confetti() {
+/** Revienta donde está Winky en cada "pops" y cae desde arriba por la pantalla completa, por encima de todo y sin estorbar a los botones. "pourMs": cuánto tiempo sigue saliendo; lo que ya va cayendo termina de caer. */
+export function Confetti({ pops, pourMs }: { pops: number[]; pourMs: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const timing = useRef({ pops, pourMs });
   useEffect(() => {
     const canvas = ref.current;
     const pen = canvas?.getContext("2d");
-    if (!canvas || !pen) return;
+    if (!canvas || !pen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const { pops, pourMs } = timing.current;
     const scale = Math.min(2, window.devicePixelRatio || 1);
     let width = 0;
     let height = 0;
@@ -30,11 +29,11 @@ function Confetti() {
     type Piece = { x: number; y: number; dx: number; dy: number; size: number; color: string; turn: number; spin: number; sway: number; round: boolean };
     const piece = (x: number, y: number, dx: number, dy: number): Piece => ({ x, y, dx, dy, size: 6 + Math.random() * 8, color: colors[Math.floor(Math.random() * colors.length)], turn: Math.random() * 7, spin: (Math.random() - .5) * 9, sway: Math.random() * 7, round: Math.random() < .2 });
     let pieces: Piece[] = [];
-    /** La boca del lanzador, donde esté Winky en ese momento. */
+    /** La boca del lanzador, o la misma Winky, donde esté en ese momento. */
     const burst = () => {
-      const winky = document.querySelector(".winky-stage .winky-runner.is-anonuevo")?.getBoundingClientRect();
-      const x = winky ? winky.left + winky.width * .74 : width / 2;
-      const y = winky ? winky.top + winky.height * .22 : height / 2;
+      const winky = document.querySelector(".winky-stage .winky-runner")?.getBoundingClientRect();
+      const x = winky ? winky.left + winky.width * .33 : width / 2;
+      const y = winky ? winky.top + winky.height * .5 : height / 2;
       for (let index = 0; index < 170; index += 1) {
         const angle = -Math.PI / 2 + (Math.random() - .5) * 2.2;
         const force = (.35 + Math.random() * .95) * Math.max(width, height);
@@ -81,5 +80,5 @@ function Confetti() {
 
 /** Lo que acompaña a Winky al felicitar el Año Nuevo: el 2027 dorado y el confeti. */
 export default function YearParty() {
-  return <><strong className="new-year-sign" aria-hidden="true">2027</strong><Confetti /></>;
+  return <><strong className="new-year-sign" aria-hidden="true">2027</strong><Confetti pops={yearPops} pourMs={14_000} /></>;
 }

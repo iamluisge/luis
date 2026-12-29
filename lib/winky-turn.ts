@@ -1,3 +1,5 @@
+import { filmImage } from "@/lib/winky-films";
+
 /** Quién tiene el turno: mientras la bienvenida se decide, espera la voz o está hablando, Winky no sale de ninguna otra forma. */
 const greeting = new Set<"deciding" | "shown">();
 export const greetingTurn = (reason: "deciding" | "shown", busy: boolean) => { if (busy) greeting.add(reason); else greeting.delete(reason); };
@@ -17,10 +19,10 @@ export function whenVisible() {
 }
 
 /** El dibujo de Winky pesa: se espera a que esté listo para que no se oiga antes de verse. */
-export function drawingReady(name = "movimientos") {
-  const image = new Image();
-  image.src = `/winky/${name}.webp`;
-  return Promise.race([image.decode().catch((error: unknown) => console.warn("No se pudo preparar el dibujo de Winky.", error)), wait(6000)]);
+export function drawingReady() {
+  // El de hablar se va bajando a la vez, sin esperarlo.
+  filmImage("habla").catch(() => {});
+  return Promise.race([filmImage("reposo").catch((error: unknown) => console.warn("No se pudo preparar el dibujo de Winky.", error)), wait(6000)]);
 }
 
 /** Espera a que la bienvenida termine del todo, y deja un respiro antes de que salga lo siguiente. */

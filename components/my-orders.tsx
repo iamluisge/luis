@@ -9,7 +9,8 @@ import ReturnForm from "@/components/return-form";
 import { longDay } from "@/lib/calendar";
 import type { Translate } from "@/lib/i18n";
 import { dueOf, invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
-import { uploadVoucher } from "@/lib/payments";
+import UsedPayment from "@/components/used-payment";
+import { uploadNewVoucher, usedVoucher } from "@/lib/payments";
 import { changeText, mergeChanges, type OrderChange } from "@/lib/receipt";
 import { returnDays, returnKinds, type ReturnRequest } from "@/lib/returns";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -85,10 +86,10 @@ function ResendPayment({ order, onSent, t }: { order: MyOrder; onSent: () => voi
     setBusy(true);
     setErrorMessage("");
     try {
-      const { error } = await getSupabaseBrowserClient()!.rpc("submit_payment", { p_order: order.id, p_voucher: await uploadVoucher(voucher) });
+      const { error } = await getSupabaseBrowserClient()!.rpc("submit_payment", { p_order: order.id, p_voucher: await uploadNewVoucher(voucher, Number(order.transfer_amount)) });
       if (error) {
         console.error("No se pudo enviar el pago.", error);
-        setErrorMessage(error.message.includes("PAYMENT_EXPIRED") ? "El plazo de 24 horas venció y el pedido se anuló." : "No se pudo enviar el pago. Inténtalo otra vez.");
+        setErrorMessage(error.message.includes("VOUCHER_USED") ? usedVoucher : error.message.includes("PAYMENT_EXPIRED") ? "El plazo de 24 horas venció y el pedido se anuló." : "No se pudo enviar el pago. Inténtalo otra vez.");
         return;
       }
       onSent();
@@ -105,7 +106,7 @@ function ResendPayment({ order, onSent, t }: { order: MyOrder; onSent: () => voi
       <p>{t("Envía un comprobante nuevo antes del {date}. Después de esa hora, el pedido se anula automáticamente.", { date: shortDate(order.payment_due_at!) })}</p>
       <BankAccounts amount={money(Number(order.transfer_amount))} t={t} />
       <VoucherField onChange={setVoucher} t={t} />
-      {errorMessage && <p className="cart-price-note is-error" role="alert">{t(errorMessage)}</p>}
+      {errorMessage === usedVoucher ? <UsedPayment order={order.number} t={t} /> : errorMessage && <p className="cart-price-note is-error" role="alert">{t(errorMessage)}</p>}
       <div className="staff-form-buttons">
         <button className="staff-button" type="submit" disabled={busy}>{t(busy ? "Enviando…" : "Enviar pago")}</button>
         {phone && <a className="staff-button is-light" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer">{t("Contactar a la tienda")}</a>}

@@ -1,11 +1,14 @@
+import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { categories, type Category } from "@/app/data/products";
 import type { OfferKind } from "@/lib/offers";
+import { checkUploaded, repeatedText } from "@/lib/product-prints";
 import { isSeason } from "@/lib/seasons";
 import { isGender } from "@/lib/store-sections";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -238,6 +241,19 @@ export async function POST(request: NextRequest) {
   }
 
   if (imageCounts.size !== allowedColors.size) return jsonError("Cada color o diseño debe tener al menos una foto.", 400);
+
+  // La misma imagen no puede estar en dos productos.
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (serviceKey) {
+    try {
+      const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+      const [repeated] = await checkUploaded(service, imageRows.map((image) => image.storagePath), id);
+      if (repeated) return jsonError(repeatedText(repeated), 409);
+    } catch (cause) {
+      console.error("No se pudo comprobar si las fotos están en otro producto.", cause);
+      return jsonError("No se pudo comprobar si las fotos ya están en otro producto. Inténtalo otra vez.", 503);
+    }
+  }
 
   const { data, error } = await client.rpc("admin_create_inventory_product", {
     p_product: {

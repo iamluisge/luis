@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type AuthError } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { provinces, zones } from "@/lib/dominican-republic";
 import { emailAddress, hasEmail } from "@/lib/email";
@@ -13,6 +13,14 @@ export const maxDuration = 30;
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (value: unknown) => typeof value === "string" ? value.trim().slice(0, 300) : "";
 const answer = (body: Record<string, unknown>, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+/** Por qué no se aceptó el correo o la contraseña. */
+function refused(error: AuthError) {
+  if (error.code === "email_exists") return answer({ state: "taken" });
+  if (error.code === "weak_password") return answer({ state: "password" });
+  if (error.code === "email_address_invalid" || error.code === "validation_failed") return answer({ state: "email" });
+  throw error;
+}
 
 /** Recupera la cuenta de quien solo se acuerda de su teléfono. "phone": manda el código. "id" y "code": lo comprueba. Con "data" además, guarda los datos nuevos y el acceso. */
 export async function POST(request: Request) {
@@ -54,15 +62,23 @@ export async function POST(request: Request) {
     const { data, error } = await client.rpc("save_phone_recovery", { p_id: recovery, p_code: code, p_email: email, p_data: person });
     if (error) throw error;
     const saved = data as { state: string; account?: string; phone?: string; email?: string };
+    const access = { email, password, email_confirm: true, user_metadata: { ...person, full_name: `${person.first_name} ${person.last_name}`, phone: saved.phone } };
+    if (saved.state === "fresh") {
+      // El número es de alguien del equipo: su cuenta del panel no se toca, y aquí se le abre una de cliente aparte.
+      const { data: made, error: madeError } = await client.auth.admin.createUser(access);
+      if (madeError) return refused(madeError);
+      const { data: opened, error: openError } = await client.rpc("open_fresh_account", { p_id: recovery, p_code: code, p_account: made.user.id });
+      if (openError || !opened) {
+        // A medias no se queda: si no, ese teléfono y ese correo saldrían ocupados al intentarlo otra vez.
+        await client.auth.admin.deleteUser(made.user.id);
+        throw openError ?? new Error("La cuenta nueva no quedó con su teléfono.");
+      }
+      return answer({ state: "saved" });
+    }
     if (saved.state !== "saved" || !saved.account) return answer({ state: saved.state });
     // Su WhatsApp ya probó que la cuenta es suya. Al cambiar la contraseña se cierran las sesiones que estuvieran abiertas.
-    const { error: accessError } = await client.auth.admin.updateUserById(saved.account, { email, password, email_confirm: true, user_metadata: { ...person, full_name: `${person.first_name} ${person.last_name}`, phone: saved.phone } });
-    if (accessError) {
-      if (accessError.code === "email_exists") return answer({ state: "taken" });
-      if (accessError.code === "weak_password") return answer({ state: "password" });
-      if (accessError.code === "email_address_invalid" || accessError.code === "validation_failed") return answer({ state: "email" });
-      throw accessError;
-    }
+    const { error: accessError } = await client.auth.admin.updateUserById(saved.account, access);
+    if (accessError) return refused(accessError);
     const { error: closeError } = await client.rpc("close_phone_recovery", { p_id: recovery });
     if (closeError) console.error("No se pudo cerrar la recuperación de una cuenta.", closeError);
     // Al correo de antes se le avisa, por si no fue su dueño quien lo cambió.

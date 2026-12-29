@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import ProofPhoto from "@/components/proof-photo";
 import { money, shortDate } from "@/lib/orders";
-import { uploadProof } from "@/lib/payments";
+import { repeatedReceipt, uploadReceipt } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type DeliveryExpense = { id: string; driver: string; category: string; note: string | null; amount: number; photo_path: string; status: "pending" | "approved" | "rejected"; reason: string | null; created_at: string };
@@ -32,7 +32,7 @@ export function NewDeliveryExpense({ onSaved }: { onSaved: (text: string) => voi
     setBusy(true);
     setErrorMessage("");
     try {
-      const { error } = await supabase.rpc("submit_delivery_expense", { p_category: category, p_amount: Number(amount), p_note: note, p_photo: await uploadProof(photo) });
+      const { error } = await supabase.rpc("submit_delivery_expense", { p_category: category, p_amount: Number(amount), p_note: note, p_photo: await uploadReceipt(photo, Number(amount)) });
       if (error) throw error;
       setOpen(false);
       setAmount("");
@@ -41,7 +41,7 @@ export function NewDeliveryExpense({ onSaved }: { onSaved: (text: string) => voi
       onSaved("Recibo enviado. Cuando administración lo apruebe, se resta de lo que debes entregar.");
     } catch (error) {
       console.error("No se pudo enviar el recibo.", error);
-      setErrorMessage((error as { code?: string })?.code === "PGRST202" ? missingStep : "No se pudo enviar el recibo. Revisa tu conexión e inténtalo otra vez.");
+      setErrorMessage(repeatedReceipt(error, "Este recibo") || ((error as { code?: string })?.code === "PGRST202" ? missingStep : "No se pudo enviar el recibo. Revisa tu conexión e inténtalo otra vez."));
     } finally {
       setBusy(false);
     }
@@ -55,7 +55,7 @@ export function NewDeliveryExpense({ onSaved }: { onSaved: (text: string) => voi
       <label className="staff-field">{category === "Otro" ? "¿Qué compraste?" : "Nota (opcional)"}<input maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       <label className="staff-field">Foto del recibo<input type="file" accept="image/*" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /></label>
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-      <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar recibo"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setOpen(false); }}>Cancelar</button></div>
+      <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Revisando y enviando…" : "Enviar recibo"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setOpen(false); }}>Cancelar</button></div>
     </form>
   );
 }

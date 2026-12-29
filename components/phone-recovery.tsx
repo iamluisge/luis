@@ -6,7 +6,7 @@ import type { Translate } from "@/lib/i18n";
 
 /** Lo que ya estaba guardado en la cuenta. Solo llega con el código correcto. */
 export type SavedData = { email: string | null } & Partial<Record<"full_name" | "first_name" | "last_name" | "province" | "municipality" | "sector" | "address", string | null>>;
-export type Recovery = { id: string; code: string; phone: string; saved: SavedData };
+export type Recovery = { id: string; code: string; phone: string; /** El número es de alguien del equipo: abre una cuenta de cliente aparte. */ fresh?: true; saved: SavedData };
 
 const store = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") ?? "";
 const unavailable = "No pudimos enviarte el código ahora mismo. Inténtalo otra vez en un momento.";
@@ -22,7 +22,7 @@ export const recoveryProblems: Record<string, string> = {
   data: "Completa todos los datos marcados con asterisco.",
 };
 
-type Answer = { state: string; id?: string; wait?: number; undelivered?: true; saved?: SavedData };
+type Answer = { state: string; id?: string; wait?: number; undelivered?: true; fresh?: true; saved?: SavedData };
 export async function askRecovery(body: Record<string, unknown>): Promise<Answer> {
   const response = await fetch("/api/phone-recovery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return await response?.json().catch(() => null) ?? { state: "failed" };
@@ -68,9 +68,9 @@ export default function PhoneRecovery({ phone, onPassed, onCancel, t }: { phone:
     setBusy(true);
     setProblem("");
     setResent(false);
-    const { state, saved } = await askRecovery({ id: check.id, code: typed });
+    const { state, saved, fresh } = await askRecovery({ id: check.id, code: typed });
     setBusy(false);
-    if (state === "passed" && saved) return onPassed({ id: check.id, code: typed, phone, saved });
+    if (state === "passed" && saved) return onPassed({ id: check.id, code: typed, phone, fresh, saved });
     setCode("");
     if (state === "expired") setLeft(0);
     setProblem(recoveryProblems[state] ?? "No pudimos comprobar el código. Inténtalo otra vez.");

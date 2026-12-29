@@ -3,7 +3,7 @@
 import BankAccounts from "@/components/bank-accounts";
 import { AddressFields, type AddressForm } from "@/components/customer-fields";
 import type { Translate } from "@/lib/i18n";
-import { uploadVoucher } from "@/lib/payments";
+import { uploadNewVoucher } from "@/lib/payments";
 
 export type DeliveryForm = {
   method: "" | "delivery" | "agency";
@@ -27,7 +27,7 @@ export async function checkoutData({ method, payment, transfer, voucher }: Deliv
   if (due === 0) return { method, payment: method === "agency" ? "transfer" : "cash" };
   if (method !== "agency") return { method, payment, transfer: payment === "mixed" ? Number(transfer) : null };
   if (!voucher) throw new Error("Agrega la foto del comprobante de la transferencia.");
-  return { method, payment: "transfer", voucher: await uploadVoucher(voucher) };
+  return { method, payment: "transfer", voucher: await uploadNewVoucher(voucher, due) };
 }
 
 export function VoucherField({ onChange, t }: { onChange: (voucher: File | null) => void; t: Translate }) {

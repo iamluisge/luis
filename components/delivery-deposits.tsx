@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import ProofPhoto from "@/components/proof-photo";
 import { money, shortDate } from "@/lib/orders";
-import { uploadProof } from "@/lib/payments";
+import { repeatedReceipt, uploadReceipt } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type DeliveryDeposit = { id: string; driver: string; note: string | null; amount: number; photo_path: string; status: "pending" | "approved" | "rejected"; reason: string | null; reviewed_by: string | null; settled: boolean; created_at: string };
@@ -29,7 +29,7 @@ export function NewDeliveryDeposit({ onSaved }: { onSaved: (text: string) => voi
     setBusy(true);
     setErrorMessage("");
     try {
-      const { error } = await supabase.rpc("submit_delivery_deposit", { p_amount: Number(amount), p_note: note, p_photo: await uploadProof(photo) });
+      const { error } = await supabase.rpc("submit_delivery_deposit", { p_amount: Number(amount), p_note: note, p_photo: await uploadReceipt(photo, Number(amount)) });
       if (error) throw error;
       setOpen(false);
       setAmount("");
@@ -38,7 +38,7 @@ export function NewDeliveryDeposit({ onSaved }: { onSaved: (text: string) => voi
       onSaved("Depósito enviado. Cuando administración lo confirme, se resta de lo que debes entregar.");
     } catch (error) {
       console.error("No se pudo enviar el depósito.", error);
-      setErrorMessage((error as { code?: string })?.code === "PGRST202" ? missingStep : "No se pudo enviar el depósito. Revisa tu conexión e inténtalo otra vez.");
+      setErrorMessage(repeatedReceipt(error, "Este depósito") || ((error as { code?: string })?.code === "PGRST202" ? missingStep : "No se pudo enviar el depósito. Revisa tu conexión e inténtalo otra vez."));
     } finally {
       setBusy(false);
     }
@@ -51,7 +51,7 @@ export function NewDeliveryDeposit({ onSaved }: { onSaved: (text: string) => voi
       <label className="staff-field">Banco o nota (opcional)<input maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       <label className="staff-field">Foto del depósito<input type="file" accept="image/*" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /></label>
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-      <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar depósito"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setOpen(false); }}>Cancelar</button></div>
+      <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Revisando y enviando…" : "Enviar depósito"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setOpen(false); }}>Cancelar</button></div>
     </form>
   );
 }
