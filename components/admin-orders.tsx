@@ -510,10 +510,13 @@ export default function AdminOrders() {
         {canSelect && visible.length > 0 && (
           <div className={`order-selection order-bulk${chosen.length > 0 ? " is-on" : ""}`}>
             <label><input type="checkbox" checked={chosen.length === visible.length} ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && chosen.length < visible.length; }} onChange={(event) => toggle(visible.map((order) => order.id), event.target.checked)} />{chosen.length === 0 ? `Seleccionar todos (${visible.length})` : <strong>{chosen.length} {chosen.length === 1 ? "elegido" : "elegidos"} · {money(chosen.reduce((total, order) => total + Number(order.total), 0))}</strong>}</label>
+            {chosen.length === 0 && canPack && status === "confirmed" && (
+              <div><button className="staff-button" type="button" disabled={busy} onClick={() => { if (visible.length <= 3 || window.confirm(`¿Imprimir ${visible.length} pre-facturas? Esos pedidos pasan a Recolectando.`)) void printSlips(visible); }}>{visible.length === 1 ? "Imprimir la pre-factura" : `Imprimir las ${visible.length} pre-facturas`} y recolectar</button></div>
+            )}
             {chosen.length > 0 && (
               <div>
                 {bulk.status && <button className="staff-button" type="button" disabled={busy} onClick={() => { setNotice(""); setErrorMessage(""); setMoving(chosen); }}>Cambiar estado</button>}
-                {bulk.slip && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void printSlips(chosen)}>{chosen.length === 1 ? "Imprimir pre-factura" : `Imprimir las ${chosen.length} pre-facturas`}</button>}
+                {bulk.slip && <button className={`staff-button${bulk.status ? " is-light" : ""}`} type="button" disabled={busy} onClick={() => void printSlips(chosen)}>{chosen.length === 1 ? "Imprimir pre-factura" : `Imprimir las ${chosen.length} pre-facturas`}</button>}
                 {bulk.invoice && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { const list = chosen.filter((order) => order.invoice_number); void logPrint(list, "invoice"); setPrinting({ kind: "slip", orders: list }); }}>{chosen.length === 1 ? "Imprimir factura" : `Imprimir las ${chosen.length} facturas`}</button>}
                 {bulk.sheets && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => reprint(chosen)}>Reimprimir hojas</button>}
                 {bulk.driver && chosen.every((order) => order.delivery_method === "delivery") && (

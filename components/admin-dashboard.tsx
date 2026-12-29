@@ -23,6 +23,7 @@ const quickActions = [
   { label: "Pedidos", hint: "Ver por estado y ruta", href: "/admin/pedidos", icon: "M6 3h12v18H6ZM9 8h6M9 12h6M9 16h4", roles: ["admin", "seller", "packer"] },
   { label: "Clientes por avisar", hint: "Rutas de hoy y apartados", href: "/admin/avisos", icon: "M4 5h16v11H9l-5 4ZM8 9h8M8 12h5", roles: ["admin", "seller"] },
   { label: "Asignar pedidos al delivery", hint: "Por ruta o por pedido", href: "/admin/despacho", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["admin"] },
+  { label: "Imprimir pre-facturas", hint: "Pasan a Recolectando", href: "/admin/pedidos?estado=confirmed", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["packer"] },
   { label: "Reimprimir hojas", hint: "Hojas de embalaje", href: "/admin/hojas", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["packer"] },
   { label: "Mis entregas", hint: "Entregar y cobrar", href: "/admin/entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["delivery"] },
   { label: "Registrar producto", hint: "Fotos, colores y tallas", href: "/admin/productos", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM12 9v6M9 12h6", roles: ["admin"] },
