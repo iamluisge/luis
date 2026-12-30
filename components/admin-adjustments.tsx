@@ -1,14 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BarcodeCamera from "@/components/barcode-camera";
+import ClearProduct, { type ClearableProduct } from "@/components/clear-product";
 import ItemPhoto from "@/components/item-photo";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number; barcode: string | null };
-type Item = Variant & { name: string; option: string };
+type Item = Variant & { productId: string; name: string; option: string };
+type Product = { id: string; name: string; inventory_variants: Variant[]; photos: { url: string }[] };
+const optionOf = (variant: Variant) => [variant.color, variant.design, variant.size].filter(Boolean).join(" · ");
 type Adjustment = { id: number; name: string; option_name: string; previous: number; stock: number; reason: string | null; user_name: string | null; created_at: string };
 
 const reasons = ["Conteo físico", "Dañado", "Perdido o robado", "Se registró mal", "Uso de la tienda", "Otro"];
@@ -20,7 +25,7 @@ const problems: Record<string, string> = {
 };
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-function AdjustRow({ item, onSaved }: { item: Item; onSaved: (stock: number | null) => Promise<void> }) {
+function AdjustRow({ item, onClear, onSaved }: { item: Item; onClear: () => void; onSaved: (stock: number | null) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [stock, setStock] = useState("");
   const [reason, setReason] = useState("");
@@ -60,6 +65,7 @@ function AdjustRow({ item, onSaved }: { item: Item; onSaved: (stock: number | nu
         <span><ItemPhoto variantId={item.id} name={fullName}>{item.name}</ItemPhoto><small>{[item.option, item.barcode].filter(Boolean).join(" · ")}</small></span>
         <span className={`staff-pill${item.stock === 0 ? " is-out" : ""}`}>{item.stock === 1 ? "1 unidad" : `${item.stock} unidades`}</span>
         <button className="staff-button is-light" type="button" aria-expanded={open} onClick={() => { setOpen(!open); setMessage(null); }}>{open ? "Cerrar" : "Ajustar"}</button>
+        <button className="staff-button is-light adjust-clear" type="button" aria-label={`Sacar toda la existencia de ${item.name}`} onClick={onClear}>Sacar todo</button>
       </div>
       {open && (
         <form noValidate onSubmit={(event) => void save(event)}>
@@ -78,7 +84,12 @@ function AdjustRow({ item, onSaved }: { item: Item; onSaved: (stock: number | nu
 /** Corregir la cantidad de cada artículo cuando no es la que hay en la tienda, y ver quién ajustó qué. */
 export default function AdminAdjustments() {
   const isAdmin = useStaff().role === "admin";
+  const [products, setProducts] = useState<Product[]>([]);
   const [items, setItems] = useState<Item[] | null>(null);
+  /** El producto que se va a sacar entero. */
+  const [clearing, setClearing] = useState<string | null>(null);
+  const [scanned, setScanned] = useState<PhotoMatches | null>(null);
+  const [lookupKey, setLookupKey] = useState(0);
   const [past, setPast] = useState<Adjustment[] | null>(null);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(pageSize);
@@ -89,9 +100,10 @@ export default function AdminAdjustments() {
     try {
       const { data } = await getSupabaseBrowserClient()!.auth.getSession();
       const response = await fetch("/api/inventory/products", { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` }, cache: "no-store" });
-      const result = await response.json() as { products?: { name: string; inventory_variants: Variant[] }[]; error?: string };
+      const result = await response.json() as { products?: Product[]; error?: string };
       if (!response.ok || !result.products) throw new Error(result.error ?? `HTTP ${response.status}`);
-      setItems(result.products.flatMap(({ name, inventory_variants: variants }) => variants.map((variant) => ({ ...variant, name, option: [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") })))
+      setProducts(result.products);
+      setItems(result.products.flatMap(({ id: productId, name, inventory_variants: variants }) => variants.map((variant) => ({ ...variant, productId, name, option: optionOf(variant) })))
         .sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true }) || first.option.localeCompare(second.option, "es", { numeric: true })));
     } catch (error) {
       console.error("No se pudo cargar el inventario.", error);
@@ -111,12 +123,39 @@ export default function AdminAdjustments() {
 
   const words = plain(search.trim()).split(/\s+/);
   const visible = (items ?? []).filter((item) => item.barcode === search.trim() || words.every((word) => plain(`${item.name} ${item.option}`).includes(word)));
+  const chosen = products.find(({ id }) => id === clearing);
+  const clearable: ClearableProduct | undefined = chosen && { id: chosen.id, name: chosen.name, photo: chosen.photos[0]?.url ?? null, variants: chosen.inventory_variants.map((variant) => ({ id: variant.id, option: optionOf(variant), stock: variant.stock })) };
+  // Los de la foto, del más al menos parecido.
+  const matches = (scanned?.ids ?? []).flatMap((id) => products.find((product) => product.id === id) ?? []).slice(0, 8);
+  function startClearing(id: string) {
+    setClearing(id);
+    setScanned(null);
+    setLookupKey((current) => current + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   const find = (text: string) => { setSearch(text); setLimit(pageSize); };
 
   return (
     <>
       <div className="staff-heading"><div><h1>Ajustes de inventario</h1><p className="staff-lead">Corrige la cantidad cuando no es la que hay en la tienda.</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {clearable ? <ClearProduct key={clearable.id} product={clearable} reasons={reasons} onClose={() => setClearing(null)} onChanged={() => { void loadItems(); void loadPast(); }} /> : (
+        <section className="staff-card">
+          <h2>Sacar toda la existencia de un producto</h2>
+          <p>Sube o toma su foto para encontrarlo, o búscalo abajo por su nombre y pulsa «Sacar todo». Siempre te pregunta antes de sacarlo.</p>
+          <PhotoLookup key={lookupKey} disabled={!items} onFound={setScanned} />
+          {scanned && matches.length === 0 && <p className="voucher-warning" role="status">No encontramos ese producto ni uno parecido.</p>}
+          {scanned && matches.length > 0 && <p className="voucher-good" role="status">{matches.some(({ id }) => scanned.exactIds.includes(id)) ? "Es este producto. Compruébalo antes de seguir." : "No encontramos el mismo, pero estos se parecen."}</p>}
+          <ul className="clear-matches">
+            {matches.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}>
+              {product.photos[0] && <Image src={product.photos[0].url} alt="" width={160} height={160} />}
+              <strong>{product.name}</strong>
+              <small>{product.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)} disponibles</small>
+              <button className="staff-button" type="button" onClick={() => startClearing(product.id)}>Sacar todo</button>
+            </li>)}
+          </ul>
+        </section>
+      )}
       <section className="staff-card">
         <label className="staff-field">Buscar por nombre o código de barras<input type="search" value={search} onChange={(event) => find(event.target.value)} /></label>
         {camera
@@ -125,7 +164,7 @@ export default function AdminAdjustments() {
         <p><small>Es la cantidad disponible para vender: no cuentes lo que ya está apartado o en un pedido.</small></p>
         {!items && !errorMessage && <p>Cargando…</p>}
         <ul className="staff-list">
-          {visible.slice(0, limit).map((item) => <AdjustRow key={item.id} item={item} onSaved={async (stock) => { if (stock === null) return loadItems(); setItems((current) => current?.map((other) => other.id === item.id ? { ...other, stock } : other) ?? null); await loadPast(); }} />)}
+          {visible.slice(0, limit).map((item) => <AdjustRow key={item.id} item={item} onClear={() => startClearing(item.productId)} onSaved={async (stock) => { if (stock === null) return loadItems(); setItems((current) => current?.map((other) => other.id === item.id ? { ...other, stock } : other) ?? null); await loadPast(); }} />)}
         </ul>
         {items && visible.length === 0 && <p>{items.length === 0 ? "Todavía no hay productos registrados." : "Ningún artículo coincide con la búsqueda."}</p>}
         {visible.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}

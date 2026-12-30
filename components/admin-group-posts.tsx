@@ -185,7 +185,8 @@ export default function AdminGroupPosts() {
     if (!canPost(group)) return setShut(group.key);
     setShut("");
     const usable = targets.map(({ key }) => key);
-    if (!usable.includes(group.key) && usable.length >= maxGroups) return;
+    if (!usable.includes(group.key) && usable.length >= maxGroups) return setErrorMessage(`Puedes elegir hasta ${maxGroups} grupos a la vez. Quita uno para poner otro.`);
+    setErrorMessage("");
     const next = usable.includes(group.key) ? usable.filter((key) => key !== group.key) : [...usable, group.key];
     setWanted(next);
     try { window.localStorage.setItem(groupsKey, JSON.stringify(next)); } catch { /* Sin memoria en el navegador, se eligen otra vez. */ }

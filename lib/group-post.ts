@@ -16,6 +16,8 @@ export const postGroups = [
   { key: "sur", short: "Sur", starts: "Winkel Pedidos SUR" },
   { key: "vega", short: "La Vega · Cibao", starts: "Winkel Pedidos LA VEGA" },
   { key: "puerto-plata", short: "Puerto Plata", starts: "Winkel Pedidos PUERTO PLATA" },
+  { key: "linea", short: "La Línea · Moca", starts: "Winkel Pedidos LA LINEA" },
+  { key: "santiago", short: "Santiago", starts: "Winkel Pedidos SANTIAGO" },
 ] as const;
 export type GroupKey = (typeof postGroups)[number]["key"];
 export const maxGroups = 5;

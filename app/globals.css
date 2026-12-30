@@ -3737,6 +3737,22 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .adjust-row > form { padding: 18px; display: grid; justify-items: start; gap: 14px; border-radius: 16px; background: #f6f6f8; }
 .adjust-row > form .staff-field { width: min(320px, 100%); }
 .adjust-row p { margin: 0; }
+.staff-app .staff-button.adjust-clear { color: #a30d22; }
+.clear-product { display: grid; gap: 14px; }
+.clear-product > * { margin: 0; }
+.clear-product .staff-list small { display: block; }
+.clear-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.clear-head > div { flex: 1 1 200px; min-width: 0; }
+.clear-head p { margin: 4px 0 0; }
+.clear-head img, .clear-matches img { border-radius: 14px; object-fit: cover; }
+.clear-options { padding: 0; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.clear-options li { padding: 8px 14px; border-radius: 999px; background: #f1f1f5; }
+.staff-app .staff-button.clear-all { justify-self: start; min-height: 52px; font-size: 17px; }
+.clear-matches { margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; list-style: none; }
+.clear-matches li { padding: 12px; display: grid; align-content: start; gap: 6px; border: 1px solid #e2e2e6; border-radius: 16px; }
+.clear-matches li.is-exact { border: 2px solid #17803d; }
+.clear-matches img { width: 100%; height: auto; aspect-ratio: 1; }
+.clear-matches .staff-button { align-self: end; }
 .adjust-more { color: #17803d; font-weight: 700; }
 .adjust-less { color: #a30d22; font-weight: 700; }
 /* Cantando «Dame hombro»: llega bailando y mueve un hombro y después el otro. */
