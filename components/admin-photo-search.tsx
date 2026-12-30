@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
-import { offerColumns, offerNames, offerOf, type OfferKind } from "@/lib/offers";
+import { offerColumns, offerNames, offerOf, type OfferKind, type WholesaleOffers } from "@/lib/offers";
 import { money } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { wholesaleMinimum } from "@/lib/use-customer-prices";
@@ -24,6 +24,7 @@ export default function AdminPhotoSearch() {
   const [matches, setMatches] = useState<PhotoMatches | null>(null);
   const [products, setProducts] = useState<Found[] | null>(null);
   const [wholesale, setWholesale] = useState<Record<string, number[]>>({});
+  const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>({});
   const [errorMessage, setErrorMessage] = useState("");
   const turn = useRef(0);
   if (staff.role !== "admin" && staff.role !== "seller") return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
@@ -44,7 +45,11 @@ export default function AdminPhotoSearch() {
     ]);
     if (current !== turn.current) return;
     if (pricesError) console.error("No se pudieron cargar los precios al por mayor.", pricesError);
-    else setWholesale((prices as { prices: Record<string, number[]> }).prices);
+    else {
+      const { prices: tiers, offers } = prices as { prices: Record<string, number[]>; offers?: WholesaleOffers };
+      setWholesale(tiers);
+      setWholesaleOffers(offers ?? {});
+    }
     if (error) {
       console.error("No se pudieron cargar los productos de la foto.", error);
       return setErrorMessage("No se pudieron cargar los productos. Inténtalo otra vez.");
@@ -73,6 +78,7 @@ export default function AdminPhotoSearch() {
             ? <p className="voucher-warning">Está por completar: todavía no se puede vender.</p>
             : <p><strong>{money(offer ?? Number(product.retail_price))}</strong> al detalle {offer !== null && <span className="staff-pill is-out">{offerNames[product.offer_kind]}</span>}</p>}
           {wholesale[product.id] && <p>Al por mayor: {wholesale[product.id].map((price, index) => `${ranges[index]}: ${money(Number(price))}`).join(" · ")}</p>}
+          {wholesaleOffers[product.id] && <p><strong>{money(Number(wholesaleOffers[product.id].price))}</strong> al por mayor <span className="staff-pill is-out">{offerNames[wholesaleOffers[product.id].kind]}</span></p>}
           <ul className="photo-options">
             {product.inventory_variants.map((variant) => <li key={variant.id} className={same && (variant.color || variant.design) === same ? "is-same" : undefined}><span>{[variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Única opción"}</span><strong>{variant.stock > 0 ? `${variant.stock.toLocaleString("es-DO")} disponibles` : "Agotado"}</strong></li>)}
           </ul>

@@ -10,7 +10,8 @@ import { offerPrice, offerProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = { id: string; name: string; retail_price: number; is_listed: boolean };
-type Offer = Product & { offer_price: number; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null; inventory_variants: { stock: number }[] };
+type Tier = { min_quantity: number; price: number };
+type Offer = Product & { offer_price: number | null; product_wholesale_offers: { price: number } | null; inventory_wholesale_tiers: Tier[]; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null; inventory_variants: { stock: number }[] };
 type Combo = { id: string; name: string; buy_quantity: number; gift_quantity: number; gift_price: number; starts_at: string; ends_at: string | null; gift: { name: string }; promotion_products: { inventory_products: { name: string } }[] };
 
 const states: Record<OfferState, string> = { active: "Activa", scheduled: "Programada", ended: "Terminada" };
@@ -47,7 +48,27 @@ function Dates({ starts, ends, required, onChange }: { starts: string; ends: str
   return <><label className="staff-field">Empieza (vacío: ahora)<input type="datetime-local" value={starts} onChange={(event) => onChange(event.target.value, ends)} /></label><label className="staff-field">Termina{required ? "" : " (vacío: hasta que la quites)"}<input type="datetime-local" required={required} min={starts || undefined} value={ends} onChange={(event) => onChange(starts, event.target.value)} /></label></>;
 }
 
-const emptyOffer = { price: "", kind: "offer" as OfferKind, starts: "", ends: "" };
+/** El primero es el más alto: de ese sale la oferta al por mayor. */
+const firstPrice = (tiers: Tier[]) => Number(tiers.reduce<Tier | null>((first, tier) => !first || tier.min_quantity < first.min_quantity ? tier : first, null)?.price ?? 0);
+
+/** El descuento y el precio de oferta: se escribe cualquiera de los dos y el otro se calcula. */
+function OfferPrice({ title, normal, cost, value, onChange }: { title: string; normal: number; cost: number; value: string; onChange: (value: string) => void }) {
+  const price = Number(value);
+  const problem = offerProblem(price, normal, cost);
+  const percent = price > 0 && price < normal ? Math.round((1 - price / normal) * 100) : "";
+  return (
+    <div className="offer-side offer-price">
+      <h3>{title}</h3>
+      <p>Precio de ahora: <strong>{money(normal)}</strong></p>
+      <label className="staff-field">Descuento (%)<input type="number" inputMode="numeric" min={1} max={99} step={1} value={percent} onChange={(event) => onChange(Number(event.target.value) > 0 && Number(event.target.value) < 100 ? String(offerPrice(normal, Number(event.target.value))) : "")} /></label>
+      <label className="staff-field">Precio de oferta (RD$)<input required type="number" inputMode="decimal" min="0.01" max={normal - 0.01} step="0.01" value={value} onChange={(event) => onChange(event.target.value)} /></label>
+      {problem && <p className="staff-error repeated-photo offer-losing" role="alert">⚠️ {problem}</p>}
+    </div>
+  );
+}
+
+/** "withRetail" null: todavía no ha dicho si la oferta es también al detalle. */
+const emptyOffer = { wholesale: "", retail: "", withRetail: null as boolean | null, kind: "offer" as OfferKind, starts: "", ends: "" };
 const emptyCombo = { name: "", buy: "2", giftQuantity: "1", free: true, giftPrice: "", starts: "", ends: "" };
 
 export default function AdminOffers() {
@@ -58,6 +79,8 @@ export default function AdminOffers() {
   const [product, setProduct] = useState<Product | null>(null);
   /** Lo que costó el elegido; sin él, la base de datos lo comprueba al guardar. */
   const [cost, setCost] = useState(0);
+  /** Su primer precio al por mayor. Null: cargando. 0: no tiene. */
+  const [wholesale, setWholesale] = useState<number | null>(null);
   const [offer, setOffer] = useState(emptyOffer);
   const [bought, setBought] = useState<Product[]>([]);
   const [gift, setGift] = useState<Product | null>(null);
@@ -71,7 +94,7 @@ export default function AdminOffers() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const [{ data, error }, { data: rows, error: combosError }] = await Promise.all([
-      supabase.from("inventory_products").select(`${productColumns}, ${offerColumns}, inventory_variants(stock)`).not("offer_price", "is", null).order("name").returns<Offer[]>(),
+      supabase.from("inventory_products").select(`${productColumns}, ${offerColumns}, inventory_variants(stock), inventory_wholesale_tiers(min_quantity, price), product_wholesale_offers(price)`).not("offer_set_at", "is", null).order("name").returns<Offer[]>(),
       supabase.from("promotions").select("id, name, buy_quantity, gift_quantity, gift_price, starts_at, ends_at, gift:inventory_products!promotions_gift_product_id_fkey(name), promotion_products(inventory_products(name))").order("created_at", { ascending: false }).limit(100).returns<Combo[]>(),
     ]);
     if (error || combosError) {
@@ -87,8 +110,15 @@ export default function AdminOffers() {
   const productId = product?.id;
   useEffect(() => {
     setCost(0);
+    setWholesale(null);
     if (!productId) return;
     let active = true;
+    void getSupabaseBrowserClient()!.from("inventory_wholesale_tiers").select("min_quantity, price").eq("product_id", productId).returns<Tier[]>().then(({ data, error }) => {
+      if (error) console.error("No se pudieron leer los precios al por mayor.", error);
+      if (!active) return;
+      if (error) setErrorMessage("No se pudieron cargar los precios de este producto. Recarga la página.");
+      else setWholesale(firstPrice(data));
+    });
     void getSupabaseBrowserClient()!.from("inventory_product_costs").select("cost_price").eq("product_id", productId).maybeSingle<{ cost_price: number }>().then(({ data, error }) => {
       if (error) console.error("No se pudo leer el costo del producto.", error);
       if (active) setCost(Number(data?.cost_price ?? 0));
@@ -106,7 +136,7 @@ export default function AdminOffers() {
     setEnding(null);
     if (error) {
       console.error("No se pudo guardar la oferta.", error);
-      setErrorMessage(error.message.includes("OFFER_BELOW_COST") ? "No se puede: con ese precio lo venderías al costo o por menos, y perderías dinero. Pon un descuento menor." : error.message.includes("INVALID_OFFER") ? "Revisa el precio y las fechas: el precio debe ser menor que el normal, y la fecha de fin, después de hoy." : "No se pudo guardar. Inténtalo otra vez.");
+      setErrorMessage(error.message.includes("OFFER_BELOW_COST") ? "No se puede: con uno de esos precios lo venderías al costo o por menos, y perderías dinero. Pon un descuento menor." : error.message.includes("INVALID_OFFER") ? "Revisa los precios y las fechas: cada oferta debe ser menor que su precio de ahora, al detalle no puede ser más barata que al por mayor, y la fecha de fin va después de hoy." : "No se pudo guardar. Inténtalo otra vez.");
       return false;
     }
     setNotice(success);
@@ -115,14 +145,14 @@ export default function AdminOffers() {
   }
 
   const normal = Number(product?.retail_price);
-  const losing = product ? offerProblem(Number(offer.price), normal, cost) : "";
-  const percent = Number(offer.price) > 0 && Number(offer.price) < normal ? Math.round((1 - Number(offer.price) / normal) * 100) : "";
+  const isUpsideDown = offer.withRetail === true && Number(offer.retail) > 0 && Number(offer.retail) < Number(offer.wholesale);
+  const isLosing = Boolean(offerProblem(Number(offer.wholesale), wholesale ?? 0, cost)) || offer.withRetail === true && Boolean(offerProblem(Number(offer.retail), normal, cost));
 
   async function saveOffer(event: FormEvent) {
     event.preventDefault();
-    if (!product || losing) return;
+    if (!product || isLosing || isUpsideDown || offer.withRetail === null) return;
     const timed = offer.kind === "offer";
-    if (await run("admin_set_product_offer", { p_product: product.id, p_price: Number(offer.price), p_kind: offer.kind, p_starts: timed ? toMoment(offer.starts) : null, p_ends: timed ? toMoment(offer.ends) : null }, `${product.name} quedó en ${offerNames[offer.kind].toLowerCase()} a ${money(Number(offer.price))}.${product.is_listed ? "" : " Ojo: este producto no sale en la página web."}`)) {
+    if (await run("admin_set_offer", { p_product: product.id, p_wholesale: Number(offer.wholesale), p_retail: offer.withRetail ? Number(offer.retail) : null, p_kind: offer.kind, p_starts: timed ? toMoment(offer.starts) : null, p_ends: timed ? toMoment(offer.ends) : null }, `${product.name} quedó en ${offerNames[offer.kind].toLowerCase()} a ${money(Number(offer.wholesale))} al por mayor${offer.withRetail ? ` y a ${money(Number(offer.retail))} al detalle` : ""}.${product.is_listed ? "" : " Ojo: este producto no sale en la página web."}`)) {
       setProduct(null);
       setOffer(emptyOffer);
     }
@@ -151,23 +181,30 @@ export default function AdminOffers() {
         <h2>Poner un artículo en oferta</h2>
         {!product ? <ProductSearch label="Producto" onPick={setProduct} /> : (
           <form className="offer-form" onSubmit={(event) => void saveOffer(event)}>
-            <p className="offer-chosen"><strong>{product.name}</strong> · precio normal {money(Number(product.retail_price))} <button className="staff-button is-light" type="button" onClick={() => setProduct(null)}>Cambiar</button></p>
+            <p className="offer-chosen"><strong>{product.name}</strong> <button className="staff-button is-light" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
             <label className="staff-field">Tipo<select value={offer.kind} onChange={(event) => setOffer({ ...offer, kind: event.target.value as OfferKind })}><option value="offer">Oferta por tiempo definido</option><option value="clearance">Liquidación: hasta agotar existencias</option></select></label>
-            <label className="staff-field">Descuento (%)<input type="number" inputMode="numeric" min={1} max={99} step={1} value={percent} onChange={(event) => setOffer({ ...offer, price: Number(event.target.value) > 0 && Number(event.target.value) < 100 ? String(offerPrice(normal, Number(event.target.value))) : "" })} /></label>
-            <label className="staff-field">Precio de oferta (RD$)<input required type="number" inputMode="decimal" min="0.01" max={Number(product.retail_price) - 0.01} step="0.01" value={offer.price} onChange={(event) => setOffer({ ...offer, price: event.target.value })} /></label>
             {offer.kind === "offer" && <Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} />}
-            {losing && <p className="staff-error repeated-photo offer-losing" role="alert">⚠️ {losing}</p>}
-            <button className="staff-button" type="submit" disabled={busy || Boolean(losing)}>Guardar oferta</button>
+            {wholesale === 0 ? <p className="staff-error" role="alert">Este producto no tiene precios al por mayor. Ponlos primero en Lista de precios.</p> : wholesale !== null && <>
+              <OfferPrice title="Oferta al por mayor (sobre el precio 1)" normal={wholesale} cost={cost} value={offer.wholesale} onChange={(value) => setOffer({ ...offer, wholesale: value })} />
+              <div className="offer-ask" role="group" aria-label="¿Quieres ponerla también al detalle?">
+                <h3>¿Quieres ponerla también al detalle?</h3>
+                <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === true} onClick={() => setOffer({ ...offer, withRetail: true })}>Sí, también al detalle</button>
+                <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === false} onClick={() => setOffer({ ...offer, withRetail: false, retail: "" })}>No, solo al por mayor</button>
+              </div>
+              {offer.withRetail && <OfferPrice title="Oferta al detalle" normal={normal} cost={cost} value={offer.retail} onChange={(value) => setOffer({ ...offer, retail: value })} />}
+              {isUpsideDown && <p className="staff-error" role="alert">Al detalle no puede ser más barata que al por mayor.</p>}
+            </>}
+            <button className="staff-button" type="submit" disabled={busy || !wholesale || isLosing || isUpsideDown || offer.withRetail === null}>Guardar oferta</button>
           </form>
         )}
-        <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio al por mayor más bajo que la oferta, paga el más bajo.</p>
+        <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio por cantidad más bajo que la oferta, paga el más bajo.</p>
         {offers && offers.length > 0 && (
           <ul className="contact-list">
             {offers.map((item) => (
               <li key={item.id}>
                 <span><strong>{item.name}</strong><small>{offerNames[item.offer_kind]} · quedan {item.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)}{!item.is_listed && " · no sale en la web"}</small></span>
-                <span><strong><del>{money(Number(item.retail_price))}</del> {money(Number(item.offer_price))}</strong><small>{item.offer_kind === "clearance" ? "Hasta agotar existencias" : period(item.offer_starts_at, item.offer_ends_at)}</small></span>
-                <span className="order-actions">{pill(stateOfDates(item.offer_starts_at, item.offer_ends_at))}<button className="staff-button is-light" type="button" disabled={busy} onClick={() => void run("admin_set_product_offer", { p_product: item.id, p_price: null }, `${item.name} volvió a su precio normal.`)}>Quitar oferta</button></span>
+                <span>{item.product_wholesale_offers && <strong>Al por mayor: <del>{money(firstPrice(item.inventory_wholesale_tiers))}</del> {money(Number(item.product_wholesale_offers.price))}</strong>}{item.offer_price !== null && <strong>Al detalle: <del>{money(Number(item.retail_price))}</del> {money(Number(item.offer_price))}</strong>}<small>{item.offer_kind === "clearance" ? "Hasta agotar existencias" : period(item.offer_starts_at, item.offer_ends_at)}</small></span>
+                <span className="order-actions">{pill(stateOfDates(item.offer_starts_at, item.offer_ends_at))}<button className="staff-button is-light" type="button" disabled={busy} onClick={() => void run("admin_set_offer", { p_product: item.id, p_wholesale: null }, `${item.name} volvió a su precio normal.`)}>Quitar oferta</button></span>
               </li>
             ))}
           </ul>

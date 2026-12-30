@@ -1,7 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { groupName, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
-import { findGroup } from "@/lib/group-posts";
+import { canPost, groupPhotoBucket, maxGroups, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
+import { findGroups } from "@/lib/group-posts";
+import type { WholesaleOffers } from "@/lib/offers";
+import { wholesaleMinimum } from "@/lib/store-rules";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -16,19 +18,46 @@ async function allowed(request: Request) {
   return token && client && await isAdmin(client, token) ? client : null;
 }
 
-/** Si el grupo está en WhaTicket, y cuándo escribió alguien por última vez. */
+/** Qué grupos están en WhaTicket, y cuándo escribió alguien por última vez. */
 export async function GET(request: Request) {
   try {
     if (!await allowed(request)) return fail("Solo la administración puede publicar.", 403);
     if (!process.env.WHATICKET_TOKEN) return fail("Falta conectar WhaTicket.", 503);
-    return NextResponse.json({ group: await findGroup() });
+    return NextResponse.json({ groups: (await findGroups()).map(({ key, name, lastReceived }) => ({ key, name, lastReceived })) });
   } catch (cause) {
-    console.error("No se pudo buscar el grupo de publicación.", cause);
+    console.error("No se pudo buscar los grupos de publicación.", cause);
     return fail("WhaTicket no respondió. Inténtalo otra vez en un momento.", 502);
   }
 }
 
-/** Pone en fila los productos elegidos, en el orden en que se eligieron. Los textos y las fotos se arman aquí, con lo que hay guardado en este momento. */
+type Row = { product: string | null; name: string; photos: string[]; body: string };
+/** Un mensaje escrito a mano. Solo lleva fotos que subió la misma persona. Null: no es válido. */
+function messageRow(client: SupabaseClient, user: string, message: unknown): Row | null {
+  const { body, photos } = (message ?? {}) as { body?: unknown; photos?: unknown };
+  if (typeof body !== "string" || body.length > maxMessage || !Array.isArray(photos) || photos.length > maxMessagePhotos || !body.trim() && photos.length === 0) return null;
+  if (!photos.every((path) => typeof path === "string" && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(path) && path.startsWith(`${user}/`))) return null;
+  return { product: null, name: body.trim().replace(/\s+/g, " ").slice(0, 60) || "Fotos", photos: (photos as string[]).map((path) => client.storage.from(groupPhotoBucket).getPublicUrl(path).data.publicUrl), body: body.trim() };
+}
+
+/** Los productos que se pueden publicar ahora mismo, en el mismo orden. */
+async function productRows(client: SupabaseClient, products: string[], left: string, right: string): Promise<Row[]> {
+  const [{ data, error }, { data: prices, error: pricesError }] = await Promise.all([client.from("inventory_products")
+    .select("id, name, retail_price, inventory_variants(color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
+    .in("id", products).order("sort_order", { foreignTable: "inventory_variant_images" })
+    .returns<(PostProduct & { inventory_variant_images: { color: string; storage_path: string }[] })[]>(), client.rpc("customer_prices", { p_units: wholesaleMinimum })]);
+  if (error || pricesError) throw error ?? pricesError;
+  const offers = (prices.offers ?? {}) as WholesaleOffers;
+  return products.flatMap((id) => {
+    const found = data.find((one) => one.id === id);
+    if (!found) return [];
+    const product = { ...found, wholesale_offer_price: offers[id]?.price ?? null };
+    const photos = postPhotos(product, product.inventory_variant_images);
+    if (postProblem(product, photos.length > 0)) return [];
+    return [{ product: product.id, name: product.name, photos: photos.map((photo) => client.storage.from("product-images").getPublicUrl(photo.storage_path).data.publicUrl), body: postText(product, { left: left.trim(), right: right.trim() }) }];
+  });
+}
+
+/** Pone en fila los productos elegidos o un mensaje, en el orden en que se eligieron. Los textos y las fotos se arman aquí, con lo que hay guardado en este momento. */
 export async function POST(request: Request) {
   try {
     const client = await allowed(request);
@@ -36,34 +65,32 @@ export async function POST(request: Request) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !serviceKey || !process.env.WHATICKET_TOKEN) return fail("Falta configurar el envío.", 503);
-    const { products, left, right } = await request.json().catch(() => ({})) as { products?: unknown; left?: unknown; right?: unknown };
-    const isEmoji = (value: unknown): value is string => typeof value === "string" && value.length <= 24;
-    if (!Array.isArray(products) || products.length === 0 || products.length > maxProducts || !products.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) || !isEmoji(left) || !isEmoji(right)) return fail(`Elige de 1 a ${maxProducts} productos.`, 400);
-
-    const { data, error } = await client.from("inventory_products")
-      .select("id, name, retail_price, inventory_variants(color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
-      .in("id", products).order("sort_order", { foreignTable: "inventory_variant_images" })
-      .returns<(PostProduct & { inventory_variant_images: { color: string; storage_path: string }[] })[]>();
-    if (error) throw error;
-    const rows = products.flatMap((id) => {
-      const product = data.find((one) => one.id === id);
-      if (!product) return [];
-      const photos = postPhotos(product, product.inventory_variant_images);
-      if (postProblem(product, photos.length > 0)) return [];
-      return [{ product: product.id, name: product.name, photos: photos.map((photo) => client.storage.from("product-images").getPublicUrl(photo.storage_path).data.publicUrl), body: postText(product, { left: left.trim(), right: right.trim() }) }];
-    });
-    if (rows.length === 0) return fail("Ninguno de esos productos se puede publicar ahora: están agotados o les falta algo.", 409);
-
-    const group = await findGroup();
-    if (!group) return fail(`No encontramos el grupo «${groupName}» en WhaTicket.`, 404);
-    const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { products, groups, message, left, right } = await request.json().catch(() => ({})) as { products?: unknown; groups?: unknown; message?: unknown; left?: unknown; right?: unknown };
+    if (!Array.isArray(groups) || groups.length === 0 || new Set(groups).size > maxGroups || !groups.every((key) => postGroups.some((one) => one.key === key))) return fail(`Elige de 1 a ${maxGroups} grupos.`, 400);
     const { data: { user } } = await client.auth.getUser(getAccessToken(request));
-    const { data: added, error: queueError } = await service.rpc("queue_group_posts", { p_ticket: group.ticket, p_by: user?.id ?? null, p_rows: rows });
+    if (!user) return fail("Inicia sesión otra vez.", 401);
+    let rows: Row[];
+    if (message !== undefined) {
+      const row = messageRow(client, user.id, message);
+      if (!row) return fail("Escribe un mensaje o sube una foto.", 400);
+      rows = [row];
+    } else {
+      const isEmoji = (value: unknown): value is string => typeof value === "string" && value.length <= 24;
+      if (!Array.isArray(products) || products.length === 0 || products.length > maxProducts || !products.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) || !isEmoji(left) || !isEmoji(right)) return fail(`Elige de 1 a ${maxProducts} productos.`, 400);
+      rows = await productRows(client, products, left, right);
+      if (rows.length === 0) return fail("Ninguno de esos productos se puede publicar ahora: están agotados o les falta algo.", 409);
+    }
+
+    const found = await findGroups(groups);
+    const shut = found.find((group) => !canPost(group));
+    if (shut) return fail(`Ahora mismo no se puede publicar en «${shut.name ?? postGroups.find(({ key }) => key === shut.key)!.short}». Recarga la página para ver por qué.`, 409);
+    const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: added, error: queueError } = await service.rpc("queue_group_posts_many", { p_groups: found.map(({ ticket, name }) => ({ ticket, name })), p_by: user.id, p_rows: rows });
     if (queueError) throw queueError;
-    return NextResponse.json({ added, left: products.length - (added as number) });
+    return NextResponse.json({ added, left: (message === undefined ? (products as string[]).length : 1) * found.length - (added as number) });
   } catch (cause) {
     console.error("No se pudo poner la publicación en fila.", cause);
     const code = (cause as { code?: string } | null)?.code;
-    return fail(code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230080000_group_posts.sql." : "No se pudo empezar la publicación. Inténtalo otra vez.", 500);
+    return fail(code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230110000_group_posts_many_groups.sql." : "No se pudo empezar la publicación. Inténtalo otra vez.", 500);
   }
 }

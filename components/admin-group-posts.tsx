@@ -1,24 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import EmojiMenu from "@/components/emoji-menu";
+import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
-import { defaultEmojis, groupName, postPhotos, postProblem, postText, unitsLeft, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { canPost, defaultEmojis, groupOffer, maxGroups, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, type FoundGroup, type GroupKey, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Product = PostProduct & { category: string | null; needs_data: boolean; photos: { color: string; url: string }[] };
-type Post = { id: number; name: string; status: "waiting" | "failed" | "sent"; step: number; photos: number; problem: string | null };
+type Product = PostProduct & { category: string | null; created_at: string; season: string | null; needs_data: boolean; photos: { color: string; url: string }[] };
+type Post = { id: number; product: string | null; ticket: string; group: string; name: string; status: "waiting" | "failed" | "sent"; step: number; photos: number; problem: string | null };
 type State = { posts: Post[]; posted: Record<string, string> };
-type Group = { name: string; lastReceived: string | null };
 
 const emojiKey = "winkel-emojis-publicacion";
+const groupsKey = "winkel-grupos-publicacion";
 const someEmojis = ["🎄", "🎁", "✨", "🔥", "💖", "🌸", "☀️", "🎉", "👑", "🛍️", "⭐", "🆕"];
+/** Lo que no sale del catálogo: los más vendidos, lo que se acaba y lo que lleva un mes sin venderse. */
+type Marks = { hot: string[]; low: string[]; idle: { id: string; days: number }[] };
+const kinds = {
+  all: { icon: "🛍️", name: "Toda" },
+  offer: { icon: "🏷️", name: "En oferta" },
+  fresh: { icon: "✨", name: "Recién llegada" },
+  idle: { icon: "😴", name: "Mucho tiempo sin venderse" },
+  hot: { icon: "🔥", name: "Más vendida" },
+  low: { icon: "⏳", name: "Poca existencia" },
+  never: { icon: "📣", name: "Nunca publicada" },
+  season: { icon: "🎄", name: "De temporada" },
+};
+type Kind = keyof typeof kinds;
+/** Dónde se pone el emoji que se toca. */
+const sides = { both: "Los dos lados", left: "Izquierda", right: "Derecha" };
+type Side = keyof typeof sides;
+/** Los mismos días que la etiqueta «Nuevo» de la tienda. */
+const freshMs = 15 * 24 * 3600_000;
 const pageSize = 60;
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-/** WhaTicket solo deja escribir en un chat donde alguien haya escrito en los últimos 7 días. */
-const windowMs = 7 * 24 * 3600_000;
-const openGroup = "WhaTicket solo deja publicar si otra persona escribió en el grupo en los últimos 7 días. Pide que alguien mande un punto (.) en el grupo desde otro teléfono";
+const openGroup = "WhaTicket solo deja publicar si otra persona escribió en el grupo en los últimos 7 días. Pide que alguien mande un punto (.) en ese grupo desde otro teléfono";
 const problems: Record<string, string> = {
   closed: `${openGroup}, y pulsa «Enviar otra vez».`,
   unknown: "WhaTicket no contestó y no sabemos si ese mensaje salió. Mira el grupo antes de seguir.",
@@ -35,19 +53,32 @@ const savedEmojis = (): PostEmojis => {
   try { return { ...defaultEmojis, ...JSON.parse(window.localStorage.getItem(emojiKey) ?? "{}") as Partial<PostEmojis> }; } catch { return defaultEmojis; }
 };
 
-/** Se eligen productos y salen al grupo de WhatsApp de uno en uno: primero las fotos de lo que queda y después el texto con sus precios. */
+const savedGroups = (): GroupKey[] => {
+  try { const saved = JSON.parse(window.localStorage.getItem(groupsKey) ?? "") as unknown[]; return postGroups.map(({ key }) => key).filter((key) => saved.includes(key)); } catch { return ["publicacion"]; }
+};
+
+/** Se eligen productos y salen a los grupos de WhatsApp de uno en uno: primero las fotos de lo que queda y después el texto con sus precios. */
 export default function AdminGroupPosts() {
   const staff = useStaff();
   const isAdmin = staff.role === "admin";
   // Sin copia guardada: con existencias viejas se podría elegir algo que ya no queda.
   const [products, setProducts] = useState<Product[] | null>(null);
   const [state, setState] = useState<State | null>(null);
-  /** undefined: buscándolo. null: no está. */
-  const [group, setGroup] = useState<Group | null | undefined>(undefined);
+  const [groups, setGroups] = useState<FoundGroup[] | null>(null);
+  const [wanted, setWanted] = useState<GroupKey[]>(["publicacion"]);
+  /** El grupo que se tocó y donde no se puede publicar. */
+  const [shut, setShut] = useState("");
   const [emojis, setEmojis] = useState(defaultEmojis);
+  /** Si se publican productos o un mensaje escrito a mano. */
+  const [mode, setMode] = useState<"products" | "message">("products");
+  const [message, setMessage] = useState<GroupMessage>({ body: "", photos: [], uploading: 0 });
+  const [side, setSide] = useState<Side>("both");
+  const [showsEmojis, setShowsEmojis] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
+  const [marks, setMarks] = useState<Marks | null>(null);
   const [onlyReady, setOnlyReady] = useState(false);
   const [limit, setLimit] = useState(pageSize);
   const [busy, setBusy] = useState(false);
@@ -70,25 +101,32 @@ export default function AdminGroupPosts() {
     if (!isAdmin) return;
     let active = true;
     setEmojis(savedEmojis());
+    setWanted(savedGroups());
     void loadState();
+    const client = getSupabaseBrowserClient()!;
+    void Promise.all([client.rpc("product_marks"), client.rpc("idle_products")]).then(([labels, idle]) => {
+      if (labels.error || idle.error) console.error("No se pudo saber qué mercancía se vende más o menos.", labels.error ?? idle.error);
+      if (active) setMarks({ hot: labels.data?.hot ?? [], low: labels.data?.low ?? [], idle: idle.data ?? [] });
+    });
     void authorized().then(async (headers) => {
       const [catalog, found] = await Promise.all([
         fetch("/api/inventory/products", { headers, cache: "no-store" }).catch(() => null),
         fetch("/api/group-posts", { headers, cache: "no-store" }).catch(() => null),
       ]);
       const { products: rows } = catalog?.ok ? await catalog.json() as { products: Product[] } : { products: null };
-      const answer = await found?.json().catch(() => null) as { group?: Group | null; error?: string } | null;
+      const answer = await found?.json().catch(() => null) as { groups?: FoundGroup[]; error?: string } | null;
       if (!active) return;
       if (rows) { setProducts(rows); keep(staff.id, catalogScreen, rows); } else setErrorMessage("No se pudieron cargar los productos. Recarga la página.");
-      if (found?.ok) setGroup(answer?.group ?? null);
-      else setErrorMessage(answer?.error ?? "No se pudo buscar el grupo. Recarga la página.");
+      if (answer?.groups) setGroups(answer.groups);
+      else setErrorMessage(answer?.error ?? "No se pudieron buscar los grupos. Recarga la página.");
     });
     return () => { active = false; };
   }, [isAdmin, loadState, staff.id]);
 
   const open = state?.posts.filter((post) => post.status !== "sent") ?? [];
-  const failed = open[0]?.status === "failed" ? open[0] : undefined;
-  const isSending = open.length > 0 && !failed;
+  /** Lo que va saliendo en cada grupo: el primero de su fila. */
+  const lanes = [...new Set(open.map(({ ticket }) => ticket))].map((ticket) => { const posts = open.filter((post) => post.ticket === ticket); return { ticket, first: posts[0], left: posts.length }; });
+  const isSending = lanes.some(({ first }) => first.status === "waiting");
   // Mientras la página esté abierta, ella misma pide que siga. Cerrada, sigue sola cada minuto.
   useEffect(() => {
     if (!isSending) return;
@@ -107,19 +145,44 @@ export default function AdminGroupPosts() {
     const photos = postPhotos(product, product.photos);
     return { product, photos, problem: postProblem(product, photos.length > 0) };
   });
+  /** En qué puesto sale dentro de cada grupo, o -1 si no es de ese grupo. */
+  const places: Record<Kind, (product: Product) => number> = {
+    all: () => 0,
+    offer: (product) => groupOffer(product) ? 0 : -1,
+    // Lo último que se subió, primero.
+    fresh: (product) => { const age = Date.now() - Date.parse(product.created_at); return age < freshMs ? Math.max(0, age) : -1; },
+    idle: (product) => marks?.idle.findIndex(({ id }) => id === product.id) ?? -1,
+    hot: (product) => marks?.hot.indexOf(product.id) ?? -1,
+    low: (product) => marks?.low.indexOf(product.id) ?? -1,
+    never: (product) => !state || state.posted[product.id] ? -1 : 0,
+    season: (product) => product.season ? 0 : -1,
+  };
   const words = plain(search).split(/\s+/).filter(Boolean);
-  const shown = ready.filter(({ product, problem }) => (!onlyReady || !problem) && (!category || product.category === category) && words.every((word) => plain(product.name).includes(word)))
+  const shown = ready.filter(({ product, problem }) => (!onlyReady || !problem) && places[kind](product) >= 0 && (!category || product.category === category) && words.every((word) => plain(product.name).includes(word)))
     // Los que se pueden publicar, primero.
-    .sort((one, other) => Number(Boolean(one.problem)) - Number(Boolean(other.problem)));
+    .sort((one, other) => Number(Boolean(one.problem)) - Number(Boolean(other.problem)) || places[kind](one.product) - places[kind](other.product));
   const selectable = shown.filter(({ problem }) => !problem);
   const picked = chosen.flatMap((id) => ready.find(({ product, problem }) => product.id === id && !problem) ?? []);
   const example = picked.at(-1);
   const categories = [...new Set(ready.flatMap(({ product }) => product.category ?? []))].sort((one, other) => one.localeCompare(other, "es"));
-  const isClosed = group?.lastReceived ? Date.now() - Date.parse(group.lastReceived) > windowMs : false;
+  const targets = groups?.filter((group) => wanted.includes(group.key) && canPost(group)) ?? [];
 
   function changeEmojis(next: PostEmojis) {
     setEmojis(next);
     try { window.localStorage.setItem(emojiKey, JSON.stringify(next)); } catch { /* Sin memoria en el navegador, se eligen otra vez. */ }
+  }
+
+  const isChosenEmoji = (emoji: string) => side !== "right" && emojis.left === emoji || side !== "left" && emojis.right === emoji;
+  const pickEmoji = (emoji: string) => changeEmojis({ left: side === "right" ? emojis.left : emoji, right: side === "left" ? emojis.right : emoji });
+
+  function toggleGroup(group: FoundGroup) {
+    if (!canPost(group)) return setShut(group.key);
+    setShut("");
+    const usable = targets.map(({ key }) => key);
+    if (!usable.includes(group.key) && usable.length >= maxGroups) return;
+    const next = usable.includes(group.key) ? usable.filter((key) => key !== group.key) : [...usable, group.key];
+    setWanted(next);
+    try { window.localStorage.setItem(groupsKey, JSON.stringify(next)); } catch { /* Sin memoria en el navegador, se eligen otra vez. */ }
   }
 
   async function publish() {
@@ -127,11 +190,12 @@ export default function AdminGroupPosts() {
     setNotice("");
     setErrorMessage("");
     try {
-      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ products: picked.map(({ product }) => product.id), ...emojis }) });
+      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ groups: targets.map(({ key }) => key), ...(mode === "message" ? { message: { body: message.body, photos: message.photos.map(({ path }) => path) } } : { products: picked.map(({ product }) => product.id), ...emojis }) }) });
       const result = await response.json() as { added?: number; left?: number; error?: string };
       if (!response.ok) throw new Error(result.error);
-      setChosen([]);
-      setNotice(result.left ? `${result.left} no entraron: ya estaban en la fila o se agotaron.` : "");
+      if (mode === "message") setMessage({ body: "", photos: [], uploading: 0 });
+      else setChosen([]);
+      setNotice(result.left ? `${result.left} publicaciones no entraron: ya estaban en la fila o el producto se agotó.` : "");
     } catch (error) {
       console.error("No se pudo publicar.", error);
       setErrorMessage(error instanceof Error && !(error instanceof TypeError) && error.message ? error.message : "Se cortó la conexión. Mira abajo si la publicación empezó antes de intentarlo otra vez.");
@@ -140,98 +204,171 @@ export default function AdminGroupPosts() {
     setBusy(false);
   }
 
-  async function control(action: "again" | "skip" | "stop") {
+  async function control(action: "again" | "skip" | "stop", ticket?: string) {
     setBusy(true);
     setErrorMessage("");
-    const { error } = await getSupabaseBrowserClient()!.rpc("control_group_posts", { p_action: action });
+    const { error } = await getSupabaseBrowserClient()!.rpc("control_group_posts", { p_action: action, ...(ticket ? { p_ticket: ticket } : {}) });
     if (error) { console.error("No se pudo cambiar la publicación.", error); setErrorMessage("No se pudo hacer el cambio. Inténtalo otra vez."); }
     await loadState();
     setBusy(false);
   }
 
-  const done = state?.posts.filter((post) => post.status === "sent").length ?? 0;
+  const done = new Set(state?.posts.filter((post) => post.status === "sent").map((post) => post.product ?? post.id)).size;
+  const isReady = products !== null && marks !== null && state !== null;
+  const preview = example ?? selectable[0];
+  const shownPost = mode === "message" ? message.photos.length > 0 || message.body.trim() ? message : null : preview ? { photos: preview.photos, body: postText(preview.product, emojis) } : null;
   return (
-    <>
-      <h1>Publicación</h1>
-      <p>Elige los productos y salen al grupo de WhatsApp de uno en uno: primero las fotos de lo que queda disponible y después su texto.</p>
-      {group && <p className={`staff-due${isClosed ? "" : " is-good"}`} role="status"><span><strong>{isClosed ? "Falta un paso en el grupo." : "✓ Grupo encontrado:"}</strong> <span translate="no">{group.name}</span>{isClosed && <>. <span>{`${openGroup}.`}</span></>}</span></p>}
-      {group === null && <p className="staff-error" role="alert">No encontramos el grupo «{groupName}» en WhaTicket. Revisa que tenga ese mismo nombre.</p>}
-      {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-      {notice && <p className="staff-due" role="status">{notice}</p>}
-
-      {open.length > 0 && (
-        <section className="staff-card post-progress" aria-live="polite">
-          <h2>{failed ? "La publicación se detuvo" : "Publicando…"}</h2>
-          <p><strong translate="no">{open[0].name}</strong> · {open[0].step < open[0].photos ? <>Foto {open[0].step + 1} de {open[0].photos}</> : "Enviando el texto"}</p>
-          <p>{open.length === 1 ? "Es el último." : `Faltan ${open.length} productos.`} {!failed && "Puedes cerrar esta página: sigue saliendo solo."}</p>
-          {failed && <p className="staff-error" role="alert">{problems[failed.problem ?? ""] ?? problems.rejected}</p>}
-          <div className="staff-form-buttons">
-            {failed && <button className="staff-button" type="button" disabled={busy} onClick={() => void control("again")}>Enviar otra vez</button>}
-            {failed && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void control("skip")}>Saltar y seguir</button>}
-            <button className="staff-button is-danger" type="button" disabled={busy} onClick={() => void control("stop")}>Detener la publicación</button>
-          </div>
-        </section>
-      )}
-      {open.length === 0 && done > 0 && <p className="staff-due is-good" role="status">{done === 1 ? "✓ 1 producto publicado en las últimas horas." : `✓ ${done} productos publicados en las últimas horas.`}</p>}
-
-      <section className="staff-card post-setup">
+    <div className="pub">
+      <header className="pub-hero">
         <div>
-          <h2>Emojis del título</h2>
-          <div className="post-emojis">
-            <label className="staff-field">Izquierda<input value={emojis.left} maxLength={24} onChange={(event) => changeEmojis({ ...emojis, left: event.target.value })} /></label>
-            <strong translate="no">NUEVA COLECCIÓN</strong>
-            <label className="staff-field">Derecha<input value={emojis.right} maxLength={24} onChange={(event) => changeEmojis({ ...emojis, right: event.target.value })} /></label>
-          </div>
-          <div className="post-emoji-list" role="group" aria-label="Poner el mismo emoji en los dos lados">
-            {someEmojis.map((emoji) => <button key={emoji} type="button" aria-pressed={emojis.left === emoji && emojis.right === emoji} onClick={() => changeEmojis({ left: emoji, right: emoji })}>{emoji}</button>)}
-          </div>
+          <h1>Publicación</h1>
+          <p>Tu mercancía, directo a tus grupos de WhatsApp.</p>
+          {targets.length > 0 && <span className="pub-live"><i aria-hidden="true" />{targets.length === 1 ? "1 grupo elegido" : `${targets.length} grupos elegidos`}</span>}
         </div>
-        <div>
-          <h2>Así sale</h2>
-          {example ? <>
-            <p>{example.photos.length === 1 ? "1 foto y este texto:" : `${example.photos.length} fotos y este texto:`}</p>
-            <pre className="post-text" translate="no">{postText(example.product, emojis)}</pre>
-          </> : <p>Elige un producto para ver su publicación.</p>}
-        </div>
-      </section>
+        <dl>
+          <div><dt>Listos para publicar</dt><dd>{isReady ? ready.filter(({ problem }) => !problem).length : "–"}</dd></div>
+          <div><dt>Publicados hoy</dt><dd>{state ? done : "–"}</dd></div>
+          <div><dt>Elegidos</dt><dd>{picked.length}</dd></div>
+        </dl>
+      </header>
 
-      <section className="staff-card">
-        <div className="post-filters">
-          <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></label>
-          <label className="staff-field">Categoría<select value={category} onChange={(event) => { setCategory(event.target.value); setLimit(pageSize); }}><option value="">Todas</option>{categories.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-          <label className="post-only"><input type="checkbox" checked={onlyReady} onChange={(event) => setOnlyReady(event.target.checked)} /> Solo los que se pueden publicar</label>
-        </div>
-        {!products ? <p>Cargando…</p> : shown.length === 0 ? <p>No hay productos así. Solo se publican los que tienen existencias, los cinco precios y fotos.</p> : <>
-          <div className="staff-form-buttons">
-            <button className="staff-button is-light" type="button" disabled={selectable.length === 0} onClick={() => setChosen([...new Set([...chosen, ...selectable.map(({ product }) => product.id)])].slice(0, 100))}>Elegir todos ({selectable.length})</button>
-            {picked.length > 0 && <button className="staff-button is-light" type="button" onClick={() => setChosen([])}>Quitar la selección</button>}
+      {errorMessage && <p className="pub-alert" role="alert">{errorMessage}</p>}
+      {notice && <p className="pub-note" role="status">{notice}</p>}
+
+      {lanes.length > 0 && (
+        <section className="pub-panel" aria-live="polite">
+          <div className="pub-head">
+            <div><h2>{isSending ? "Publicando…" : "La publicación se detuvo"}</h2>{isSending && <p>Puedes cerrar esta página: sigue saliendo solo.</p>}</div>
+            <button className="pub-button is-red" type="button" disabled={busy} onClick={() => void control("stop")}>Detener la publicación</button>
           </div>
-          <ul className="post-grid">
-            {shown.slice(0, limit).map(({ product, photos, problem }) => {
-              const place = picked.findIndex((one) => one.product.id === product.id);
+          <ul className="pub-lanes">
+            {lanes.map(({ ticket, first, left }) => {
+              const progress = Math.round(first.step / (first.photos + 1) * 100);
+              const failed = first.status === "failed";
               return (
-                <li key={product.id}>
-                  <button type="button" aria-pressed={place >= 0} aria-disabled={Boolean(problem)} onClick={() => problem ? setRefused(product.id) : setChosen(place >= 0 ? chosen.filter((id) => id !== product.id) : [...chosen, product.id])}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {product.photos[0] && <img src={(photos[0] ?? product.photos[0]).url} alt="" loading="lazy" decoding="async" />}
-                    {place >= 0 && <span className="post-place">{place + 1}</span>}
-                    <strong translate="no">{product.name}</strong>
-                    {problem ? <small className="post-refused" role={refused === product.id ? "alert" : undefined}>{problem}{refused === product.id && <>. <span>No se puede publicar.</span></>}</small> : <>
-                      <small>{unitsLeft(product) === 1 ? "Queda 1" : `Quedan ${unitsLeft(product)}`}</small>
-                      <small>{photos.length === 1 ? "1 foto" : `${photos.length} fotos`}</small>
-                    </>}
-                    {state?.posted[product.id] && <small className="post-before">Publicado: {shortDate(state.posted[product.id])}</small>}
-                  </button>
+                <li key={ticket} className={failed ? "is-stopped" : undefined}>
+                  <strong translate="no">{first.group}</strong>
+                  <p><span translate="no">{first.name}</span> · {first.step < first.photos ? <>Foto {first.step + 1} de {first.photos}</> : "Enviando el texto"} · {left === 1 ? "Es el último." : `Faltan ${left} productos.`}</p>
+                  <div className="pub-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de este producto"><i style={{ width: `${Math.max(6, progress)}%` }} /></div>
+                  {failed && <>
+                    <p className="pub-alert" role="alert">{problems[first.problem ?? ""] ?? problems.rejected}</p>
+                    <div className="pub-actions">
+                      <button className="pub-button is-blue" type="button" disabled={busy} onClick={() => void control("again", ticket)}>Enviar otra vez</button>
+                      <button className="pub-button is-green" type="button" disabled={busy} onClick={() => void control("skip", ticket)}>Saltar y seguir</button>
+                      <button className="pub-button is-red" type="button" disabled={busy} onClick={() => void control("stop", ticket)}>Quitar este grupo</button>
+                    </div>
+                  </>}
                 </li>
               );
             })}
           </ul>
-          {shown.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit(limit + pageSize)}>Ver más</button>}
-        </>}
-      </section>
-      {picked.length > 0 && (
-        <div className="post-bar"><button className="staff-button" type="button" disabled={busy || !group} onClick={() => void publish()}>{busy ? "Un momento…" : picked.length === 1 ? "Publicar 1 producto en el grupo" : `Publicar ${picked.length} productos en el grupo`}</button></div>
+        </section>
       )}
-    </>
+
+      <section className="pub-panel">
+        <div className="pub-head"><div><h2>¿En qué grupos se publica?</h2><p>Elige de 1 a {maxGroups}. Sale en todos a la vez.</p></div></div>
+        <div className="pub-groups" role="group" aria-label="Grupos">
+          {postGroups.map(({ key, short }) => {
+            const group = groups?.find((one) => one.key === key);
+            const usable = group && canPost(group);
+            return (
+              <button key={key} type="button" aria-pressed={targets.some((one) => one.key === key)} aria-disabled={!usable} onClick={() => group && toggleGroup(group)}>
+                <i aria-hidden="true" />
+                <strong translate="no">{short}</strong>
+                <small>{!group ? "Buscando…" : group.name === null ? "No está en WhaTicket" : usable ? "Listo para publicar" : "Falta que alguien escriba"}</small>
+              </button>
+            );
+          })}
+        </div>
+        {shut && groups && <p className="pub-alert" role="alert">{groups.find(({ key }) => key === shut)?.name === null ? "No encontramos ese grupo en WhaTicket. Revisa que tenga el mismo nombre." : `${openGroup}, y recarga esta página.`}</p>}
+      </section>
+
+      <div className="pub-layout">
+        <section className="pub-panel">
+          <div className="pub-sides pub-modes" role="group" aria-label="Qué se publica">
+            <button type="button" aria-pressed={mode === "products"} onClick={() => setMode("products")}>🛍️ Productos</button>
+            <button type="button" aria-pressed={mode === "message"} onClick={() => setMode("message")}>✍️ Mensaje nuevo</button>
+          </div>
+          {mode === "message" ? <GroupMessageEditor message={message} onChange={setMessage} /> : <>
+          <h2>¿Qué mercancía quieres publicar?</h2>
+          <div className="pub-kinds" role="group" aria-label="Tipo de mercancía">
+            {(Object.keys(kinds) as Kind[]).map((key) => <button key={key} type="button" data-kind={key} aria-pressed={kind === key} onClick={() => { setKind(key); setLimit(pageSize); }}><i aria-hidden="true">{kinds[key].icon}</i><span>{kinds[key].name}</span>{isReady && <b>{ready.filter(({ product, problem }) => !problem && places[key](product) >= 0).length}</b>}</button>)}
+          </div>
+          <div className="pub-filters">
+            <input type="search" value={search} placeholder="Buscar producto" aria-label="Buscar producto" onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} />
+            <select value={category} aria-label="Categoría" onChange={(event) => { setCategory(event.target.value); setLimit(pageSize); }}><option value="">Todas las categorías</option>{categories.map((name) => <option key={name} value={name}>{name}</option>)}</select>
+            <label><input type="checkbox" role="switch" checked={onlyReady} onChange={(event) => setOnlyReady(event.target.checked)} /> <span>Solo los que se pueden publicar</span></label>
+          </div>
+          {!isReady ? !errorMessage && <ul className="pub-grid is-loading" aria-label="Cargando…">{Array.from({ length: 8 }, (_, index) => <li key={index} />)}</ul> : shown.length === 0 ? <p className="pub-empty">No hay mercancía así en este momento. Solo se publican los que tienen existencias, los cinco precios y fotos.</p> : <>
+            <div className="pub-actions">
+              <button className="pub-button" type="button" disabled={selectable.length === 0} onClick={() => setChosen([...new Set([...chosen, ...selectable.map(({ product }) => product.id)])].slice(0, 100))}>Elegir todos ({selectable.length})</button>
+              {picked.length > 0 && <button className="pub-button is-red" type="button" onClick={() => setChosen([])}>Quitar la selección</button>}
+            </div>
+            <ul className="pub-grid">
+              {shown.slice(0, limit).map(({ product, photos, problem }) => {
+                const place = picked.findIndex((one) => one.product.id === product.id);
+                return (
+                  <li key={product.id}>
+                    <button type="button" aria-pressed={place >= 0} aria-disabled={Boolean(problem)} onClick={() => problem ? setRefused(product.id) : setChosen(place >= 0 ? chosen.filter((id) => id !== product.id) : [...chosen, product.id])}>
+                      <span className="pub-photo">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {product.photos[0] && <img src={(photos[0] ?? product.photos[0]).url} alt="" loading="lazy" decoding="async" />}
+                        {!problem && <small>{photos.length === 1 ? "1 foto" : `${photos.length} fotos`}</small>}
+                        {place >= 0 && <span className="pub-place">{place + 1}</span>}
+                      </span>
+                      <strong translate="no">{product.name}</strong>
+                      {problem ? <small className="pub-refused" role={refused === product.id ? "alert" : undefined}>{problem}{refused === product.id && <>. <span>No se puede publicar.</span></>}</small> : <small className="pub-stock">{unitsLeft(product) === 1 ? "Queda 1" : `Quedan ${unitsLeft(product)}`}</small>}
+                      {!problem && groupOffer(product) && <small className="pub-offer">En oferta</small>}
+                      {state.posted[product.id] && <small>Publicado: {shortDate(state.posted[product.id])}</small>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {shown.length > limit && <button className="pub-button" type="button" onClick={() => setLimit(limit + pageSize)}>Ver más</button>}
+          </>}
+          </>}
+        </section>
+
+        <aside className="pub-side">
+          {mode === "products" && <section className="pub-panel">
+            <h2>Emojis del título</h2>
+            <div className="pub-title">
+              <input value={emojis.left} maxLength={24} aria-label="Emoji de la izquierda" onChange={(event) => changeEmojis({ ...emojis, left: event.target.value })} />
+              <strong translate="no">{postTitle(preview?.product)}</strong>
+              <input value={emojis.right} maxLength={24} aria-label="Emoji de la derecha" onChange={(event) => changeEmojis({ ...emojis, right: event.target.value })} />
+            </div>
+            <div className="pub-sides" role="group" aria-label="Dónde poner el emoji">
+              {(Object.keys(sides) as Side[]).map((key) => <button key={key} type="button" aria-pressed={side === key} onClick={() => setSide(key)}>{sides[key]}</button>)}
+            </div>
+            {!showsEmojis && <div className="pub-emojis">{someEmojis.map((emoji) => <button key={emoji} type="button" aria-pressed={isChosenEmoji(emoji)} onClick={() => pickEmoji(emoji)}>{emoji}</button>)}</div>}
+            {showsEmojis && <EmojiMenu onPick={pickEmoji} isChosen={isChosenEmoji} />}
+            <button className="pub-button" type="button" aria-expanded={showsEmojis} onClick={() => setShowsEmojis(!showsEmojis)}>{showsEmojis ? "Cerrar los emojis" : "🔎 Buscar más emojis"}</button>
+            {showsEmojis && <p>¿No está el que quieres? Escríbelo o pégalo en las casillas de arriba; pueden ser varios. En Windows, pulsa la tecla Windows y el punto para verlos todos.</p>}
+          </section>}
+          <section className="pub-phone" aria-label="Así sale en WhatsApp">
+            <header><span aria-hidden="true">W</span><div><strong translate="no">{targets[0]?.name ?? postGroups[0].starts}</strong><small>{example || mode === "message" ? "Así sale en WhatsApp" : "Ejemplo de cómo sale"}</small></div></header>
+            <div>
+              {shownPost ? <>
+                {shownPost.photos.length > 0 && <div className={`pub-shots${shownPost.photos.length === 1 ? " is-one" : ""}`}>
+                  {shownPost.photos.slice(0, 4).map((photo, index) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <span key={photo.url}><img src={photo.url} alt="" decoding="async" />{index === 3 && shownPost.photos.length > 4 && <b>+{shownPost.photos.length - 4}</b>}</span>
+                  ))}
+                </div>}
+                {shownPost.body.trim() && <pre translate="no">{shownPost.body.trim()}</pre>}
+              </> : <p>{mode === "message" ? "Escribe tu mensaje para ver cómo queda." : "Elige un producto para ver su publicación."}</p>}
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      {(mode === "message" ? shownPost : picked.length > 0) && (
+        <div className="pub-bar">
+          <span>{mode === "message" ? "Tu mensaje está listo" : picked.length === 1 ? "1 producto elegido" : `${picked.length} productos elegidos`}</span>
+          <button type="button" disabled={busy || targets.length === 0 || mode === "message" && message.uploading > 0} onClick={() => void publish()}>{busy ? "Un momento…" : targets.length === 0 ? "Elige un grupo" : targets.length === 1 ? "Publicar en 1 grupo" : `Publicar en ${targets.length} grupos`}</button>
+        </div>
+      )}
+    </div>
   );
 }

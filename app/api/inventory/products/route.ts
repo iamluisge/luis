@@ -4,6 +4,7 @@ import { categories, type Category } from "@/app/data/products";
 import { publicCatalog, readAll, readProducts } from "@/lib/public-catalog";
 import { checkUploaded, repeatedText } from "@/lib/product-prints";
 import { isSeason } from "@/lib/seasons";
+import { wholesaleMinimum } from "@/lib/store-rules";
 import { isGender } from "@/lib/store-sections";
 import { getAccessToken, getSupabaseClient, isAdmin } from "@/lib/supabase-server";
 
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   if (!client) return jsonError("Falta configurar Supabase.", 503);
 
   // El permiso se comprueba a la vez que se carga, para no esperar dos veces. A quien no es administrador no se le entrega nada, y la base de datos tampoco le da los costos.
-  const [admin, { products, error, genders, offers }, { data: costs, error: costsError }, { data: seasons, error: seasonsError }] = await Promise.all([
+  const [admin, { products, error, genders, offers }, { data: costs, error: costsError }, { data: seasons, error: seasonsError }, { data: wholesale, error: wholesaleError }] = await Promise.all([
     isAdmin(client, token).catch(() => null),
     readProducts(client),
     readAll((from, to) => client
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
       .range(from, to)
       .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>()),
     client.rpc("product_seasons"),
+    client.rpc("customer_prices", { p_units: wholesaleMinimum }),
   ]);
   if (admin === null) return jsonError("No se pudo validar tu cuenta.", 500);
   if (!admin) return jsonError("Solo una administradora puede ver el inventario.", 403);
@@ -47,6 +49,7 @@ export async function GET(request: NextRequest) {
     console.error("No se pudo cargar el inventario.", error ?? costsError);
     return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
   }
+  if (wholesaleError) console.error("No se pudieron cargar las ofertas al por mayor.", wholesaleError);
   if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
   const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
   return NextResponse.json({
@@ -57,6 +60,7 @@ export async function GET(request: NextRequest) {
       gender: genders?.[product.id] ?? null,
       season: seasons?.products?.[product.id] ?? null,
       offer_price: offers[product.id]?.price ?? null,
+      wholesale_offer_price: wholesale?.offers?.[product.id]?.price ?? null,
       supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
       supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
     })),

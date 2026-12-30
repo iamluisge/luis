@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { WholesaleOffers } from "@/lib/offers";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -14,6 +15,7 @@ type CustomerPrices = {
   price_type: "wholesale" | "retail" | null;
   wholesale: boolean;
   prices: Record<string, number[]>;
+  offers?: WholesaleOffers;
 };
 type Loaded = { key: string; data: CustomerPrices | null };
 

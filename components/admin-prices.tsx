@@ -15,6 +15,7 @@ type PricedProduct = {
   needs_data: boolean;
   cost_price: number | null;
   offer_price: number | null;
+  wholesale_offer_price: number | null;
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
 
@@ -51,6 +52,7 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
     const tooLow = profitProblem([retailPrice, ...values], Number(product.cost_price));
     if (tooLow) return fail(tooLow);
     if (product.offer_price !== null && Number(product.offer_price) >= retailPrice) return fail(`Está en oferta a ${money(Number(product.offer_price))}: el precio al detalle debe ser mayor. Quita antes la oferta en Ofertas.`);
+    if (product.wholesale_offer_price != null && Number(product.wholesale_offer_price) >= values[0]) return fail(`Está en oferta al por mayor a ${money(Number(product.wholesale_offer_price))}: el precio 1 al por mayor debe ser mayor. Quita antes la oferta en Ofertas.`);
     setBusy(true);
     setMessage(null);
     const { error } = await supabase.rpc("admin_set_product_prices", { p_product: product.id, p_retail: retailPrice, p_prices: values });
@@ -82,7 +84,8 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
           <strong>{product.name}</strong>
           <small>{product.cost_price === null ? "Sin costo" : `Costo ${money(Number(product.cost_price))}`}</small>
           {product.retail_price === null && <span className="staff-pill">Sin precio</span>}
-          {product.offer_price !== null && <Link className="staff-pill is-out" href="/admin/ofertas">Oferta: {money(Number(product.offer_price))}</Link>}
+          {product.wholesale_offer_price != null && <Link className="staff-pill is-out" href="/admin/ofertas">Oferta al por mayor: {money(Number(product.wholesale_offer_price))}</Link>}
+          {product.offer_price !== null && <Link className="staff-pill is-out" href="/admin/ofertas">Oferta al detalle: {money(Number(product.offer_price))}</Link>}
         </div>
         {priceInput("Al detalle", "Venta normal", retail, setRetail)}
         {tiers.map((tier, index) => priceInput(tier.label, tier.range, prices[index], (value) => setPrices((current) => current.map((price, position) => position === index ? value : price))))}

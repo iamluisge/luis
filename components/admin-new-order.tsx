@@ -23,7 +23,7 @@ import { formatPhone } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
 import { productLimit } from "@/lib/limits";
 import { masterCodeErrors, masterCodeMissing, type MasterCodeResult } from "@/lib/master-code";
-import { offerColumns, offerNames, offerOf, type OfferKind } from "@/lib/offers";
+import { offerColumns, offerNames, offerOf, type OfferKind, type WholesaleOffers } from "@/lib/offers";
 import { orderErrorText } from "@/lib/order-errors";
 import { itemName, money, reservedUntil } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -95,6 +95,7 @@ export default function AdminNewOrder() {
   const [chosen, setChosen] = useState<{ product: Product; quantities: Record<string, number> } | null>(null);
   const [holders, setHolders] = useState<Holder[] | null>(null);
   const [seeing, setSeeing] = useState<string | null>(null);
+  const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>({});
   const [wholesalePrices, setWholesalePrices] = useState<Record<string, number[]>>({});
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [status, setStatus] = useState<"reserved" | "confirmed">("reserved");
@@ -223,7 +224,9 @@ export default function AdminNewOrder() {
     const current = data as ServerCart | null;
     setCustomer(client);
     setCart(current);
-    setWholesalePrices((prices as { prices: Record<string, number[]> }).prices);
+    const { prices: tiers, offers } = prices as { prices: Record<string, number[]>; offers?: WholesaleOffers };
+    setWholesalePrices(tiers);
+    setWholesaleOffers(offers ?? {});
     setDelivery({
       ...emptyDelivery,
       note: current?.note ?? "",
@@ -295,12 +298,15 @@ export default function AdminNewOrder() {
     searchRef.current?.focus();
   }
 
+  /** Si está en oferta para este cliente. La del por mayor también se ve antes de llegar al mínimo. */
+  const isOffered = (product: Product) => offerOf(product) !== null || customer?.price_type !== "retail" && wholesaleOffers[product.id] !== undefined;
+
   // El mismo precio que pondrá la base de datos al agregarlo ("price_order").
   function priceOf(product: Product, quantity: number) {
     const units = quantity + (cart?.items.reduce((sum, item) => sum + (item.product_id === product.id ? item.quantity : 0), 0) ?? 0);
     const wholesale = customer?.price_type ? customer.price_type === "wholesale" : (cart?.units ?? 0) + quantity >= wholesaleMinimum;
     const prices = [Number(product.retail_price), offerOf(product) ?? Number(product.retail_price)];
-    if (wholesale) prices.push(Number(wholesalePrices[product.id]?.[tierFor(units)] ?? product.retail_price));
+    if (wholesale) prices.push(Number(wholesalePrices[product.id]?.[tierFor(units)] ?? product.retail_price), Number(wholesaleOffers[product.id]?.price ?? product.retail_price));
     return Math.min(...prices);
   }
 
@@ -444,7 +450,7 @@ export default function AdminNewOrder() {
               <li key={product.id}><button type="button" onClick={() => void pick(product)}>
                 <Thumb photos={product.inventory_variant_images} />
                 <span><strong>{product.name}</strong><small>{stock > 0 ? `${stock.toLocaleString("es-DO")} disponibles` : product.inventory_variants.some((variant) => reserved.has(variant.id)) ? "Reservado" : "Agotado"}</small></span>
-                <span className="order-price">{scanned?.exactIds.includes(product.id) && <small className="staff-pill is-route">El de la foto</small>}{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(product) !== null && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
+                <span className="order-price">{scanned?.exactIds.includes(product.id) && <small className="staff-pill is-route">El de la foto</small>}{hot.has(product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{isOffered(product) && <small className="staff-pill is-out">{offerNames[product.offer_kind]}</small>}<strong>{money(priceOf(product, 1))}</strong></span>
               </button></li>
             );
           })}
@@ -511,7 +517,7 @@ export default function AdminNewOrder() {
               {finder}
               {chosen && (
                 <div className="order-pick">
-                  <header><span><strong>{chosen.product.name}</strong>{hot.has(chosen.product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{offerOf(chosen.product) !== null && <small className="staff-pill is-out">{offerNames[chosen.product.offer_kind]}</small>}</span><button className="staff-button is-light" type="button" onClick={() => setChosen(null)}>Elegir otro</button></header>
+                  <header><span><strong>{chosen.product.name}</strong>{hot.has(chosen.product.id) && <small className="staff-pill is-route">🔥 Más vendido</small>}{isOffered(chosen.product) && <small className="staff-pill is-out">{offerNames[chosen.product.offer_kind]}</small>}</span><button className="staff-button is-light" type="button" onClick={() => setChosen(null)}>Elegir otro</button></header>
                   <ul>
                     {chosen.product.inventory_variants.map((variant) => {
                       const own = holders?.filter((holder) => holder.variant_id === variant.id) ?? [];

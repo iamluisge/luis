@@ -3,11 +3,30 @@ export type PostProduct = {
   id: string;
   name: string;
   retail_price: number | null;
+  /** El precio de oferta al por mayor, si está en oferta ahora mismo. */
+  wholesale_offer_price?: number | null;
   inventory_variants: { color: string; design: string; size: string; stock: number }[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
 export type PostEmojis = { left: string; right: string };
-export const groupName = "Winkel Grupo Publicación";
+/** Los grupos donde se puede publicar. "starts": cómo empieza su nombre en WhatsApp; lo que sigue puede cambiar. */
+export const postGroups = [
+  { key: "publicacion", short: "Publicación", starts: "Winkel Grupo Publicación" },
+  { key: "altagracia", short: "La Altagracia", starts: "Winkel Pedidos LA ALTAGRACIA" },
+  { key: "sur", short: "Sur", starts: "Winkel Pedidos SUR" },
+  { key: "vega", short: "La Vega · Cibao", starts: "Winkel Pedidos LA VEGA" },
+  { key: "puerto-plata", short: "Puerto Plata", starts: "Winkel Pedidos PUERTO PLATA" },
+] as const;
+export type GroupKey = (typeof postGroups)[number]["key"];
+export const maxGroups = 5;
+/** Los mensajes escritos a mano: dónde se guardan sus fotos y hasta cuánto llevan. */
+export const groupPhotoBucket = "group-photos";
+export const maxMessagePhotos = 10;
+export const maxMessage = 4000;
+/** Lo que se sabe de un grupo en WhaTicket. "name" null: no está. */
+export type FoundGroup = { key: GroupKey; name: string | null; lastReceived: string | null };
+/** WhaTicket solo deja escribir en un chat donde alguien haya escrito en los últimos 7 días. */
+export const canPost = ({ name, lastReceived }: FoundGroup) => name !== null && lastReceived !== null && Date.now() - Date.parse(lastReceived) < 7 * 24 * 3600_000;
 export const defaultEmojis: PostEmojis = { left: "🎄", right: "🎄" };
 
 const sizeOrder = ["XS", "S", "S/M", "M", "L", "L/XL", "XL", "2XL", "3XL", "4XL"];
@@ -44,14 +63,28 @@ function sizeLine(product: PostProduct) {
   return `(TALLA ${sizes.map((size) => size.replace(/^TALLA\s+/, "")).join(", ")})`;
 }
 
+/** El precio de oferta y el de antes, que es el primero al por mayor. Null si no está en oferta. */
+export function groupOffer(product: PostProduct) {
+  const before = pricesOf(product)[0];
+  const price = product.wholesale_offer_price;
+  return price != null && before !== undefined && price < before ? { price, before } : null;
+}
+
+export const postTitle = (product?: PostProduct) => product && groupOffer(product) ? "OFERTA" : "NUEVA COLECCIÓN";
+
 export function postText(product: PostProduct, { left, right }: PostEmojis) {
+  const offer = groupOffer(product);
+  const name = product.name.trim().toUpperCase();
   const [first, ...more] = pricesOf(product).map((price) => amount(price ?? 0));
   return [
-    `${left}NUEVA COLECCIÓN${right}`,
+    `${left}${postTitle(product)}${right}`,
     sizeLine(product),
-    `${product.name.trim().toUpperCase()} ${first}`,
-    ...more.map((price, index) => `*DESDE ${quantities[index + 1]} PAQUETES EN ADELANTE ${price}`),
-    `🥰PRECIO AL DETALLE ${amount(product.retail_price ?? 0)}🥰`,
+    // La oferta solo dice su precio y el de antes. Entre ~ ~ WhatsApp lo pone tachado.
+    ...(offer ? [name, `*PRECIO DE OFERTA ${amount(offer.price)}*`, `ANTES ~${amount(offer.before)}~`] : [
+      `${name} ${first}`,
+      ...more.map((price, index) => `*DESDE ${quantities[index + 1]} PAQUETES EN ADELANTE ${price}`),
+      `🥰PRECIO AL DETALLE ${amount(product.retail_price ?? 0)}🥰`,
+    ]),
     "👇🏼‼️UNICO CONTACTO PARA PEDIDOS‼️👇🏼",
     "👩🏼‍💻 849-467-4000",
     "LINK DIRECTO AL CHAT DE LA VENDEDORA👇🏼\nhttps://wa.me/18494674000",

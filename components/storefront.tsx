@@ -39,7 +39,7 @@ import { compressPhoto } from "@/lib/photo";
 import { daysSince, reminderDays, reservedUntil } from "@/lib/orders";
 import { longDay } from "@/lib/calendar";
 import { productLimit } from "@/lib/limits";
-import { offerNames, type Promotion } from "@/lib/offers";
+import { offerNames, type Promotion, type WholesaleOffers } from "@/lib/offers";
 import { useCart } from "@/lib/use-cart";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { isStaffDevice, isStorePreview } from "@/lib/staff";
@@ -120,6 +120,7 @@ function parseCartLineKey(key: string) {
 }
 
 const noProducts: Product[] = [];
+const noOffers: WholesaleOffers = {};
 const favoritesKey = "winkel-favorites";
 
 /** "Agotado" solo si no queda ninguna unidad; "Reservado" si las que quedan están en carritos. */
@@ -266,6 +267,7 @@ export default function Storefront() {
       console.warn("No se pudieron leer los favoritos.", error);
     }
   }, []);
+  const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>(noOffers);
   // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
   const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
   const { cart, reserved, loaded: cartLoaded, firstAdds, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
@@ -284,10 +286,17 @@ export default function Storefront() {
   });
   // Lo que el cliente ya tiene apartado sigue contando como disponible para él.
   // El producto al que no le cambió nada sigue siendo el mismo objeto: su tarjeta no se redibuja.
-  const availableProducts = useMemo(() => catalog.map((product) => product.variants?.some((variant) => (available[variant.id ?? ""] ?? variant.stock) !== variant.stock) ? {
+  const pricedCatalog = useMemo(() => catalog.map((product) => {
+    // A quien compra al por mayor le sale su oferta, que no siempre es la del detalle.
+    const offer = wholesaleOffers[product.id];
+    if (!offer) return product;
+    const label = offerNames[offer.kind];
+    return { ...product, offerPrice: Math.min(Number(offer.price), product.offerPrice ?? Infinity), offerKind: offer.kind, offerEndsAt: offer.ends_at ?? undefined, badges: [label, ...(product.badges ?? []).filter((badge) => badge !== label)] };
+  }), [catalog, wholesaleOffers]);
+  const availableProducts = useMemo(() => pricedCatalog.map((product) => product.variants?.some((variant) => (available[variant.id ?? ""] ?? variant.stock) !== variant.stock) ? {
     ...product,
     variants: product.variants.map((variant) => ({ ...variant, stock: available[variant.id ?? ""] ?? variant.stock })),
-  } : product), [available, catalog]);
+  } : product), [available, pricedCatalog]);
   const quickViewProduct = quickViewOpened && (availableProducts.find((product) => product.id === quickViewOpened.id) ?? quickViewOpened);
 
   useEffect(() => {
@@ -528,6 +537,15 @@ export default function Storefront() {
     setCustomerCode(accountCode);
     setSignedIn(hasSession);
   }, [accountCode, hasSession]);
+  useEffect(() => {
+    // Mientras se recargan los precios se quedan las que había.
+    if (!pricesLoading) setWholesaleOffers(customer?.offers ?? noOffers);
+  }, [customer, pricesLoading]);
+  /** El precio que sale tachado: en una oferta, al mayorista le sale su primer precio al por mayor. */
+  const priceBefore = (product: Product, price: number) => {
+    const first = Number(customer?.wholesale && customer.prices[product.id]?.[0]);
+    return price === product.offerPrice && first > price ? first : product.price;
+  };
   // Con el código cancelado no se puede hacer nada en la tienda: solo queda el cuadro de la alerta.
   const [codeCancelled, setCodeCancelled] = useState(false);
   const closeStore = useCallback(() => {
@@ -954,12 +972,12 @@ export default function Storefront() {
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
-          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => cardActions.current.openFromPhoto(product, options[0]?.kind, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
+          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => cardActions.current.openFromPhoto(product, options[0]?.kind, event.currentTarget)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m21 21-5.5-5.5M10.5 7.5v6M7.5 10.5h6" /></svg>{t("Ver")}</button>
         </div>
         <div className="product-info">
           <div className="product-title-row"><h3>{t(product.name)}</h3></div>
           {ratings[product.id] && <span className="card-rating"><Stars value={ratings[product.id].average} label={t("{value} de 5 estrellas", { value: ratings[product.id].average })} /> {ratings[product.id].average.toFixed(1)} <small>({ratings[product.id].count})</small></span>}
-          <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(product.price)}</del> </>}{formatPrice(price)}</strong>
+          <strong className={`product-price${price < product.price ? " is-lower" : ""}`}>{price < product.price && <><del>{formatPrice(priceBefore(product, price))}</del> </>}{formatPrice(price)}</strong>
           {/* El mayorista paga siempre el más bajo: el suyo o el de la oferta. */}
           {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
           {/* Van debajo del precio para que los nombres queden a la misma altura. */}
@@ -1219,7 +1237,7 @@ export default function Storefront() {
               <span className="eyebrow">{t("DETALLES DEL PRODUCTO")}</span>
               <span className="quick-view-category">{t(quickViewProduct.category)}</span>
               <h2 id="quick-view-title">{t(quickViewProduct.name)}</h2>
-              <strong className={`quick-view-price${quickViewPrice < quickViewProduct.price ? " is-lower" : ""}`}>{quickViewPrice < quickViewProduct.price && <del>{formatPrice(quickViewProduct.price)}</del>} {formatPrice(quickViewPrice)}</strong>
+              <strong className={`quick-view-price${quickViewPrice < quickViewProduct.price ? " is-lower" : ""}`}>{quickViewPrice < quickViewProduct.price && <del>{formatPrice(priceBefore(quickViewProduct, quickViewPrice))}</del>} {formatPrice(quickViewPrice)}</strong>
               {ratings[quickViewProduct.id] && <span className="card-rating"><Stars value={ratings[quickViewProduct.id].average} label={t("{value} de 5 estrellas", { value: ratings[quickViewProduct.id].average })} /> {ratings[quickViewProduct.id].average.toFixed(1)} <small>({ratings[quickViewProduct.id].count})</small></span>}
               {customer?.wholesale
                 ? <p className="cart-price-note is-active" role="status">✓ {t("Precio al por mayor")}</p>
@@ -1437,7 +1455,7 @@ export default function Storefront() {
                       <div className="cart-item-details">
                         <strong>{t(product.name)}</strong>
                         {optionText && <span>{optionText}</span>}
-                        <span>{price < product.price ? <><del>{formatPrice(product.price)}</del> <b className="price-off">{formatPrice(price)}</b></> : formatPrice(price)}</span>
+                        <span>{price < product.price ? <><del>{formatPrice(priceBefore(product, price))}</del> <b className="price-off">{formatPrice(price)}</b></> : formatPrice(price)}</span>
                         <div className="quantity-control">
                           <button type="button" aria-label={t("Quitar una unidad de {name}", { name: t(product.name) })} onClick={() => changeSelectedQuantity(product, -1, normalizedSelection)}>−</button>
                           <span>{quantity}</span>

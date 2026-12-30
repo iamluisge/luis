@@ -24,6 +24,7 @@ type Editable = {
   supplier_id?: string | null;
   retail_price: number | null;
   offer_price?: number | null;
+  wholesale_offer_price?: number | null;
   inventory_variants: EditableVariant[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
   photos: SavedPhoto[];
@@ -102,6 +103,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
       const problem = pricesProblem(prices, Number(cost));
       if (problem) return setErrorMessage(problem);
       if (product.offer_price != null && Number(product.offer_price) >= Number(retail)) return setErrorMessage("Está en oferta: el precio al detalle debe ser mayor que el de la oferta. Quita antes la oferta en Ofertas.");
+      if (product.wholesale_offer_price != null && Number(product.wholesale_offer_price) >= Number(wholesale[0])) return setErrorMessage("Está en oferta al por mayor: el precio 1 debe ser mayor que el de la oferta. Quita antes la oferta en Ofertas.");
       changes.retail = Number(retail);
       changes.prices = wholesale.map(Number);
     }
