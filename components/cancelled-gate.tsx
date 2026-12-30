@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import BankAccounts from "@/components/bank-accounts";
 import { reactivationDeposit } from "@/components/code-cancelled";
+import DangerSign from "@/components/danger-sign";
 import { VoucherField } from "@/components/delivery-fields";
 import UsedPayment from "@/components/used-payment";
 import type { Translate } from "@/lib/i18n";
@@ -90,10 +91,7 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
         <header>
           {activated
             ? <span className="code-gate-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg></span>
-            : <span className="code-gate-siren" aria-hidden="true">
-              {[0, 1, 2].map((wave) => <svg key={wave} viewBox="0 0 120 108"><path d="M60 10 110 98H10Z" /></svg>)}
-              <svg className="code-gate-sign" viewBox="0 0 120 108"><path d="M60 10 110 98H10Z" /><path d="M60 21 100.500 92.500H19.500Z" /><path d="M54.500 43h11l-2 26h-7Z" /><circle cx="60" cy="80" r="5.500" /></svg>
-            </span>}
+            : <span className="code-gate-siren"><DangerSign /></span>}
           <h1 id="code-gate-title" ref={title} tabIndex={-1}>{t(activated ? "¡Tu código está activo otra vez!" : "¡ALERTA!")}</h1>
           {!activated && <p>{t("Tu código de cliente fue cancelado")}</p>}
           {notice && <strong>{notice.name} · {notice.code}</strong>}
