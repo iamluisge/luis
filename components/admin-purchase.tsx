@@ -1,14 +1,16 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useStaff } from "@/components/admin-shell";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import SearchPicker from "@/components/search-picker";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number };
-type StockProduct = { id: string; name: string; needs_data: boolean; cost_price: number | null; supplier_id: string | null; supplier: string | null; inventory_variants: Variant[] };
+type StockProduct = { id: string; name: string; needs_data: boolean; cost_price: number | null; supplier_id: string | null; supplier: string | null; inventory_variants: Variant[]; photos?: { color: string; url: string }[] };
 type Line = { product: StockProduct; cost: string; before: number | null; quantities: Record<string, string> };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -32,6 +34,11 @@ export default function AdminPurchase() {
   const [products, setProducts] = useState<StockProduct[] | null>(() => recall<StockProduct[]>(staff.id, catalogScreen) ?? null);
   const [suppliers, setSuppliers] = useState(() => recall<{ id: string; name: string }[]>(staff.id, "suplidores") ?? []);
   const [supplierId, setSupplierId] = useState("");
+  /** El suplidor lo puso el producto, no la persona: si lo quita, vuelve a quedar sin elegir. */
+  const [supplierFromProduct, setSupplierFromProduct] = useState(false);
+  /** Lo que encontró la foto, cuando hay que elegir cuál es. */
+  const [likely, setLikely] = useState<StockProduct[]>([]);
+  const [photoNotice, setPhotoNotice] = useState("");
   const [invoice, setInvoice] = useState("");
   const [date, setDate] = useState(today);
   const [search, setSearch] = useState("");
@@ -72,13 +79,54 @@ export default function AdminPurchase() {
   const query = plain(search.trim());
   const found = (products ?? []).filter((product) => plain(product.name).includes(query) && !lines.some((line) => line.product.id === product.id));
   // Cada compra es de un solo suplidor: solo salen los productos del elegido.
-  const matches = found.filter((product) => product.supplier_id === supplierId);
-  const others = query && matches.length === 0 ? found.filter((product) => product.supplier_id !== supplierId).slice(0, 5) : [];
+  // Sin suplidor se busca entre todos, y el producto pone el suyo.
+  const matches = supplierId ? found.filter((product) => product.supplier_id === supplierId) : query ? found.slice(0, 30) : [];
+  const others = supplierId && query && matches.length === 0 ? found.filter((product) => product.supplier_id !== supplierId).slice(0, 5) : [];
   const strange = lines.filter((line) => supplierId && line.product.supplier_id !== supplierId);
   const units = lines.reduce((total, line) => total + unitsOf(line), 0);
   const total = lines.reduce((sum, line) => sum + unitsOf(line) * (Number(line.cost) || 0), 0);
 
+  /** Por qué no se puede agregar todavía. */
+  function obstacle(product: StockProduct): ReactNode {
+    if (product.needs_data) return <>Por completar: hazlo en <Link href="/admin/productos">Productos</Link></>;
+    if (!product.supplier_id) return <>Sin suplidor: pónselo en <Link href="/admin/productos">Productos</Link></>;
+    if (!suppliers.some(({ id }) => id === product.supplier_id)) return "Su suplidor está desactivado";
+    if (lines.some((line) => line.product.id === product.id)) return "Ya está en esta compra";
+    if (lines.length > 0 && supplierId && product.supplier_id !== supplierId) return `Es de ${product.supplier}: va en otra compra`;
+    return null;
+  }
+
+  function photoFound(result: PhotoMatches | null) {
+    setLikely([]);
+    setPhotoNotice("");
+    if (!result) return;
+    const list = result.ids.flatMap((id) => (products ?? []).find((product) => product.id === id) ?? []);
+    const [exact, another] = list.filter((product) => result.exactIds.includes(product.id));
+    if (exact && !another && !obstacle(exact)) {
+      const color = result.photo?.id === exact.id && exact.inventory_variants.length > 1 ? result.photo.color : "";
+      addProduct(exact);
+      return setPhotoNotice(`Es ${exact.name}${color && `, ${color}`}. Suplidor: ${exact.supplier}.`);
+    }
+    if (list.length === 0) return setPhotoNotice("Ese producto no aparece en el sistema. Si es nuevo, regístralo primero en Productos.");
+    setPhotoNotice(exact ? "Este es el producto de la foto:" : "No es seguro cuál es. Elige el correcto:");
+    setLikely(exact ? list.filter((product) => result.exactIds.includes(product.id)) : list.slice(0, 6));
+  }
+
+  function removeLine(id: string) {
+    setLines((current) => current.filter((item) => item.product.id !== id));
+    if (lines.length === 1 && supplierFromProduct) {
+      setSupplierId("");
+      setSupplierFromProduct(false);
+    }
+  }
+
   function addProduct(product: StockProduct) {
+    if (product.supplier_id && product.supplier_id !== supplierId) {
+      setSupplierId(product.supplier_id);
+      setSupplierFromProduct(true);
+    }
+    setLikely([]);
+    setPhotoNotice("");
     setLines((current) => [...current, { product, before: null, cost: product.cost_price === null ? "" : String(Number(product.cost_price)), quantities: {} }]);
     setSearch("");
     setBrowsing(false);
@@ -124,6 +172,8 @@ export default function AdminPurchase() {
     setLines([]);
     setInvoice("");
     setSupplierId("");
+    setSupplierFromProduct(false);
+    setPhotoNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
     // Escribe a los clientes que esperaban estos productos. Sin correo configurado no hace nada.
     void supabase.auth.getSession().then(({ data: { session } }) => fetch("/api/cron/avisos", { headers: { Authorization: `Bearer ${session?.access_token ?? ""}` } }))
@@ -134,34 +184,48 @@ export default function AdminPurchase() {
   return (
     <>
       <h1>Registrar compra</h1>
-      <p className="staff-lead">Aquí se ponen las cantidades. Al guardar, suben las existencias y se ajusta solo el costo promedio de cada producto.</p>
+      <p className="staff-lead">Empieza por el suplidor, por el nombre del producto o por su foto. Al guardar, suben las existencias y se ajusta solo el costo promedio de cada producto.</p>
       {notice && <p className="staff-card" role="status">{notice} <Link href="/admin/compras/historial">Ver historial</Link></p>}
       {belowCost.length > 0 && <p className="staff-card staff-error" role="alert">Con el costo nuevo, estos productos tienen algún precio por debajo del costo: {belowCost.join(", ")}. Corrígelos en <Link href="/admin/precios">Lista de precios</Link>.</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
       <form data-trabajo className="staff-card purchase-form" onSubmit={save}>
         <div className="staff-form">
-          <SearchPicker name="Suplidor" label="Suplidor" options={suppliers} placeholder="Escribe para buscar el suplidor" empty="No hay ningún suplidor con ese nombre." value={supplierId} onChange={setSupplierId} />
+          <SearchPicker name="Suplidor" label="Suplidor" options={suppliers} placeholder="Escribe para buscar el suplidor" empty="No hay ningún suplidor con ese nombre." value={supplierId} onChange={(id) => { setSupplierId(id); setSupplierFromProduct(false); }} />
           <label>Fecha de la compra<input required type="date" max={today()} value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label>Número de factura (opcional)<input maxLength={40} value={invoice} onChange={(event) => setInvoice(event.target.value)} /></label>
         </div>
 
+        <PhotoLookup onFound={photoFound} disabled={!products || busy} />
+        {photoNotice && <p className="purchase-photo-notice" role="status">{photoNotice}</p>}
+        {likely.length > 0 && (
+          <ul className="purchase-likely">
+            {likely.map((product) => (
+              <li key={product.id}>
+                {product.photos?.[0] && <Image src={product.photos[0].url} alt="" width={64} height={64} />}
+                <span><strong>{product.name}</strong><small>{product.supplier ? `Suplidor: ${product.supplier}` : "Sin suplidor"}</small></span>
+                {obstacle(product) ? <small>{obstacle(product)}</small> : <button className="staff-button is-light" type="button" aria-label={`Agregar ${product.name}`} onClick={() => addProduct(product)}>Es este</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+
         <div className="purchase-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setBrowsing(false); }}>
           <label className="staff-field">Agregar producto
-            <input type="search" autoComplete="off" disabled={!supplierId} placeholder={!products ? "Cargando…" : supplierId ? "Toca para ver sus productos" : "Primero elige el suplidor"} value={search} onFocus={() => setBrowsing(true)} onClick={() => setBrowsing(true)} onChange={(event) => { setSearch(event.target.value); setBrowsing(true); }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape") setBrowsing(false); }} />
+            <input type="search" autoComplete="off" placeholder={!products ? "Cargando…" : supplierId ? "Toca para ver sus productos" : "Escribe el nombre del producto"} value={search} onFocus={() => setBrowsing(true)} onClick={() => setBrowsing(true)} onChange={(event) => { setSearch(event.target.value); setBrowsing(true); }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape") setBrowsing(false); }} />
           </label>
-          {browsing && supplierId && products && (
+          {browsing && (supplierId || query) && products && (
             // Tocar la lista no le quita el cursor al buscador.
             <ul className="color-menu" onMouseDown={(event) => event.preventDefault()}>
               {matches.map((product) => (
                 <li key={product.id}>
-                  {product.name}
-                  {product.needs_data
-                    ? <small>Por completar: hazlo en <Link href="/admin/productos">Productos</Link></small>
+                  <span className="purchase-name">{product.name}{!supplierId && product.supplier && <small>{product.supplier}</small>}</span>
+                  {obstacle(product)
+                    ? <small>{obstacle(product)}</small>
                     : <button className="staff-button is-light" type="button" aria-label={`Agregar ${product.name}`} onClick={() => addProduct(product)}>Agregar</button>}
                 </li>
               ))}
-              {matches.length === 0 && <li>{query ? "Este suplidor no tiene productos con ese nombre." : "Este suplidor no tiene más productos."}</li>}
+              {matches.length === 0 && <li>{!supplierId ? "No hay productos con ese nombre." : query ? "Este suplidor no tiene productos con ese nombre." : "Este suplidor no tiene más productos."}</li>}
               {others.map((product) => (
                 <li key={product.id}>
                   {product.name}
@@ -177,7 +241,7 @@ export default function AdminPurchase() {
           const average = averageOf(line);
           return (
           <section className="purchase-item" key={line.product.id} aria-label={line.product.name}>
-            <header><strong>{line.product.name}</strong><button type="button" aria-label={`Quitar ${line.product.name}`} onClick={() => setLines((current) => current.filter((item) => item.product.id !== line.product.id))}>Quitar</button></header>
+            <header>{line.product.photos?.[0] && <Image src={line.product.photos[0].url} alt="" width={56} height={56} />}<strong>{line.product.name}</strong><button type="button" aria-label={`Quitar ${line.product.name}`} onClick={() => removeLine(line.product.id)}>Quitar</button></header>
             <div className="purchase-quantities">
               <label className="is-cost">Costo por unidad en esta compra (DOP)
                 <input required type="number" inputMode="decimal" min="0.01" step="0.01" value={line.cost} onChange={(event) => changeLine(line.product.id, (current) => ({ ...current, cost: event.target.value }))} />
