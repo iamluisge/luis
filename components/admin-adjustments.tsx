@@ -65,7 +65,7 @@ function AdjustRow({ item, onClear, onSaved }: { item: Item; onClear: () => void
         <span><ItemPhoto variantId={item.id} name={fullName}>{item.name}</ItemPhoto><small>{[item.option, item.barcode].filter(Boolean).join(" · ")}</small></span>
         <span className={`staff-pill${item.stock === 0 ? " is-out" : ""}`}>{item.stock === 1 ? "1 unidad" : `${item.stock} unidades`}</span>
         <button className="staff-button is-light" type="button" aria-expanded={open} onClick={() => { setOpen(!open); setMessage(null); }}>{open ? "Cerrar" : "Ajustar"}</button>
-        <button className="staff-button is-light adjust-clear" type="button" aria-label={`Sacar toda la existencia de ${item.name}`} onClick={onClear}>Sacar todo</button>
+        <button className="staff-button is-light adjust-clear" type="button" aria-label={`Sacar existencia de ${item.name}`} onClick={onClear}>Sacar existencia</button>
       </div>
       {open && (
         <form noValidate onSubmit={(event) => void save(event)}>
@@ -122,51 +122,50 @@ export default function AdminAdjustments() {
   if (!isAdmin) return <p>Solo la administración puede ajustar el inventario.</p>;
 
   const words = plain(search.trim()).split(/\s+/);
-  const visible = (items ?? []).filter((item) => item.barcode === search.trim() || words.every((word) => plain(`${item.name} ${item.option}`).includes(word)));
-  const chosen = products.find(({ id }) => id === clearing?.id);
-  const clearable: ClearableProduct | undefined = chosen && { id: chosen.id, name: chosen.name, photo: chosen.photos[0]?.url ?? null, variants: chosen.inventory_variants.map((variant) => ({ id: variant.id, color: variant.color, design: variant.design, size: variant.size, option: optionOf(variant), stock: variant.stock })) };
   // Los de la foto, del más al menos parecido.
   const matches = (scanned?.ids ?? []).flatMap((id) => products.find((product) => product.id === id) ?? []).slice(0, 8);
+  const visible = (items ?? []).filter((item) => scanned ? matches.some(({ id }) => id === item.productId) : item.barcode === search.trim() || words.every((word) => plain(`${item.name} ${item.option}`).includes(word)));
+  const chosen = products.find(({ id }) => id === clearing?.id);
+  const clearable: ClearableProduct | undefined = chosen && { id: chosen.id, name: chosen.name, photo: chosen.photos[0]?.url ?? null, variants: chosen.inventory_variants.map((variant) => ({ id: variant.id, color: variant.color, design: variant.design, size: variant.size, option: optionOf(variant), stock: variant.stock })) };
   function startClearing(id: string) {
     setClearing({ id, scanned: scanned?.photo?.id === id ? scanned.photo.color : undefined });
     setScanned(null);
     setLookupKey((current) => current + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const find = (text: string) => { setSearch(text); setLimit(pageSize); };
+  function find(text: string) {
+    setSearch(text);
+    setLimit(pageSize);
+    if (scanned) { setScanned(null); setLookupKey((current) => current + 1); }
+  }
 
   return (
     <>
       <div className="staff-heading"><div><h1>Ajustes de inventario</h1><p className="staff-lead">Corrige la cantidad cuando no es la que hay en la tienda.</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
-      {clearable ? <ClearProduct key={clearable.id} product={clearable} scanned={clearing?.scanned} reasons={reasons} onClose={() => setClearing(null)} onChanged={() => { void loadItems(); void loadPast(); }} /> : (
-        <section className="staff-card">
-          <h2>Sacar toda la existencia de un producto</h2>
-          <p>Sube o toma su foto para encontrarlo, o búscalo abajo por su nombre y pulsa «Sacar todo». Si tiene varios colores, diseños o tallas, puedes sacar solo una parte. Siempre te pregunta antes de sacarlo.</p>
-          <PhotoLookup key={lookupKey} disabled={!items} onFound={setScanned} />
-          {scanned && matches.length === 0 && <p className="voucher-warning" role="status">No encontramos ese producto ni uno parecido.</p>}
-          {scanned && matches.length > 0 && <p className="voucher-good" role="status">{matches.some(({ id }) => scanned.exactIds.includes(id)) ? "Es este producto. Compruébalo antes de seguir." : "No encontramos el mismo, pero estos se parecen."}</p>}
-          <ul className="clear-matches">
-            {matches.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}>
-              {product.photos[0] && <Image src={product.photos[0].url} alt="" width={160} height={160} />}
-              <strong>{product.name}</strong>
-              <small>{product.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)} disponibles</small>
-              <button className="staff-button" type="button" onClick={() => startClearing(product.id)}>Sacar todo</button>
-            </li>)}
-          </ul>
-        </section>
-      )}
+      {clearable && <ClearProduct key={clearable.id} product={clearable} scanned={clearing?.scanned} reasons={reasons} onClose={() => setClearing(null)} onChanged={() => { void loadItems(); void loadPast(); }} />}
       <section className="staff-card">
         <label className="staff-field">Buscar por nombre o código de barras<input type="search" value={search} onChange={(event) => find(event.target.value)} /></label>
         {camera
           ? <BarcodeCamera hint="Apunta al código de barras del artículo" result={null} onCode={(code) => { find(code); setCamera(false); }} onClose={() => setCamera(false)} />
-          : <button className="staff-button is-light" type="button" onClick={() => setCamera(true)}>Leer con la cámara</button>}
-        <p><small>Es la cantidad disponible para vender: no cuentes lo que ya está apartado o en un pedido.</small></p>
+          : <button className="staff-button is-light" type="button" onClick={() => setCamera(true)}>Leer código con la cámara</button>}
+        <PhotoLookup key={lookupKey} disabled={!items} onFound={(found) => { setScanned(found); setSearch(""); setLimit(pageSize); }} />
+        {scanned && matches.length === 0 && <p className="voucher-warning" role="status">No encontramos ese producto ni uno parecido.</p>}
+        {scanned && matches.length > 0 && <p className="voucher-good" role="status">{matches.some(({ id }) => scanned.exactIds.includes(id)) ? "Es este producto. Compruébalo antes de seguir." : "No encontramos el mismo, pero estos se parecen."}</p>}
+        <ul className="clear-matches">
+          {matches.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}>
+            {product.photos[0] && <Image src={product.photos[0].url} alt="" width={160} height={160} />}
+            <strong>{product.name}</strong>
+            <small>{product.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)} disponibles</small>
+            <button className="staff-button" type="button" onClick={() => startClearing(product.id)}>Sacar existencia</button>
+          </li>)}
+        </ul>
+        <p><small>Con «Ajustar» corriges la cantidad; con «Sacar existencia» sacas el producto completo o solo una parte. Es la cantidad disponible para vender: no cuentes lo que ya está apartado o en un pedido.</small></p>
         {!items && !errorMessage && <p>Cargando…</p>}
         <ul className="staff-list">
           {visible.slice(0, limit).map((item) => <AdjustRow key={item.id} item={item} onClear={() => startClearing(item.productId)} onSaved={async (stock) => { if (stock === null) return loadItems(); setItems((current) => current?.map((other) => other.id === item.id ? { ...other, stock } : other) ?? null); await loadPast(); }} />)}
         </ul>
-        {items && visible.length === 0 && <p>{items.length === 0 ? "Todavía no hay productos registrados." : "Ningún artículo coincide con la búsqueda."}</p>}
+        {items && !scanned && visible.length === 0 && <p>{items.length === 0 ? "Todavía no hay productos registrados." : "Ningún artículo coincide con la búsqueda."}</p>}
         {visible.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}
       </section>
       <section className="staff-card">

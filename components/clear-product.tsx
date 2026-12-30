@@ -132,7 +132,7 @@ export default function ClearProduct({ product, scanned, reasons, onClose, onCha
   );
 
   return (
-    <section className="staff-card clear-product" aria-label={`Sacar toda la existencia de ${product.name}`}>
+    <section className="staff-card clear-product" aria-label={`Sacar existencia de ${product.name}`}>
       <div className="clear-head">
         {product.photo && <Image src={product.photo} alt="" width={96} height={96} />}
         <div><h2>{product.name}</h2>{partName && <strong className="adjust-less">Solo: {partName}</strong>}<p>{!isReady ? `${unitsText(product.variants.reduce((sum, variant) => sum + variant.stock, 0))} disponibles en total` : !holders ? errorMessage ? "" : "Cargando…" : holders.stock === 0 ? "No queda ninguna disponible" : `${unitsText(holders.stock)} disponibles${isPart ? "" : " en total"}`}</p></div>
