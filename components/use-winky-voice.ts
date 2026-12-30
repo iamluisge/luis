@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chosenLanguage } from "@/lib/language";
-import { arrivalMs, isGag, type Arrival } from "@/lib/winky-arrivals";
+import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
 import { filmImage, hasFilm } from "@/lib/winky-films";
 import { followVoice } from "@/lib/winky-lips";
 import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
@@ -125,7 +125,7 @@ export const bark = { bark: true, source: barkFile };
 async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = [], recordedOnly = false) {
   const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
-  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" || isGag(arrival) ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
+  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
     !recordedOnly && (arrival === "moto" || arrival === "hombro") ? sung(arrival, language, recorded) : recorded(),
     ...drawings.map((name): Promise<unknown> => {
