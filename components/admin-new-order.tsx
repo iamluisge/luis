@@ -6,6 +6,7 @@ import { CustomerReturns } from "@/components/admin-returns";
 import { useStaff } from "@/components/admin-shell";
 import CartBenefits from "@/components/cart-benefits";
 import CodeCancelled from "@/components/code-cancelled";
+import { SendCodeDeposit } from "@/components/code-deposits";
 import CompleteData from "@/components/complete-data";
 import ItemPhoto from "@/components/item-photo";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
@@ -40,8 +41,24 @@ const priceTypes = { wholesale: "Mayorista", retail: "Detalle", none: "Por defin
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 const customerColumns = "id, code, first_name, last_name, phone, province, municipality, sector, address, needs_data, is_active, cancel_reason, permanently_cancelled, price_type";
+/** Lo escrito es, completo, el código («WIN-01138», «01138» o «1138») o el teléfono de este cliente, con o sin el 809. */
+function isWhole(typed: string, { code, phone }: Customer) {
+  const digits = typed.replace(/^win\W*/, "").replace(/[\s()+.-]/g, "");
+  if (!/^\d{2,}$/.test(digits)) return false;
+  return Number(digits) === Number(code.replace(/\D/g, "")) || (digits.length >= 7 && Boolean(phone?.endsWith(digits.replace(/^1(?=\d{10}$)/, ""))));
+}
 const nameOf = (customer: Customer) => [customer.first_name, customer.last_name].filter(Boolean).join(" ");
 const spanish = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
+
+const glyphs = {
+  bag: "M6 8h12l1 12H5ZM9 8a3 3 0 0 1 6 0",
+  camera: "M4 7h3l1.500-2h7L17 7h3v12H4ZM12 16a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Z",
+  user: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3.500-6 8-6s8 2 8 6",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l5 5",
+  alert: "M12 4 21 20H3ZM12 10v4M12 17h.01",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+};
+const Glyph = ({ name }: { name: keyof typeof glyphs }) => <svg className="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={glyphs[name]} /></svg>;
 
 function Stepper({ name, value, min = 1, max, disabled, onChange }: { name: string; value: number; min?: number; max: number; disabled: boolean; onChange: (value: number) => void }) {
   return (
@@ -65,6 +82,8 @@ export default function AdminNewOrder() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [blocked, setBlocked] = useState<Customer | null>(null);
+  /** Con el código cancelado, ya depositó para reactivarlo: se sube su comprobante. */
+  const [paying, setPaying] = useState<Customer | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [cart, setCart] = useState<ServerCart | null>(null);
   const [search, setSearch] = useState("");
@@ -91,12 +110,14 @@ export default function AdminNewOrder() {
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const customerRef = useRef<HTMLInputElement>(null);
   const canUse = staff.role === "admin" || staff.role === "seller";
 
   useEffect(() => {
     const text = plain(customerSearch);
     if (!supabase || customer || text.length < 2) return setCustomers([]);
     let active = true;
+    let alarm: number | undefined;
     const timer = window.setTimeout(async () => {
       const query = /^[\d\s()+.-]+$/.test(text) ? text.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") : text;
       const { data, error } = await supabase.from("customers")
@@ -106,8 +127,11 @@ export default function AdminNewOrder() {
       if (error) console.error("No se pudieron buscar los clientes.", error);
       setErrorMessage(error ? "No se pudieron buscar los clientes. Inténtalo otra vez." : "");
       setCustomers(data ?? []);
+      // Con el código cancelado, la alerta sale sola. Un número corto puede ser el principio de otro: espera a que deje de escribir.
+      const cancelled = data?.find((found) => !found.is_active && isWhole(text, found));
+      if (cancelled) alarm = window.setTimeout(() => { customerRef.current?.blur(); setBlocked(cancelled); }, text.replace(/\D/g, "").length < 10 && !text.includes(cancelled.code.replace(/\D/g, "")) ? 700 : 0);
     }, 250);
-    return () => { active = false; window.clearTimeout(timer); };
+    return () => { active = false; window.clearTimeout(timer); window.clearTimeout(alarm); };
   }, [customer, customerSearch, supabase]);
 
   const cartVersion = cart?.units ?? 0;
@@ -429,33 +453,48 @@ export default function AdminNewOrder() {
     </>
   );
 
+  const step = !customer ? 0 : !cart ? 1 : 2;
   return (
-    <>
-      <div className="staff-heading"><h1>Nuevo pedido</h1><Link className="staff-button is-light" href="/admin/pedidos?estado=reserved">Ver apartados</Link></div>
+    <div className="new-order">
+      <div className="staff-heading"><h1>Nuevo pedido</h1><Link className="staff-button is-violet" href="/admin/pedidos?estado=reserved"><Glyph name="bag" />Ver apartados</Link></div>
+      <ol className="new-order-steps" aria-label="Pasos del pedido">
+        {["Cliente", "Artículos", "Guardar"].map((name, index) => <li key={name} className={index < step ? "is-done" : undefined} aria-current={index === step ? "step" : undefined}><i aria-hidden="true">{index < step ? "✓" : index + 1}</i>{name}</li>)}
+      </ol>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
-      {blocked && <CodeCancelled status={blocked.permanently_cancelled ? "permanent" : "cancelled"} customer={`${nameOf(blocked)} · ${blocked.code}`} reason={blocked.cancel_reason} onClose={() => setBlocked(null)} />}
+      {blocked && <CodeCancelled status={blocked.permanently_cancelled ? "permanent" : "cancelled"} customer={nameOf(blocked)} customerId={blocked.id} onPaid={() => { setPaying(blocked); setBlocked(null); }} code={blocked.code} reason={blocked.cancel_reason} onClose={() => { setBlocked(null); setCustomerSearch(""); customerRef.current?.focus(); }} />}
+      {paying && <SendCodeDeposit customer={{ id: paying.id, name: `${nameOf(paying)} · ${paying.code}` }} onClose={() => setPaying(null)} onSent={() => {
+        setPaying(null);
+        setCustomerSearch("");
+        setErrorMessage("");
+        setNotice(`Pago de ${nameOf(paying)} enviado. Cuando administración lo confirme, su código se activa y ya podrás hacerle el apartado.`);
+        window.dispatchEvent(new Event("winkel-orders"));
+      }} />}
       {!customer ? (
-        <>
-        <section className="staff-card">
+        <div className="new-order-start">
+        <section className="staff-card new-order-photo">
+          <h2><Glyph name="camera" />¿Qué artículo quiere?</h2>
           {finder}
           {chosen && <p className="voucher-good" role="status"><strong>{chosen.product.name}</strong> elegido. Ahora busca el cliente aquí abajo para hacerle el apartado. <button className="staff-button is-light" type="button" onClick={() => setChosen(null)}>Quitar</button></p>}
         </section>
-        <section className="staff-card">
-          <label className="staff-field">Cliente: nombre, código o teléfono<input type="search" autoFocus autoComplete="off" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></label>
-          <ul className="staff-list">
+        <section className="staff-card new-order-client">
+          <h2><Glyph name="user" />¿Para quién es el pedido?</h2>
+          <label className="new-order-search"><span>Nombre, código o teléfono del cliente</span><Glyph name="search" /><input ref={customerRef} type="search" autoFocus autoComplete="off" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} /></label>
+          <ul className="new-order-found">
             {customers.map((item) => (
-              <li key={item.id}>
-                <span><strong>{nameOf(item)}</strong><br />{item.code} · {item.phone ? formatPhone(item.phone) : "Sin teléfono"}</span>
-                {item.is_active && item.needs_data ? <CompleteData customerId={item.id} name={nameOf(item)} />
-                  : <span className="staff-row-buttons">{!item.is_active && <span className="staff-pill is-out">Código cancelado</span>}<button className="staff-button" type="button" disabled={busy} onClick={() => void choose(item)}>Elegir</button></span>}
+              <li key={item.id} className={item.is_active ? undefined : "is-cancelled"}>
+                <i aria-hidden="true">{item.first_name[0]}{item.last_name?.[0]}</i>
+                <span><strong>{nameOf(item)}</strong><span><b>{item.code}</b>{item.phone ? formatPhone(item.phone) : "Sin teléfono"}</span><small>{[item.sector, item.municipality].filter(Boolean).join(", ")}</small></span>
+                {!item.is_active ? <button className="staff-button is-red" type="button" disabled={busy} onClick={() => void choose(item)}><Glyph name="alert" />Código cancelado</button>
+                  : item.needs_data ? <CompleteData customerId={item.id} name={nameOf(item)} />
+                    : <button className="staff-button is-green" type="button" disabled={busy} onClick={() => void choose(item)}>Hacer pedido<Glyph name="arrow" /></button>}
               </li>
             ))}
           </ul>
           {plain(customerSearch).length >= 2 && customers.length === 0 && <p>Sin resultados. Si es nuevo, regístralo en <Link href="/admin/clientes">Clientes</Link>.</p>}
         </section>
-        </>
+        </div>
       ) : (
         <div className="order-desk">
           <div>
@@ -595,6 +634,6 @@ export default function AdminNewOrder() {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

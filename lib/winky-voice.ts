@@ -49,6 +49,14 @@ export function policeText(turn: number, language: Language = "es") {
   return police[turn % police.length];
 }
 
+/** Llega de policía cuando le van a vender a un cliente con el código cancelado. */
+const cancelledLines = {
+  es: ["¡Alto ahí! Le habla la oficial Winky. Este cliente tiene el código cancelado, y no se le puede hacer ningún apartado. Para reactivarlo, tiene que depositar trescientos noventa pesos.", "¡Alto ahí! Le habla la oficial Winky. Este código está cancelado para siempre. No se le puede vender más a este cliente."],
+  en: ["Freeze! Officer Winky here. This customer's code is cancelled, so no orders can be placed. To reactivate it, they must deposit three hundred ninety pesos.", "Freeze! Officer Winky here. This code is cancelled for good. We can't sell to this customer anymore."],
+  ht: ["Kanpe la! Se ajan Winky k ap pale. Kòd kliyan sa a anile, ou pa ka fè okenn kòmand pou li. Pou reaktive l, li dwe depoze twasan katrevendis peso.", "Kanpe la! Se ajan Winky k ap pale. Kòd sa a anile pou tout tan. Nou pa ka vann kliyan sa a ankò."],
+};
+export const cancelledText = (permanent: boolean, language: Language = "es") => cancelledLines[language][permanent ? 1 : 0];
+
 /** Lo que dice al abrirla en la tienda. */
 /** Al marcar la asistencia: solo se oye, sin que ella salga. */
 export const punchedText = {

@@ -88,7 +88,12 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
       <Image src="/winkel-logo.svg" alt="winkel" width={680} height={220} priority />
       <section role="alertdialog" aria-modal="true" aria-labelledby="code-gate-title">
         <header>
-          <span className="code-gate-siren" aria-hidden="true"><i /><i /><i /><svg viewBox="0 0 24 24"><path d={activated ? "M5 12.500l4.500 4.500L19 7.500" : "M12 3 2.500 20h19ZM12 10v4.500M12 17.300h.01"} /></svg></span>
+          {activated
+            ? <span className="code-gate-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg></span>
+            : <span className="code-gate-siren" aria-hidden="true">
+              {[0, 1, 2].map((wave) => <svg key={wave} viewBox="0 0 120 108"><path d="M60 10 110 98H10Z" /></svg>)}
+              <svg className="code-gate-sign" viewBox="0 0 120 108"><path d="M60 10 110 98H10Z" /><path d="M60 21 100.500 92.500H19.500Z" /><path d="M54.500 43h11l-2 26h-7Z" /><circle cx="60" cy="80" r="5.500" /></svg>
+            </span>}
           <h1 id="code-gate-title" ref={title} tabIndex={-1}>{t(activated ? "¡Tu código está activo otra vez!" : "¡ALERTA!")}</h1>
           {!activated && <p>{t("Tu código de cliente fue cancelado")}</p>}
           {notice && <strong>{notice.name} · {notice.code}</strong>}

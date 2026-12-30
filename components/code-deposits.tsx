@@ -41,7 +41,7 @@ export function SendCodeDeposit({ customer, onClose, onSent }: { customer: { id:
       <form role="dialog" aria-modal="true" aria-labelledby="send-code-deposit" onSubmit={(event) => void send(event)}>
         <h2 id="send-code-deposit">Reactivar código</h2>
         <p><strong>{customer.name}</strong></p>
-        <p>La única forma de reactivarlo es que el cliente deposite {money(reactivationDeposit)}, que es el precio de activar el código. Sube la foto de su comprobante: el código se activa solo cuando administración confirme el pago en Pagos y depósitos.</p>
+        <p>Sube la foto del depósito de {money(reactivationDeposit)} del cliente. El código se activa solo cuando administración confirme el pago.</p>
         <label className="staff-field">Foto del comprobante<input required type="file" accept="image/*" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /></label>
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons">
