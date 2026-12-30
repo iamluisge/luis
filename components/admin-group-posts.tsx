@@ -65,6 +65,8 @@ export default function AdminGroupPosts() {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [state, setState] = useState<State | null>(null);
   const [groups, setGroups] = useState<FoundGroup[] | null>(null);
+  /** WhaTicket no contestó al buscarlos. */
+  const [busyGroups, setBusyGroups] = useState(false);
   const [wanted, setWanted] = useState<GroupKey[]>(["publicacion"]);
   /** El grupo que se tocó y donde no se puede publicar. */
   const [shut, setShut] = useState("");
@@ -108,19 +110,23 @@ export default function AdminGroupPosts() {
       if (labels.error || idle.error) console.error("No se pudo saber qué mercancía se vende más o menos.", labels.error ?? idle.error);
       if (active) setMarks({ hot: labels.data?.hot ?? [], low: labels.data?.low ?? [], idle: idle.data ?? [] });
     });
+    let timer = 0;
+    // Si WhaTicket está ocupado, se busca otra vez solo.
+    const findGroups = async () => {
+      const answer = await authorized().then((headers) => fetch("/api/group-posts", { headers, cache: "no-store" })).then((response) => response.json() as Promise<{ groups?: FoundGroup[] }>).catch(() => null);
+      if (!active) return;
+      setBusyGroups(!answer?.groups);
+      if (answer?.groups) setGroups(answer.groups);
+      else timer = window.setTimeout(() => void findGroups(), 15_000);
+    };
+    void findGroups();
     void authorized().then(async (headers) => {
-      const [catalog, found] = await Promise.all([
-        fetch("/api/inventory/products", { headers, cache: "no-store" }).catch(() => null),
-        fetch("/api/group-posts", { headers, cache: "no-store" }).catch(() => null),
-      ]);
+      const catalog = await fetch("/api/inventory/products", { headers, cache: "no-store" }).catch(() => null);
       const { products: rows } = catalog?.ok ? await catalog.json() as { products: Product[] } : { products: null };
-      const answer = await found?.json().catch(() => null) as { groups?: FoundGroup[]; error?: string } | null;
       if (!active) return;
       if (rows) { setProducts(rows); keep(staff.id, catalogScreen, rows); } else setErrorMessage("No se pudieron cargar los productos. Recarga la página.");
-      if (answer?.groups) setGroups(answer.groups);
-      else setErrorMessage(answer?.error ?? "No se pudieron buscar los grupos. Recarga la página.");
     });
-    return () => { active = false; };
+    return () => { active = false; window.clearTimeout(timer); };
   }, [isAdmin, loadState, staff.id]);
 
   const open = state?.posts.filter((post) => post.status !== "sent") ?? [];
@@ -280,6 +286,7 @@ export default function AdminGroupPosts() {
             );
           })}
         </div>
+        {busyGroups && <p className="pub-wait" role="status">WhaTicket está ocupado. Se busca otra vez solo en unos segundos; no hace falta recargar.</p>}
         {shut && groups && <p className="pub-alert" role="alert">{groups.find(({ key }) => key === shut)?.name === null ? "No encontramos ese grupo en WhaTicket. Revisa que tenga el mismo nombre." : `${openGroup}, y recarga esta página.`}</p>}
       </section>
 

@@ -13,14 +13,18 @@ type Pending = { since: string; text: string; more: number } | null;
 const oldest = 30 * 24;
 /** Cerrar una conversación sin contestarle al cliente no lo saca de la lista. */
 const closedDays = 7;
-/** WhaTicket deja 600 consultas por minuto, y el resto del sistema también las usa. */
-const readsPerRound = 400;
+/** WhaTicket deja 600 consultas por minuto entre todo el sistema. */
+const readsPerRound = 200;
+/** Las que se dejan libres para publicar en los grupos, los avisos y Winky. WhaTicket dice en cada respuesta cuántas quedan. */
+const reserved = 300;
 const maxPages = 10;
 const refreshEvery = 4 * 60_000;
 const media: Record<string, string> = { image: "📷 Foto", audio: "🎤 Nota de voz", ptt: "🎤 Nota de voz", video: "🎬 Video", document: "📄 Documento", application: "📄 Documento", sticker: "Sticker" };
 
+let remaining = Infinity;
 async function read<Result>(path: string): Promise<Result> {
   const response = await fetch(`https://api.whaticket.com/api/v1${path}`, { headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(12_000), cache: "no-store" });
+  remaining = Number(response.headers.get("x-ratelimit-remaining") ?? Infinity);
   if (!response.ok) throw new Error(`WhaTicket HTTP ${response.status}`);
   return response.json() as Promise<Result>;
 }
@@ -90,9 +94,13 @@ async function ticketsWith(status: TicketStatus, after = "") {
 
 /** Lo ya leído de cada conversación: si no cambió, no se vuelve a pedir. */
 const known = new Map<string, { updatedAt: string; pending: Pending }>();
-let latest: { at: number; list: Promise<Omit<WaitingCustomer, "code">[]> } | null = null;
+type WaitingList = Omit<WaitingCustomer, "code">[];
+let latest: { at: number; list: Promise<WaitingList> } | null = null;
+/** La última que se pudo leer, por si WhaTicket está ocupado. */
+let lastGood: { at: number; list: WaitingList } | null = null;
 
-async function readWaiting() {
+/** "complete": no quedó ninguna conversación para la próxima vuelta. */
+async function readWaiting(): Promise<{ list: WaitingList; complete: boolean }> {
   const limit = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const closedAfter = limit(closedDays * 24);
   const [open, pending, closed, { users }] = await Promise.all([ticketsWith("open"), ticketsWith("pending"), ticketsWith("closed", closedAfter), read<{ users: { id: string; name: string }[] }>("/users").catch(() => ({ users: [] }))]);
@@ -105,15 +113,20 @@ async function readWaiting() {
   const unattended = closed.filter((ticket) => ticket.updatedAt > closedAfter && newest.get(ticket.contact?.number ?? "") === ticket);
   const tickets = [...new Map([...unattended, ...open, ...pending].map((ticket) => [ticket.id, ticket])).values()].filter((ticket) => !ticket.isGroup && ticket.contact?.number && ticket.createdAt < limit(waitingHours) && ticket.updatedAt > limit(oldest));
   // Se lee desde el final: primero las abiertas. Lo que no quepa queda para la próxima vuelta.
-  const queue = tickets.filter((ticket) => known.get(ticket.id)?.updatedAt !== ticket.updatedAt).slice(-readsPerRound);
+  const changed = tickets.filter((ticket) => known.get(ticket.id)?.updatedAt !== ticket.updatedAt);
+  const queue = changed.slice(-readsPerRound);
+  let done = 0;
   let failed = 0;
   const answers: Answered[] = [];
   await Promise.all(Array.from({ length: 10 }, async () => {
-    for (let ticket = queue.pop(); ticket; ticket = queue.pop()) {
+    while (remaining > reserved) {
+      const ticket = queue.pop();
+      if (!ticket) return;
       try {
         const { messages } = await read<{ messages: Message[] }>(`/tickets/${ticket.id}/messages`);
         known.set(ticket.id, { updatedAt: ticket.updatedAt, pending: pendingOf(messages) });
         answers.push(...answeredOf(ticket.id, messages));
+        done += 1;
       } catch { failed += 1; }
     }
   }));
@@ -123,20 +136,32 @@ async function readWaiting() {
   const current = new Set(tickets.map(({ id }) => id));
   for (const id of known.keys()) if (!current.has(id)) known.delete(id);
   const names = new Map(users.map((user) => [user.id, user.name]));
-  return tickets.flatMap((ticket) => {
+  const list = tickets.flatMap((ticket) => {
     const waiting = known.get(ticket.id)?.pending;
     if (!waiting || waiting.since > limit(waitingHours)) return [];
     const number = ticket.contact!.number!.replace(/\D/g, "");
     return [{ id: ticket.id, name: ticket.contact!.name?.trim() || "Sin nombre", phone: /^1\d{10}$/.test(number) ? number.slice(1) : number, ...waiting, seller: names.get(ticket.userId ?? "") ?? null }];
   }).sort((first, second) => first.since < second.since ? -1 : 1);
+  return { list, complete: done === changed.length };
 }
 
 /** "client" lleva la sesión de quien pregunta: solo ve los códigos de cliente que su puesto le deja ver. */
 export async function waitingCustomers(client: SupabaseClient, fresh: boolean): Promise<WaitingCustomer[]> {
   if (!latest || Date.now() - latest.at > (fresh ? 15_000 : refreshEvery)) {
-    const list = readWaiting();
-    latest = { at: Date.now(), list };
-    list.catch(() => { if (latest?.list === list) latest = null; });
+    const round = { at: Date.now(), list: Promise.resolve<WaitingList>([]) };
+    // Lo que falta se lee al minuto siguiente, cuando WhaTicket renueva el cupo. Si falló, también: insistir antes lo gasta otra vez.
+    const soon = () => { round.at = Date.now() - refreshEvery + 65_000; };
+    round.list = readWaiting().then(({ list, complete }) => {
+      lastGood = { at: Date.now(), list };
+      if (!complete) soon();
+      return list;
+    }, (cause) => {
+      soon();
+      if (!lastGood || Date.now() - lastGood.at > 30 * 60_000) throw cause;
+      console.warn("WhaTicket está ocupado; se muestra la última lista de clientes que esperan.", cause);
+      return lastGood.list;
+    });
+    latest = round;
   }
   const waiting = await latest.list;
   const phones = waiting.map(({ phone }) => phone).filter((phone) => /^\d{10}$/.test(phone));

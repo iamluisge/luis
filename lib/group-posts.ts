@@ -12,7 +12,16 @@ const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g
 type Ticket = { id: string; isGroup: boolean; channel: string; lastReceivedMessageAt: string | null; contact: { name: string } };
 
 async function findGroup({ key, starts }: (typeof postGroups)[number]): Promise<FoundGroup & { ticket: string | null }> {
-  const response = await fetch(`${api}/tickets?${new URLSearchParams({ searchParam: starts })}`, { headers: headers(), signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  const ask = () => fetch(`${api}/tickets?${new URLSearchParams({ searchParam: starts })}`, { headers: headers(), signal: AbortSignal.timeout(12_000), cache: "no-store" });
+  let response = await ask();
+  if (response.status === 429) {
+    // Se acabaron las consultas de este minuto: se espera a que WhaTicket las renueve, si da tiempo antes de que Vercel corte.
+    const wait = Number(response.headers.get("x-ratelimit-reset")) * 1000 - Date.now() + 1500;
+    if (wait > 0 && wait < 40_000) {
+      await pause(wait);
+      response = await ask();
+    }
+  }
   if (!response.ok) throw new Error(`WhaTicket HTTP ${response.status}`);
   const { tickets } = await response.json() as { tickets: Ticket[] };
   const [found] = tickets.filter((ticket) => ticket.isGroup && ticket.channel === "WHATSAPP" && plain(ticket.contact.name).startsWith(plain(starts)))
