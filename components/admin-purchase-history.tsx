@@ -73,7 +73,7 @@ export default function AdminPurchaseHistory() {
 
   return (
     <>
-      <h1>Historial de compras</h1>
+      <div className="staff-heading"><h1>Historial de compras</h1></div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card purchase-history">

@@ -9,14 +9,28 @@ export type FilmName = keyof typeof films;
 export const filmOf = (name: FilmName): Film => films[name];
 export const hasFilm = (name: string): name is FilmName => name in films;
 
-const images = new Map<FilmName, Promise<HTMLImageElement>>();
+export type FilmImage = ImageBitmap | HTMLImageElement;
+const images = new Map<FilmName, Promise<FilmImage>>();
+/** Ya abierta y fuera del hilo de la página: con una imagen corriente, el teléfono la abría al pintar el primer cuadro y Winky se quedaba trabada. */
+async function openFilm(name: FilmName): Promise<FilmImage> {
+  const source = `/winky/${name}.webp`;
+  if ("createImageBitmap" in window) {
+    const response = await fetch(source);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    try {
+      return await createImageBitmap(await response.blob());
+    } catch { /* Un navegador de antes: se usa la imagen corriente. */ }
+  }
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  return image;
+}
 /** Se baja una sola vez, y queda lista para pintarse. */
 export function filmImage(name: FilmName) {
   const ready = images.get(name);
   if (ready) return ready;
-  const image = new Image();
-  image.src = `/winky/${name}.webp`;
-  const loading = image.decode().then(() => image);
+  const loading = openFilm(name);
   images.set(name, loading);
   // Si falló la conexión, la próxima vez se intenta de nuevo.
   loading.catch(() => images.delete(name));

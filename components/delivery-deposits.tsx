@@ -86,7 +86,7 @@ export function DeliveryDepositList({ deposits, canReview = false, canRemove = f
       <ul className="staff-list">
         {deposits.map((deposit) => (
           <li key={deposit.id}>
-            <span><strong>{showDriver ? `${deposit.driver} · ` : ""}{money(Number(deposit.amount))}</strong><small>{shortDate(deposit.created_at)}{deposit.note && ` · ${deposit.note}`}{deposit.reviewed_by && ` · Lo revisó ${deposit.reviewed_by}`}{deposit.reason && ` · Motivo: ${deposit.reason}`}</small></span>
+            <span className="money-tile">{money(Number(deposit.amount))}</span><span>{showDriver && <strong>{deposit.driver}</strong>}<small>{shortDate(deposit.created_at)}{deposit.note && ` · ${deposit.note}`}{deposit.reviewed_by && ` · Lo revisó ${deposit.reviewed_by}`}{deposit.reason && ` · Motivo: ${deposit.reason}`}</small></span>
             <span className="staff-row-buttons"><span className={states[deposit.status].look}>{states[deposit.status].name}</span><button className={`staff-button${canReview && deposit.status === "pending" ? "" : " is-light"}`} type="button" onClick={() => { setErrorMessage(""); setReason(""); setRejecting(false); setSeen(deposit); }}>{canReview && deposit.status === "pending" ? "Revisar" : "Ver depósito"}</button></span>
           </li>
         ))}

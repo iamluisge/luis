@@ -168,8 +168,7 @@ export default function AdminRoutes() {
 
   return (
     <>
-      <h1>Rutas</h1>
-      <p className="staff-lead">Rutas de entrega de Winkel.</p>
+      <div className="staff-heading"><div><h1>Rutas</h1><p className="staff-lead">Rutas de entrega de Winkel.</p></div></div>
       {message && <p className="staff-card" role="status">{message}</p>}
       {routes && (
         <>

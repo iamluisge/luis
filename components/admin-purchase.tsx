@@ -183,8 +183,7 @@ export default function AdminPurchase() {
 
   return (
     <>
-      <h1>Registrar compra</h1>
-      <p className="staff-lead">Empieza por el suplidor, por el nombre del producto o por su foto. Al guardar, suben las existencias y se ajusta solo el costo promedio de cada producto.</p>
+      <div className="staff-heading"><div><h1>Registrar compra</h1><p className="staff-lead">Empieza por el suplidor, por el nombre del producto o por su foto. Al guardar, suben las existencias y se ajusta solo el costo promedio de cada producto.</p></div></div>
       {notice && <p className="staff-card" role="status">{notice} <Link href="/admin/compras/historial">Ver historial</Link></p>}
       {belowCost.length > 0 && <p className="staff-card staff-error" role="alert">Con el costo nuevo, estos productos tienen algún precio por debajo del costo: {belowCost.join(", ")}. Corrígelos en <Link href="/admin/precios">Lista de precios</Link>.</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}

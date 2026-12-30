@@ -115,8 +115,7 @@ export default function AdminAdjustments() {
 
   return (
     <>
-      <h1>Ajustes de inventario</h1>
-      <p className="staff-lead">Corrige la cantidad cuando no es la que hay en la tienda.</p>
+      <div className="staff-heading"><div><h1>Ajustes de inventario</h1><p className="staff-lead">Corrige la cantidad cuando no es la que hay en la tienda.</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card">
         <label className="staff-field">Buscar por nombre o código de barras<input type="search" value={search} onChange={(event) => find(event.target.value)} /></label>

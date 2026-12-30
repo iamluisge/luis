@@ -488,10 +488,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
   return (
     <div className="inventory-page">
-      <header className="inventory-header">
-        <h1>Productos e inventario</h1>
-        <p>Organiza productos, fotos, variantes y precios desde un solo lugar.</p>
-      </header>
+      <header className="staff-heading"><div><h1>Productos e inventario</h1><p className="staff-lead">Organiza productos, fotos, variantes y precios desde un solo lugar.</p></div></header>
 
       {status === "loading" && <p className="inventory-state">Verificando acceso…</p>}
       {status === "unavailable" && <p className="inventory-state inventory-error">No se pudo verificar el acceso. Revisa la conexión con Supabase e inténtalo de nuevo.</p>}

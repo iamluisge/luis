@@ -1,7 +1,7 @@
 "use client";
 
 import type { Session } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import WinkyFigure from "@/components/winky-figure";
 import { bark, useWinkyVoice, winkyTalks } from "@/components/use-winky-voice";
 import { currentDayPart, firstNameOf, greetingOf, takeWelcome, type DayPart } from "@/lib/greeting";
@@ -10,16 +10,16 @@ import { chosenLanguage } from "@/lib/language";
 import { isStaffRole, isStorePreview } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
-import { drawingReady, greetingTurn, whenVisible } from "@/lib/winky-turn";
+import { drawingReady, greetingTurn, wait, whenVisible } from "@/lib/winky-turn";
 
 const greetedKey = "winkel-saludo";
 /** Lo que dura el saludo cuando no se puede oír. */
 const writtenMs = 7000;
-/** Lo que espera a la vista el primer toque de quien llega sin cuenta. */
-const silentMs = 15_000;
-/** A quien llega sin cuenta se le saluda cada vez que abre la página; solo se calla si la acaba de oír hace un momento. */
+/** Si con el permiso de sonar la voz no arranca en este tiempo, no sale: un saludo mudo o tardío estorba. */
+const startMs = 10_000;
+/** A quien llega sin cuenta se le saluda una sola vez por visita, aunque recargue o pase a otra página. */
 const visitKey = "winkel-visita";
-const visitMs = 60_000;
+const visitMs = 4 * 60 * 60_000;
 const greetedVisitor = () => Date.now() - Number(window.sessionStorage.getItem(visitKey)) < visitMs;
 /** A quién ya se está saludando en esta página: el aviso de Supabase puede llegar dos veces. */
 const greeting = new Set<string>();
@@ -28,11 +28,16 @@ const longestVoiceMs = 40_000;
 const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(Date.now());
 const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
-/** silent: la visita ya ve el saludo, y la voz llega con su primer toque. */
-type Phase = "loading" | "silent" | "written" | "speaking" | "leaving";
+/** loading: todavía no se ve. El teléfono no deja sonar nada antes del primer toque, así que sale con él, ya hablando. */
+type Phase = "loading" | "written" | "speaking" | "leaving";
 type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; next: number; token?: string; /** Con cuenta: quién y qué día. */ visit?: string };
 
 type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
+
+function markGreeted({ visit }: Shown) {
+  if (visit) window.localStorage.setItem(greetedKey, visit);
+  else window.sessionStorage.setItem(visitKey, String(Date.now()));
+}
 
 /** Pide una frase y la guarda en el dispositivo. */
 async function fetchLine({ piece, text, part, language, turn, token }: Line) {
@@ -121,6 +126,16 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     return () => greetingTurn("shown", false);
   }, [shown]);
 
+  /** Ya se empezó a oír el saludo de ahora. */
+  const begun = useRef(false);
+  // El cuadro sale en el momento en que suena, y desde ahí se da por saludado: no vuelve a salir.
+  useEffect(() => {
+    if (!shown || !talking) return;
+    begun.current = true;
+    markGreeted(shown);
+    setPhase((current) => current === "loading" ? "speaking" : current);
+  }, [shown, talking]);
+
   // Winky ladra y saluda.
   useEffect(() => {
     if (!shown) return;
@@ -133,54 +148,49 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
       for (const voice of loading) voice.catch(() => {});
       return loading;
     };
-    let voices = load();
-    let retried = false;
-    // Se da por saludado cuando ya la oyó: si se fue antes de tocar la pantalla, la próxima vez le habla.
-    const greeted = () => {
-      if (current.visit) window.localStorage.setItem(greetedKey, current.visit);
-      else window.sessionStorage.setItem(visitKey, String(Date.now()));
-    };
+    // Una conexión floja, casi siempre la del teléfono: se pide otra vez.
+    const ready = Promise.all(load()).catch(() => wait(800).then(() => Promise.all(load())));
+    ready.catch(() => {});
+    begun.current = false;
+    let late: number | undefined;
     const drawing = drawingReady();
     async function attempt() {
       while (active) {
-        // Con cuenta, el saludo sale junto con la voz. A la visita se le muestra enseguida, aunque el navegador aún no deje sonar nada.
-        const early = current.token ? undefined : window.setTimeout(() => { if (active) setPhase("silent"); }, 300);
-        await Promise.all([audible(), drawing]);
-        window.clearTimeout(early);
+        await audible();
         // Si el toque fue para entrar a su cuenta, recibirá el suyo, con su nombre, al terminar.
         if (!current.token && document.querySelector(".account-drawer")) {
           do await new Promise((next) => window.setTimeout(next, 350));
           while (active && document.querySelector(".account-submit:disabled"));
         }
         if (!active) return;
+        window.clearTimeout(late);
+        late = window.setTimeout(() => { if (active && !begun.current) setShown(null); }, startMs);
         try {
-          setPhase("speaking");
-          // Ladra de una vez: mientras tanto termina de llegar la voz.
-          const heard = await say([bark, ...voices.map((source) => ({ source }))], true);
-          if (heard || active) greeted();
-          if (active) setPhase(heard ? "leaving" : "written");
+          // Con el dibujo y la voz completos en la mano: así no se queda callada ni trabada a la mitad.
+          const [sounds] = await Promise.all([ready, drawing]);
+          if (!active) return;
+          const heard = await say([bark, ...sounds.map((sound) => ({ source: Promise.resolve(sound) }))], true);
+          window.clearTimeout(late);
+          // Quien la tiene silenciada la lee.
+          if (active && !begun.current) markGreeted(current);
+          if (active) setPhase(heard || begun.current ? "leaving" : "written");
           if (heard) await prepare([...dayParts.map((part) => lineOf("hello", part)), lineOf("welcome", current.part, current.next)]).catch((error: unknown) => console.warn("No se pudo preparar el próximo saludo.", error));
           return;
         } catch (error) {
           if (!active) return;
           if (error instanceof DOMException && error.name === "NotAllowedError") {
-            setPhase("loading");
+            window.clearTimeout(late);
             lockVoice();
-          } else if (!retried) {
-            // Una conexión floja, casi siempre la del teléfono: se pide otra vez.
-            retried = true;
-            setPhase("silent");
-            voices = load();
           } else {
-            setPhase("written");
             console.warn("No se pudo oír el saludo de Winky.", error);
+            setShown(null);
             return;
           }
         }
       }
     }
     void attempt();
-    return () => { active = false; hush(); };
+    return () => { active = false; window.clearTimeout(late); hush(); };
   }, [audible, hush, say, shown, staffId]);
 
   // Si abren a Winky, la bienvenida le deja la palabra.
@@ -192,9 +202,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
 
   useEffect(() => {
     if (!shown || phase === "loading") return;
-    const timer = phase === "silent"
-      ? window.setTimeout(() => setPhase("loading"), silentMs)
-      : phase === "leaving"
+    const timer = phase === "leaving"
       ? window.setTimeout(() => setShown(null), 400)
       : window.setTimeout(() => setPhase("leaving"), phase === "speaking" ? longestVoiceMs : writtenMs);
     return () => window.clearTimeout(timer);
@@ -205,7 +213,7 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     <aside className={`greeting${phase === "leaving" ? " is-leaving" : ""}`} role="status">
       <i className={`winky-enter is-${shown.turn % 4}`}><WinkyFigure className="greeting-winky" talking={talking} /></i>
       <span className="greeting-text" lang={shown.language}><strong>{shown.hello}</strong><small>{shown.welcome}</small></span>
-      {muted && <button type="button" onClick={() => { toggleMuted(); setShown({ ...shown }); }}>{translate(shown.language, "Activar la voz de Winky")}</button>}
+      {muted && <button type="button" onClick={() => { toggleMuted(); setPhase("loading"); setShown({ ...shown }); }}>{translate(shown.language, "Activar la voz de Winky")}</button>}
     </aside>
   );
 }

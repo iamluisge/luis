@@ -3,7 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Los archivos del lector de rostros y del de códigos de barra pesan: se descargan una vez y se quedan en el equipo.
   // Si alguno cambia, hay que cambiarle el nombre a la carpeta o al archivo.
-  headers: async () => ["/rostro/:path*", "/lector/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),
+  // Los dibujos y sonidos de Winky se guardan un día, y mientras se comprueba si cambiaron se usan los guardados.
+  headers: async () => [
+    ...["/rostro/:path*", "/lector/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),
+    { source: "/winky/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }] },
+  ],
   // Una sola dirección: la dirección oficial lleva "www". Sin "www" el navegador guarda aparte la sesión, las cuentas y el carrito.
   // Las rutas de /api no se mueven, porque otros servicios las llaman directamente.
   redirects: async () => [

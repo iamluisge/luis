@@ -1,0 +1,154 @@
+/* El panel: tablero oscuro arriba, tarjetas con luz y un color propio por sección, para saber dónde se está de un vistazo. Solo lo carga el personal. */
+.staff-app { --area: #b80f38; --glow-area: #ff3b69; --area-soft: #fff1f4; --panel-ink: #0e0a17; }
+.staff-content[data-area="Clientes"] { --area: #1d4ed8; --glow-area: #4d8bff; --area-soft: #eff4ff; }
+.staff-content[data-area="Entregas"] { --area: #0b6a80; --glow-area: #22c8e6; --area-soft: #ebfafd; }
+.staff-content[data-area="Mercancía"] { --area: #6d28d9; --glow-area: #b06bff; --area-soft: #f6f0ff; }
+.staff-content[data-area="Dinero"] { --area: #0b6b3a; --glow-area: #25d06c; --area-soft: #edfbf2; }
+.staff-content[data-area="Personal"] { --area: #a8460b; --glow-area: #ff9d2e; --area-soft: #fff6ec; }
+.staff-content[data-area="Configuración"] { --area: #3f37c9; --glow-area: #8a8cff; --area-soft: #f1f1ff; }
+.staff-content[data-area] { --brand: linear-gradient(115deg, var(--area), color-mix(in oklab, var(--area) 78%, var(--glow-area))); }
+
+/* El encabezado de cada pantalla. */
+.staff-content .staff-heading { min-height: 104px; margin: 0 0 20px; padding: 20px 24px 20px 104px; position: relative; isolation: isolate; align-items: center; border-radius: 26px; background: radial-gradient(56% 170% at 0 0, color-mix(in srgb, var(--area) 85%, transparent), transparent 72%), radial-gradient(46% 190% at 100% 100%, color-mix(in srgb, var(--glow-area) 42%, transparent), transparent 70%), var(--panel-ink); box-shadow: 0 26px 50px -30px var(--area), inset 0 1px #ffffff2e; color: #fff; }
+.staff-content .staff-heading::before { content: ""; width: 58px; height: 58px; position: absolute; top: 50%; left: 24px; transform: translateY(-50%); border-radius: 19px; background: var(--page-icon) center / 30px no-repeat, linear-gradient(140deg, var(--glow-area), var(--area) 75%); box-shadow: 0 0 30px -4px var(--glow-area), inset 0 1px #ffffff80; }
+.staff-content .staff-heading::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 30px 30px, linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 30px 30px; mask: linear-gradient(100deg, transparent 30%, #000); pointer-events: none; }
+.staff-content .staff-heading > div { min-width: 0; }
+.staff-app .staff-content .staff-heading h1 { margin: 0; color: #fff; font-size: clamp(23px, 2.4vw, 34px); line-height: 1.15; overflow-wrap: anywhere; }
+.staff-content .staff-heading :is(.staff-lead, div > p) { max-width: 86ch; margin: 7px 0 0; color: #ddd8e8; font-size: 15px; line-height: 1.5; }
+.staff-app .staff-content .staff-heading .staff-button { flex: none; min-height: 48px; padding: 0 20px; font-weight: 700; white-space: nowrap; }
+.staff-app .staff-content .staff-heading .staff-button:not(.is-light, .is-violet) { background: #fff; color: #14101f; box-shadow: 0 0 28px -6px var(--glow-area); }
+.staff-app .staff-content .staff-heading .staff-button.is-light { border: 1px solid #ffffff4d; background: #ffffff1f; color: #fff; }
+.staff-app .staff-content .staff-heading .staff-button.is-light:hover { background: #ffffff38; }
+
+/* Tarjetas. */
+.staff-content .staff-card { padding: 24px; border: 1px solid #e8e5f2; border-radius: 24px; box-shadow: 0 1px 2px #14142b0a, 0 22px 46px -30px color-mix(in srgb, var(--area) 55%, #14142b); }
+.staff-content section.staff-card { background: linear-gradient(90deg, var(--area), var(--glow-area), transparent 85%) 0 0 / 100% 3px no-repeat, #fff; }
+.staff-content > p.staff-card[role="status"], .staff-content div > p.staff-card[role="status"] { padding: 16px 20px; border: 0; border-radius: 18px; background: linear-gradient(110deg, #0b6b3a, #14854a); box-shadow: 0 16px 30px -18px #0b6b3a; color: #fff; font-weight: 600; }
+.staff-content p.staff-card[role="status"] :is(a, strong) { color: #fff; }
+.staff-content :is(.staff-card > h2, .staff-card > header > h2) { padding-left: 15px; background: linear-gradient(var(--glow-area), var(--area)) 0 50% / 5px 1.05em no-repeat; font-size: 19px; line-height: 1.3; }
+.staff-content .staff-card > h2 { margin-bottom: 14px; }
+.staff-content > p:not([class]) { padding: 18px 20px; border-radius: 18px; background: #fff; color: #4d4d5a; }
+
+/* Avisos de arriba. */
+.staff-content .staff-due { padding: 12px 12px 12px 20px; border: 0; border-radius: 18px; background: linear-gradient(100deg, #ffd27a, #ffe7b3 60%, #fff3d6); box-shadow: 0 16px 30px -22px #b46a00; color: #5c3600; }
+.staff-content .staff-due.is-good { background: linear-gradient(100deg, #a9efc4, #dcf8e6); color: #0c4a28; }
+.staff-content .staff-due a { min-height: 42px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 13px; background: #1b1203; color: #fff; font-size: 14px; }
+
+/* Botones: el principal lleva el color de la sección; los que quitan o rechazan, rojo. */
+.staff-app .staff-content .staff-button { border-radius: 15px; font-weight: 700; }
+.staff-app .staff-content .staff-button:not(.is-light, .is-danger, .is-whatsapp, .is-failed, .is-violet, .is-green, .is-red):not(:disabled) { box-shadow: 0 12px 24px -13px var(--area), inset 0 1px #ffffff4d; }
+.staff-app .staff-content .staff-list .staff-row-buttons .staff-button:not(.is-light, .is-danger, .is-whatsapp, .is-failed) { background: var(--brand); }
+.staff-app .staff-content .staff-button.is-light, .staff-app .staff-content .staff-list .staff-row-buttons .staff-button.is-light { border: 1px solid color-mix(in srgb, var(--area) 26%, #fff); background: linear-gradient(#fff, var(--area-soft)); color: color-mix(in srgb, var(--area) 82%, #000); }
+.staff-app .staff-content .staff-button.is-light:hover { border-color: var(--area); background: var(--area-soft); }
+.staff-app .staff-content .staff-button.is-danger { border: 0; background: linear-gradient(110deg, #a50d26, #dc2643); box-shadow: 0 12px 24px -13px #c8102e, inset 0 1px #ffffff4d; color: #fff; }
+.staff-app .staff-content .staff-button:active:not(:disabled) { transform: scale(.97); }
+.staff-app .staff-content .staff-button:disabled { opacity: .5; box-shadow: none; }
+
+/* Pestañas: botones sueltos, cada uno con su color; el elegido se llena. */
+.staff-content .order-tabs:not(.is-status) { width: fit-content; max-width: 100%; margin: 0 0 20px; padding: 4px 4px 14px; flex-wrap: wrap; gap: 9px; border: 0; border-radius: 0; background: none; box-shadow: none; scrollbar-width: none; }
+.staff-content .order-tabs:not(.is-status) button { min-height: 44px; --tone: var(--area); --lit: var(--glow-area); padding: 0 18px; border: 1px solid color-mix(in srgb, var(--tone) 26%, #fff); border-radius: 15px; background: linear-gradient(#fff, color-mix(in srgb, var(--lit) 20%, #fff)); box-shadow: 0 10px 18px -14px var(--tone), inset 0 1px #fff; color: color-mix(in srgb, var(--tone) 82%, #000); font-size: 15px; font-weight: 600; }
+.staff-content .order-tabs:not(.is-status) button:hover { border-color: var(--tone); background: color-mix(in srgb, var(--lit) 26%, #fff); }
+.staff-content .order-tabs:not(.is-status) button[aria-pressed="true"] { border-color: transparent; background: linear-gradient(110deg, var(--tone), color-mix(in oklab, var(--tone) 72%, var(--lit))); box-shadow: 0 10px 22px -10px var(--tone), inset 0 1px #ffffff66; color: #fff; }
+.staff-content .order-tabs:not(.is-status) b { background: color-mix(in srgb, var(--tone) 14%, #fff); color: inherit; }
+.staff-content .order-tabs:not(.is-status) [aria-pressed="true"] b { background: #ffffff38; color: #fff; }
+.staff-content .staff-card .order-tabs:not(.is-status) { margin-bottom: 14px; }
+.staff-content .expense-chips button { border: 1px solid #e3dff0; background: linear-gradient(#fff, #f8f6fd); }
+.staff-content .expense-chips button:hover { border-color: var(--area); }
+.staff-content .expense-chips button[aria-pressed="true"] { border-color: transparent; background: var(--brand); box-shadow: 0 10px 20px -10px var(--area); color: #fff; }
+
+/* Casillas para escribir. */
+.staff-content .staff-field { color: #1f1b2d; }
+.staff-content .staff-field :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea), .staff-content .staff-role, .staff-content .inventory-form :is(input:not([type="checkbox"], [type="file"]), textarea, select) { border: 1.5px solid #ddd8ec; border-radius: 15px; background-color: #faf9fe; color: #14101f; transition: border-color .15s, box-shadow .15s; }
+.staff-content .staff-field :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select) { min-height: 50px; padding-inline: 16px; font-size: 16px; }
+.staff-content .staff-field textarea { min-height: 96px; padding: 13px 16px; font: inherit; font-weight: 400; line-height: 1.5; }
+.staff-content .staff-field :is(input, select, textarea):hover:not(:disabled) { border-color: color-mix(in srgb, var(--area) 45%, #fff); }
+.staff-content .staff-field :is(input, select, textarea):focus { border-color: var(--area); outline: none; background-color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--glow-area) 28%, transparent); }
+.staff-content .staff-field select { padding-right: 42px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23514a66' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-position: right 14px center; background-size: 18px; background-repeat: no-repeat; }
+.staff-content .staff-field input[type="search"] { padding-left: 46px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23514a66' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E"); background-position: 15px center; background-size: 20px; background-repeat: no-repeat; }
+.staff-content .staff-field input[type="file"] { min-height: 54px; padding: 8px; border: 1.5px dashed color-mix(in srgb, var(--area) 45%, #fff); border-radius: 15px; background: var(--area-soft); }
+.staff-content input[type="file"]::file-selector-button { min-height: 36px; margin-right: 12px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--area); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.staff-content input:is([type="checkbox"], [type="radio"]) { accent-color: var(--area); }
+.staff-content .staff-check input { width: 22px; height: 22px; }
+
+/* Listas: cada renglón es una ficha. */
+.staff-content :is(.staff-list > li:not(.news-message), .payment-list > li) { margin-bottom: 10px; padding: 14px 16px; border: 1px solid #e9e5f4; border-radius: 18px; background: linear-gradient(100deg, var(--area-soft), #fff 46%); transition: border-color .15s, box-shadow .2s; }
+.staff-content :is(.staff-list > li:not(.news-message), .payment-list > li):last-child { margin-bottom: 0; border: 1px solid #e9e5f4; }
+.staff-content :is(.staff-list > li:not(.news-message), .payment-list > li):hover { border-color: color-mix(in srgb, var(--glow-area) 60%, #fff); box-shadow: 0 16px 30px -24px var(--area); }
+.staff-content .payment-list { display: grid; }
+.staff-content .staff-list strong { font-size: 16px; }
+.staff-content .staff-pill { padding: 6px 12px; border-radius: 10px; background: #ffdf9e; color: #573300; font-size: 13px; font-weight: 700; }
+.staff-content .staff-pill.is-done { background: #0f7a43; color: #fff; }
+.staff-content .staff-pill.is-out { background: #c8102e; color: #fff; }
+.staff-content .staff-pill.is-route { background: #e7e2f6; color: #3b2a63; }
+
+/* El dinero, en su placa. */
+.money-tile { min-width: 132px; padding: 12px 16px; flex: none; border-radius: 15px; background: radial-gradient(90% 160% at 100% 0, color-mix(in srgb, var(--glow-area) 60%, transparent), transparent), var(--panel-ink); color: #fff; font-family: var(--title); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.staff-content .staff-list > li > .money-tile + span { margin-right: auto; }
+.staff-content .payment-list .payment-amount { padding: 10px 14px; border-radius: 15px; background: radial-gradient(90% 160% at 100% 0, color-mix(in srgb, var(--glow-area) 60%, transparent), transparent), var(--panel-ink); color: #fff; }
+.staff-content .payment-list .payment-amount strong { font-family: var(--title); font-size: 17px; }
+.staff-content .payment-list .payment-amount small { color: #ddd8e8; }
+.pay-total { margin: 0; padding: 12px 20px; flex: none; display: grid; border: 1px solid #ffffff3d; border-radius: 20px; background: #ffffff17; text-align: right; }
+.staff-content .staff-heading .pay-total :is(small, span) { color: #ddd8e8; font-size: 13px; font-weight: 600; }
+.pay-total strong { font-family: var(--title); font-size: clamp(22px, 2.4vw, 32px); font-variant-numeric: tabular-nums; line-height: 1.25; text-shadow: 0 0 24px var(--glow-area); }
+.staff-content .order-tabs:not(.is-status) button[data-tone="pending"] { --tone: #a34a00; --lit: #ff9d2e; }
+.staff-content .order-tabs:not(.is-status) button[data-tone="rejected"] { --tone: #a50d26; --lit: #ff4b64; }
+.staff-content .order-tabs:not(.is-status) button[data-tone="credits"] { --tone: #5b21b6; --lit: #a855f7; }
+
+/* Tablas. */
+.staff-content :is(.settlement-table, .payroll-table, .report-table) thead th { padding-block: 13px; border: 0; background: var(--panel-ink); color: #ddd8e8; font-size: 13px; }
+.staff-content :is(.settlement-table, .payroll-table, .report-table) thead th:first-child { padding-left: 16px; border-radius: 14px 0 0 14px; }
+.staff-content :is(.settlement-table, .payroll-table, .report-table) thead th:last-child { padding-right: 16px; border-radius: 0 14px 14px 0; }
+.staff-content :is(.settlement-table, .payroll-table, .report-table) :is(tbody, tfoot) :is(td, th):first-child { padding-left: 16px; }
+.staff-content :is(.settlement-table, .payroll-table, .report-table) tbody tr:hover { background: var(--area-soft); }
+
+/* Accesos de la entrada. */
+.staff-content .staff-action { min-height: 92px; padding: 18px; border: 1px solid #e8e5f2; border-radius: 22px; background: radial-gradient(90% 120% at 100% 0, var(--area-soft), transparent), #fff; }
+.staff-content .staff-action:hover { border-color: var(--glow-area); box-shadow: 0 20px 36px -22px var(--area); }
+.staff-content .staff-action > .staff-icon { width: 50px; height: 50px; border-radius: 17px; background: linear-gradient(140deg, var(--glow-area), var(--area) 75%); box-shadow: 0 0 22px -6px var(--glow-area), inset 0 1px #ffffff80; }
+.staff-content .staff-action strong { font-size: 16px; }
+.staff-content .staff-action small { font-size: 13px; }
+.staff-action:nth-child(6n+2) { --area: #a50d26; --glow-area: #ff5a4a; --area-soft: #fff2f0; }
+.staff-action:nth-child(6n+1) { --area: #1d4ed8; --glow-area: #4d8bff; --area-soft: #eff4ff; }
+.staff-action:nth-child(6n+3) { --area: #6d28d9; --glow-area: #b06bff; --area-soft: #f6f0ff; }
+.staff-action:nth-child(6n+4) { --area: #a8460b; --glow-area: #ff9d2e; --area-soft: #fff6ec; }
+.staff-action:nth-child(6n+5) { --area: #0b6a80; --glow-area: #22c8e6; --area-soft: #ebfafd; }
+.staff-action:nth-child(6n) { --area: #0b6b3a; --glow-area: #25d06c; --area-soft: #edfbf2; }
+
+/* Ventanas. */
+.staff-content .staff-dialog > * { border-top: 5px solid var(--area); border-radius: 26px; }
+.staff-content .staff-dialog h2 { font-size: 22px; line-height: 1.25; }
+.staff-content .inventory-product { border-radius: 18px; background: linear-gradient(120deg, var(--area-soft), #fff 40%); }
+.staff-content .inventory-submit { border-radius: 15px; background: var(--brand); font-weight: 700; }
+.staff-app .staff-content .inventory-card { padding: 24px; border: 1px solid #e8e5f2; background: linear-gradient(90deg, var(--area), var(--glow-area), transparent 85%) 0 0 / 100% 3px no-repeat, #fff; }
+
+/* Casillas sueltas y botones de texto que quedaban sencillos. */
+.staff-content .staff-field > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-width: 0; }
+.staff-content label:not(.new-order-search, .staff-field, .expense-amount) > :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { border: 1.5px solid #ddd8ec; border-radius: 14px; background-color: #faf9fe; color: #14101f; }
+.staff-content label:not(.new-order-search, .staff-field, .expense-amount) > :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):focus { border-color: var(--area); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--glow-area) 28%, transparent); }
+.staff-content .win-back-hours .staff-field select { min-width: 138px; }
+.staff-content .staff-row-buttons button:not(.staff-button, .is-danger) { min-height: 42px; padding: 0 15px; border: 1px solid color-mix(in srgb, var(--area) 26%, #fff); border-radius: 13px; background: linear-gradient(#fff, var(--area-soft)); color: color-mix(in srgb, var(--area) 82%, #000); font-weight: 700; }
+.staff-content .staff-row-buttons button:not(.staff-button, .is-danger):hover { border-color: var(--area); background: var(--area-soft); }
+.staff-content .staff-row-buttons button.is-danger:not(.staff-button) { min-height: 42px; padding: 0 15px; border: 1px solid #f0bcc5; border-radius: 13px; background: #fff2f4; font-weight: 700; }
+.staff-content :is(.contact-list, .return-list, .staff-price-list, .barcode-list) > li { margin-bottom: 10px; padding: 14px 16px; border: 1px solid #e9e5f4; border-radius: 18px; background: linear-gradient(100deg, var(--area-soft), #fff 46%); }
+.staff-content .barcode-list > li.is-picked { border-color: var(--glow-area); background: var(--area-soft); }
+.staff-content .payroll-table td a { color: var(--area); }
+.staff-content .expense-amount { padding: 12px 22px; border-radius: 20px; background: radial-gradient(60% 180% at 100% 0, color-mix(in srgb, var(--glow-area) 45%, transparent), transparent), var(--panel-ink); }
+.staff-content .expense-amount span { color: #ddd8e8; }
+.staff-content .expense-amount input { color: #fff; }
+.staff-content .expense-amount:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--glow-area) 40%, transparent); }
+.staff-content .staff-stats .staff-card { background: radial-gradient(80% 110% at 100% 0, color-mix(in srgb, var(--glow-area) 24%, transparent), transparent), linear-gradient(90deg, var(--area), var(--glow-area), transparent 85%) 0 0 / 100% 3px no-repeat, #fff; }
+.staff-content .staff-button { justify-content: center; text-align: center; }
+.staff-content > h2 { margin: 26px 0 14px; font-size: 19px; }
+.staff-content .staff-card > h2:has(> .glyph) { padding-left: 0; background: none; }
+
+@media (max-width: 720px) {
+  .staff-content .staff-heading { min-height: 84px; padding: 16px 16px 16px 78px; flex-wrap: wrap; border-radius: 22px; }
+  .staff-content .staff-heading::before { width: 48px; height: 48px; top: 18px; left: 16px; transform: none; border-radius: 16px; background-size: 25px, auto; }
+  .staff-content .staff-heading > :is(h1, div:first-child) { min-height: 50px; display: grid; align-content: center; flex: 1 1 100%; }
+  .staff-app .staff-content .staff-heading > .staff-button { margin-left: -62px; flex: 1 1 100%; justify-content: center; }
+  .pay-total { margin-left: -62px; flex: 1 1 100%; text-align: left; }
+  .staff-content .staff-card { padding: 18px; border-radius: 22px; }
+  .staff-content .staff-list > li:has(> .money-tile) { flex-direction: column; align-items: stretch; }
+  .staff-content .order-tabs:not(.is-status) button { padding: 0 14px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .staff-content :is(.staff-button, .staff-action, li) { transition: none; } }

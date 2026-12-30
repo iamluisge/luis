@@ -94,6 +94,11 @@ export default function AdminPayments() {
     return () => { active = false; };
   }, [load]);
 
+  // Lo confirmado y lo rechazado llega por partes: el total completo solo se sabe de los pagos de los clientes y de lo que falta por confirmar.
+  const total = tab === "credits" || !payments ? null
+    : tab !== "pending" ? { count: payments.count, amount: Number(payments.amount) }
+      : { count: payments.count + codes.length + deposits.length, amount: [payments, ...codes, ...deposits].reduce((sum, { amount }) => sum + Number(amount), 0) };
+
   if (!isAdmin) return <p>Solo administración puede ver los pagos.</p>;
 
   function choose(next: Tab) {
@@ -120,9 +125,12 @@ export default function AdminPayments() {
 
   return (
     <>
-      <div className="staff-heading"><h1>Pagos y depósitos</h1></div>
+      <div className="staff-heading">
+        <div><h1>Pagos y depósitos</h1><p className="staff-lead">Todo el dinero que entra, de la web y de la tienda.</p></div>
+        {total && <p className="pay-total" role="status"><small>{tabs[tab]}</small><strong>{money(total.amount)}</strong><span>{total.count === 1 ? "1 pago" : `${total.count} pagos`}</span></p>}
+      </div>
       <nav className="order-tabs" aria-label="Pagos">
-        {(Object.keys(tabs) as Tab[]).map((key) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => choose(key)}>{tabs[key]}</button>)}
+        {(Object.keys(tabs) as Tab[]).map((key) => <button key={key} type="button" data-tone={key} aria-pressed={tab === key} onClick={() => choose(key)}>{tabs[key]}</button>)}
       </nav>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {rejected && <p className="staff-card">El cliente verá el motivo en la página web y tiene 24 horas para enviar otro comprobante.{rejected.phone && <> <a href={`https://wa.me/1${rejected.phone}?text=${encodeURIComponent(rejected.text)}`} target="_blank" rel="noreferrer">Avisarle por WhatsApp</a></>}</p>}

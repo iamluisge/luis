@@ -86,8 +86,7 @@ export default function AdminDashboard() {
 
   return (
     <>
-      <h1>Hola, {staff.name.split(" ")[0]}</h1>
-      <p className="staff-lead">{new Intl.DateTimeFormat("es-DO", { dateStyle: "full" }).format(new Date())}</p>
+      <div className="staff-heading"><div><h1>Hola, {staff.name.split(" ")[0]}</h1><p className="staff-lead">{new Intl.DateTimeFormat("es-DO", { dateStyle: "full" }).format(new Date())}</p></div></div>
 
       <div className="staff-actions">
         {quickActions.filter((action) => action.roles.includes(staff.role)).map((action) => (

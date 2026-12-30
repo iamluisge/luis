@@ -70,11 +70,11 @@ export default function PaymentReview({ order, payment, canReview, details, onCl
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons">
           {rejecting ? <>
-            <button className="staff-button" type="button" disabled={busy} onClick={() => void decide(false)}>{busy ? "Guardando…" : "Rechazar"}</button>
+            <button className="staff-button is-danger" type="button" disabled={busy} onClick={() => void decide(false)}>{busy ? "Guardando…" : "Rechazar"}</button>
             <button className="staff-button is-light" type="button" disabled={busy} onClick={() => setRejecting(false)}>Volver</button>
           </> : <>
             {canReview && <button className="staff-button" type="button" disabled={busy || !checked || !(received > 0) || short} onClick={() => void decide(true)}>{busy ? "Guardando…" : "Confirmar pago"}</button>}
-            {canReview && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setRejecting(true); }}>Rechazar pago</button>}
+            {canReview && <button className="staff-button is-danger" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setRejecting(true); }}>Rechazar pago</button>}
             <button className="staff-button is-light" type="button" autoFocus onClick={onClose}>Cerrar</button>
           </>}
         </div>

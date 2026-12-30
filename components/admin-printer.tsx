@@ -21,7 +21,7 @@ export default function AdminPrinter() {
 
   return (
     <>
-      <h1>Configuración de impresora</h1>
+      <div className="staff-heading"><h1>Configuración de impresora</h1></div>
       <section className="staff-card">
         {setup === undefined && <p>Buscando las impresoras…</p>}
         {setup === null && <p className="voucher-warning">En este equipo no está el programa «Impresora Winkel». Se puede imprimir, pero saldrá la ventana de impresión cada vez.</p>}

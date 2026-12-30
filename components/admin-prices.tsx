@@ -136,8 +136,7 @@ export default function AdminPrices() {
 
   return (
     <>
-      <h1>Lista de precios</h1>
-      <p className="staff-lead">{products ? `${products.length.toLocaleString("es-DO")} productos · ${missing.toLocaleString("es-DO")} sin precio` : "Cargando…"}</p>
+      <div className="staff-heading"><div><h1>Lista de precios</h1><p className="staff-lead">{products ? `${products.length.toLocaleString("es-DO")} productos · ${missing.toLocaleString("es-DO")} sin precio` : "Cargando…"}</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card">
         <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></label>

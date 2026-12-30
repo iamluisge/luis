@@ -61,7 +61,7 @@ export function CodeDepositList({ deposits, onChanged }: { deposits: CodeDeposit
       <ul className="staff-list">
         {deposits.map((deposit) => (
           <li key={deposit.id}>
-            <span><strong>{deposit.customer} · {money(Number(deposit.amount) + Number(deposit.credited))}</strong><small>{deposit.code}{deposit.phone && ` · ${formatPhone(deposit.phone)}`} · {shortDate(deposit.created_at)} · {deposit.sent_by ? `Lo subió ${deposit.sent_by}` : "Lo envió el cliente"}{deposit.reviewed_by && ` · Lo revisó ${deposit.reviewed_by}`}{deposit.reason && ` · Motivo: ${deposit.reason}`}</small></span>
+            <span className="money-tile">{money(Number(deposit.amount) + Number(deposit.credited))}</span><span><strong>{deposit.customer}</strong><small>{deposit.code}{deposit.phone && ` · ${formatPhone(deposit.phone)}`} · {shortDate(deposit.created_at)} · {deposit.sent_by ? `Lo subió ${deposit.sent_by}` : "Lo envió el cliente"}{deposit.reviewed_by && ` · Lo revisó ${deposit.reviewed_by}`}{deposit.reason && ` · Motivo: ${deposit.reason}`}</small></span>
             <span className="staff-row-buttons"><span className={states[deposit.status].look}>{states[deposit.status].name}</span><button className={`staff-button${deposit.status === "submitted" ? "" : " is-light"}`} type="button" onClick={() => setSeen(deposit)}>{deposit.status === "submitted" ? "Revisar" : "Ver comprobante"}</button></span>
           </li>
         ))}
@@ -113,11 +113,11 @@ function ReviewCodeDeposit({ deposit, onClose, onDone }: { deposit: CodeDeposit;
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons">
           {rejecting ? <>
-            <button className="staff-button" type="button" disabled={busy} onClick={() => void decide(false)}>{busy ? "Guardando…" : "Rechazar"}</button>
+            <button className="staff-button is-danger" type="button" disabled={busy} onClick={() => void decide(false)}>{busy ? "Guardando…" : "Rechazar"}</button>
             <button className="staff-button is-light" type="button" disabled={busy} onClick={() => setRejecting(false)}>Volver</button>
           </> : <>
             {canReview && <button className="staff-button" type="button" disabled={busy || !checked || !(received > 0) || short} onClick={() => void decide(true)}>{busy ? "Guardando…" : "Confirmar y activar el código"}</button>}
-            {canReview && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setRejecting(true); }}>Rechazar</button>}
+            {canReview && <button className="staff-button is-danger" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setRejecting(true); }}>Rechazar</button>}
             <button className="staff-button is-light" type="button" autoFocus onClick={onClose}>Cerrar</button>
           </>}
         </div>

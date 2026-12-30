@@ -76,7 +76,7 @@ export default function AdminAssistant() {
   if (!canUse) return <p>Esta pantalla es para administración y vendedoras.</p>;
   return (
     <>
-      <h1>Winky, asistente digital de WhatsApp</h1>
+      <div className="staff-heading"><h1>Winky, asistente digital de WhatsApp</h1></div>
       {isOwner && <AiBalance />}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!status && !errorMessage && <p>Cargando…</p>}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { filmImage, filmOf, type FilmName } from "@/lib/winky-films";
+import { filmImage, filmOf, type FilmImage, type FilmName } from "@/lib/winky-films";
 import { mouthLevel } from "@/lib/winky-lips";
 
 /** Pinta los cuadros de la película uno a uno. Si Winky está sonando, escoge entre los cercanos el que tenga la boca como va la voz. "speak": la película que usa mientras habla. */
@@ -26,7 +26,7 @@ export default function WinkyFilm({ play, speak, talking = false }: { play: Film
     let beat = 0;
     let way = 1;
     let showing = play;
-    const ready: Partial<Record<FilmName, HTMLImageElement>> = {};
+    const ready: Partial<Record<FilmName, FilmImage>> = {};
     const draw = () => {
       const image = ready[showing];
       if (!image) return;

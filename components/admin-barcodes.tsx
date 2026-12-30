@@ -136,8 +136,7 @@ export default function AdminBarcodes() {
   if (!isAdmin) return <p>Solo la administración puede cambiar los códigos de barra.</p>;
   return (
     <>
-      <h1>Códigos de barra</h1>
-      <p className="staff-lead">Cada color, diseño y talla tiene su código. Si el artículo ya trae uno de fábrica, pon el cursor en su casilla, borra el que está, pásalo por el lector y pulsa Guardar. Para imprimir varios juntos, escoge el producto, un color o los que quieras.</p>
+      <div className="staff-heading"><div><h1>Códigos de barra</h1><p className="staff-lead">Cada color, diseño y talla tiene su código. Si el artículo ya trae uno de fábrica, pon el cursor en su casilla, borra el que está, pásalo por el lector y pulsa Guardar. Para imprimir varios juntos, escoge el producto, un color o los que quieras.</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card">
         <label className="staff-field">Buscar por producto o código<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
