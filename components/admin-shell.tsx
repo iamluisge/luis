@@ -71,6 +71,7 @@ const menu: MenuItem[] = [
     { label: "Pagos y depósitos", href: "/admin/pagos", words: "transferencias comprobantes confirmar saldo" },
     { label: "Gastos y ganancias", href: "/admin/gastos", words: "finanzas contabilidad" },
     { label: "Reportes", href: "/admin/reportes", words: "ventas estadisticas mas vendidos" },
+    { label: "Comisión por ventas", href: "/admin/comisiones", words: "porcentaje comisiones vendedoras" },
     { label: "Cuentas bancarias", href: "/admin/cuentas", words: "banco finanzas" },
   ] },
   { label: "Personal", icon: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6", links: [

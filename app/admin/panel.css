@@ -152,3 +152,44 @@
   .staff-content .order-tabs:not(.is-status) button { padding: 0 14px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .staff-content :is(.staff-button, .staff-action, li) { transition: none; } }
+
+/* Comisión por ventas: los porcentajes que ha tenido */
+.commission-rates { display: grid; gap: 6px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid rgb(0 0 0 / .1); list-style: none; }
+.commission-form .expense-repeat { margin-top: 18px; }
+.staff-content .commission-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.staff-content .commission-cards strong { white-space: nowrap; font-size: clamp(1.15rem, 2vw, 1.7rem); }
+.staff-content .commission-cards .finance-net { grid-column: 1 / -1; }
+.staff-content .commission-cards .finance-net strong { font-size: clamp(2rem, 5vw, 3rem); }
+@media (max-width: 620px) { .staff-content .commission-cards { grid-template-columns: 1fr; } }
+
+/* Deudas y abonos de los empleados, en la nómina */
+.staff-debts > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.staff-debts > header p { margin: 6px 0 0; font-size: 16px; }
+.staff-debts .order-due, .payroll-table .order-due { color: #c21a2e; }
+.staff-content .staff-button.debt-pay { border-color: transparent; background: linear-gradient(135deg, #0d7a43, #16a05a); color: #fff; }
+.debt-cards { margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; list-style: none; }
+.staff-content .debt-cards > li { padding: 18px; display: grid; gap: 8px; border: 1px solid #f0cdd2; border-radius: 18px; background: linear-gradient(160deg, #fff, #fff4f5); }
+.staff-content .debt-cards > li.is-clear { border-color: #c5e8d3; background: linear-gradient(160deg, #fff, #f0fbf4); }
+.debt-cards h3 { margin: 0; font-size: 17px; }
+.debt-cards p { margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.debt-cards p strong { font-size: 26px; letter-spacing: -.02em; }
+.debt-cards small { color: #63636b; font-size: 13px; }
+.debt-cards progress { width: 100%; height: 9px; appearance: none; border: 0; border-radius: 9px; overflow: hidden; background: #ececf1; }
+.debt-cards progress::-webkit-progress-bar { background: #ececf1; }
+.debt-cards progress::-webkit-progress-value { border-radius: 9px; background: linear-gradient(90deg, #0d7a43, #28c376); }
+.debt-cards progress::-moz-progress-bar { background: #16a05a; }
+.debt-cards li > div { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px; }
+.debt-cards li > div .staff-button { flex: 1 1 auto; }
+.staff-dialog > .debt-form { width: min(560px, 100%); }
+.debt-choices { margin-bottom: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+.debt-choices button { padding: 14px; display: grid; gap: 4px; align-content: center; border: 2px solid #dedee6; border-radius: 16px; background: #fff; color: #17171c; cursor: pointer; font: inherit; text-align: center; }
+.debt-choices button span { font-size: 26px; }
+.debt-choices button small { color: #63636b; font-size: 12.5px; line-height: 1.35; }
+.debt-choices button[aria-pressed="true"] { border-color: #0d7a43; background: #ecf9f1; box-shadow: 0 8px 20px rgb(13 122 67 / .16); }
+.debt-choices button:disabled { opacity: .5; cursor: not-allowed; }
+.debt-result { margin-bottom: 16px; padding: 14px 16px; display: grid; gap: 8px; border-radius: 14px; background: #f5f5f9; }
+.debt-result span { display: flex; justify-content: space-between; gap: 12px; }
+.debt-result span:last-child { padding-top: 8px; border-top: 1px solid #dcdce4; font-size: 17px; font-weight: 700; }
+.debt-moves > li > b { white-space: nowrap; }
+.debt-moves .is-payment { color: #0d7a43; }
+@media (max-width: 620px) { .staff-debts > header .staff-form-buttons, .staff-debts > header .staff-button { width: 100%; } }

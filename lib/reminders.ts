@@ -39,11 +39,11 @@ export const routeVariables = (order: Pick<Contact, "number" | "units" | "first_
  * publicidad, y WhatsApp puede bloquear el número.
  */
 const inactiveTexts = [
-  (name: string) => `¡Hola, ${name}! 👋 Le habla Winky, de Winkel. Pasé lista y usted lleva más de 15 días sin venir 😅 ¿Qué pasó? ¿Hicimos algo mal la última vez? Cuénteme con confianza, que aquí se aceptan quejas, sugerencias y hasta chismes.`,
-  (name: string) => `¡Saludos, ${name}! 🕵️ Winky, de Winkel, abrió una investigación: el caso del cliente desaparecido. Usted tiene más de 15 días sin comprar y nos hace falta. ¿Cómo le fue la última vez? Si algo no le gustó, dígamelo sin pena, que queremos arreglarlo.`,
-  (name: string) => `${name}, ¿todo bien por allá? 🤗 Soy Winky, de Winkel. Ya hasta el carrito pregunta por usted 🛒 ¿Fue el precio, la entrega o algo que hicimos mal? Respóndame por aquí con toda confianza: su opinión nos ayuda a mejorar.`,
-  (name: string) => `¡Hola, ${name}! 😄 Winky, de Winkel, reportándose. Usted lleva más de 15 días sin comprar, y no quiero pensar que nos cambió por otra tienda 💔 ¿Qué pasó la última vez? Si le fallamos en algo, cuénteme y lo resolvemos.`,
+  (name: string) => `¡Hola, ${name}! 👋 Te habla Winky, de Winkel. Pasé lista y llevas más de 15 días sin venir 😅 ¿Qué pasó? ¿Hicimos algo mal la última vez? Cuéntame con confianza, que aquí se aceptan quejas, sugerencias y hasta chismes.`,
+  (name: string) => `¡Saludos, ${name}! 🕵️ Winky, de Winkel, abrió una investigación: el caso del cliente desaparecido. Tienes más de 15 días sin comprar y nos haces falta. ¿Cómo te fue la última vez? Si algo no te gustó, dímelo sin pena, que queremos arreglarlo.`,
+  (name: string) => `${name}, ¿todo bien por allá? 🤗 Soy Winky, de Winkel. Ya hasta el carrito pregunta por ti 🛒 ¿Fue el precio, la entrega o algo que hicimos mal? Respóndeme por aquí con toda confianza: tu opinión nos ayuda a mejorar.`,
+  (name: string) => `¡Hola, ${name}! 😄 Winky, de Winkel, reportándose. Llevas más de 15 días sin comprar, y no quiero pensar que nos cambiaste por otra tienda 💔 ¿Qué pasó la última vez? Si te fallamos en algo, cuéntame y lo resolvemos.`,
 ];
 /** Por WhatsApp va sin el enlace de la página: ya le estamos escribiendo ahí. */
-export const inactiveText = (name: string, turn: number) => `${inactiveTexts[turn % inactiveTexts.length](name)}\n\nY si solo era falta de tiempo, aquí le esperamos.`;
+export const inactiveText = (name: string, turn: number) => `${inactiveTexts[turn % inactiveTexts.length](name)}\n\nY si solo era falta de tiempo, aquí te esperamos.`;
 export const greet = (name: string, text: string) => `Hola, ${name}. ${text}`;

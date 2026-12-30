@@ -89,7 +89,7 @@ export default function AdminAssistant() {
               <form onSubmit={(event) => void save(event)}>
                 <label className="staff-field">Estado<select value={mode} onChange={(event) => setMode(event.target.value as Status["mode"])}>{Object.entries(modes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
                 {mode === "test" && <label className="staff-field">Teléfono de prueba<input type="tel" inputMode="tel" placeholder="809-555-1234" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>}
-                <label className="staff-field">Saludo con el que empieza cada conversación<textarea required rows={5} maxLength={1000} value={greeting} onChange={(event) => setGreeting(event.target.value)} /></label>
+                <label className="staff-field">Saludo fijo con el que empieza cada día de conversación<textarea required rows={5} maxLength={1000} value={greeting} onChange={(event) => setGreeting(event.target.value)} /></label>
                 <p className="assistant-creole"><small>A los clientes que escriben en creol les responde todo en creol, y empieza así:<br />{creoleGreeting}</small></p>
                 <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button>
                 {unsaved && <p role="status"><strong>Todavía no está guardado: toca Guardar para que Winky lo use.</strong></p>}

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import StaffDebts, { type StaffDebt } from "@/components/staff-debts";
 import { clockField, dayStates, faultsText, hoursText, marksText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, dayMarks, type DayMark, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
@@ -24,6 +25,8 @@ export default function AdminPayroll() {
   const isAdmin = staff.role === "admin";
   const [starts, setStarts] = useState(() => periodStart(storeToday()));
   const [payroll, setPayroll] = useState<Payroll | null>(null);
+  /** Lo que deben los empleados. Falta hasta instalar 20261230060000_staff_debts.sql. */
+  const [debts, setDebts] = useState<{ starts: string; list: StaffDebt[] } | null>(null);
   const [openId, setOpenId] = useState("");
   const [day, setDay] = useState<AttendanceDay | null>(null);
   const [photos, setPhotos] = useState<Photos | null>(null);
@@ -36,12 +39,18 @@ export default function AdminPayroll() {
   const load = useCallback(async () => {
     if (!supabase || !isAdmin) return;
     const request = ++lastRequest.current;
-    const { data, error } = await supabase.rpc("admin_payroll", { p_starts: starts });
+    const [{ data, error }, owed] = await Promise.all([supabase.rpc("admin_payroll", { p_starts: starts }), supabase.rpc("admin_staff_debts", { p_starts: starts })]);
     if (request !== lastRequest.current) return;
     if (error) {
       console.error("No se pudo cargar la nómina.", error);
       return setErrorMessage(needsDatabase(error) ? missingDatabase : "No se pudo cargar la nómina. Recarga la página.");
     }
+    // Sin las deudas, "A pagar" saldría sin el abono descontado: se avisa.
+    if (owed.error) {
+      console.error("No se pudieron cargar las deudas de los empleados.", owed.error);
+      setErrorMessage(needsDatabase(owed.error) ? "Falta un paso: ejecuta en Supabase el código de deudas de empleados." : "No se pudieron cargar las deudas de los empleados. Recarga la página antes de pagar.");
+    }
+    setDebts(owed.error ? null : { starts, list: owed.data as StaffDebt[] });
     setPayroll(data as Payroll);
   }, [isAdmin, starts, supabase]);
 
@@ -51,6 +60,9 @@ export default function AdminPayroll() {
 
   const person = payroll?.employees.find((employee) => employee.id === openId);
   const current = periodStart(storeToday());
+  /** Lo que se le descuenta de su deuda en esta quincena. */
+  const abono = (employee: PayrollEmployee) => debts?.starts === starts ? debts.list.find(({ id }) => id === employee.id)?.from_payroll ?? 0 : 0;
+  const net = (employee: PayrollEmployee) => (employee.pay ?? 0) - abono(employee);
 
   function move(step: 1 | -1) {
     setPayroll(null);
@@ -81,7 +93,7 @@ export default function AdminPayroll() {
     const early = !employee.paid_at && payroll!.today < payroll!.ends;
     if (!window.confirm(employee.paid_at
       ? `¿Deshacer el pago de ${employee.name}? La cuenta volverá a calcularse.`
-      : `¿Marcar como pagados ${money(employee.pay!)} a ${employee.name}?${early ? " La quincena todavía no termina: los días que faltan contarán como trabajados." : ""}`)) return;
+      : `¿Marcar como pagados ${money(net(employee))} a ${employee.name}?${abono(employee) > 0 ? ` Ya van descontados ${money(abono(employee))} de su deuda.` : ""}${early ? " La quincena todavía no termina: los días que faltan contarán como trabajados." : ""}`)) return;
     await send("admin_pay_period", { p_account: employee.id, p_starts: starts, p_paid: !employee.paid_at }, employee.paid_at ? "Pago deshecho." : `Pago de ${employee.name} guardado.`);
   }
 
@@ -115,7 +127,7 @@ export default function AdminPayroll() {
   const fromHome = Boolean(day && person?.remote_days?.includes(day.day));
   /** El delivery no marca: solo se le pone si faltó. */
   const noMarks = person?.role === "delivery" && !day?.came_at;
-  const total = (payroll?.employees ?? []).reduce((sum, employee) => sum + (employee.pay ?? 0), 0);
+  const total = (payroll?.employees ?? []).reduce((sum, employee) => sum + net(employee), 0);
   const lastDay = payroll ? Number(payroll.ends.slice(8)) : "";
   const title = `${Number(starts.slice(8))} al ${lastDay || (starts.endsWith("01") ? 15 : "fin")} de ${new Intl.DateTimeFormat("es", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${starts}T00:00:00Z`))}`;
 
@@ -124,6 +136,7 @@ export default function AdminPayroll() {
       <div className="staff-heading"><h1>Pagos de nómina</h1></div>
       {notice && !person && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !person && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {debts && payroll && debts.starts === starts && <StaffDebts debts={debts.list} employees={payroll.employees} starts={starts} title={title} onChange={load} />}
       <section className="staff-card">
         <div className="payroll-period">
           <button className="staff-button is-light" type="button" onClick={() => move(-1)}>Anterior</button>
@@ -146,7 +159,7 @@ export default function AdminPayroll() {
                     <td data-label="Extra">{employee.extra ? hoursText(employee.extra) : "—"}</td>
                     <td data-label="Sueldo">{employee.salary === null ? <Link href="/admin/empleados">Poner sueldo</Link> : money(employee.salary)}</td>
                     <td data-label="Descuento">{employee.discount ? money(employee.discount) : "—"}</td>
-                    <td data-label="A pagar"><strong>{employee.pay === null ? "—" : money(employee.pay)}</strong></td>
+                    <td data-label="A pagar"><strong className={net(employee) < 0 ? "order-due" : undefined}>{employee.pay === null ? "—" : money(net(employee))}</strong>{abono(employee) > 0 && <small className="order-due">Abono − {money(abono(employee))}</small>}</td>
                     <td data-label="Estado">{employee.salary !== null && employee.id !== staff.id && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void pay(employee)}>{employee.paid_at ? "Pagado ✓" : "Marcar pagado"}</button>}</td>
                   </tr>
                 ))}
@@ -187,6 +200,7 @@ export default function AdminPayroll() {
             ) : (
               <>
                 {person.salary !== null && <p>Quincena {money(person.salary)} · Mes {money(person.monthly!)} · Día {money(person.day_rate!)} · Hora {money(person.hour_rate!)}</p>}
+                {abono(person) > 0 && <p>En esta quincena abona <strong>{money(abono(person))}</strong> a su deuda: cobra <strong>{money(net(person))}</strong>.</p>}
                 {person.paid_at && <p>Pagado el {shortDate(person.paid_at)}.</p>}
                 {(person.missing > 0 || person.extra > 0) && <p>Le faltaron {hoursText(person.missing)} · Hizo {hoursText(person.extra)} extra.{Boolean(person.idle) && ` Sin actividad en el sistema: ${hoursText(person.idle!)}.`}{person.covered > 0 && person.owed === 0 && <strong> Las horas que debía ya están cumplidas ✓</strong>}{person.covered > 0 && person.owed > 0 && ` Repuso ${hoursText(person.covered)}; debe ${hoursText(person.owed)}.`}{person.extra_left > 0 && ` Le sobran ${hoursText(person.extra_left)} extra.`}</p>}
                 <ul className="staff-list">
