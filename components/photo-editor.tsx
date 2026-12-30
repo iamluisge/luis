@@ -8,7 +8,8 @@ import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
 import { colorFolder, productColor } from "@/lib/photo";
 import { photoPath } from "@/lib/photo-path";
-import { repeatedPhotoIn } from "@/lib/repeated-photos";
+import PhotoWarningDialog from "@/components/photo-warning";
+import { acceptPhotos, isAccepted, photoWarning, type PhotoWarning } from "@/lib/repeated-photos";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type EditablePhoto = { color: string; url: string };
@@ -29,7 +30,9 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
   const [items, setItems] = useState<Item[]>(() => photos.map((photo) => ({ ...photo, key: photo.url })));
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [repeated, setRepeated] = useState("");
+  const [warning, setWarning] = useState<PhotoWarning | null>(null);
+  /** Sube cada vez que se acepta una foto repetida, para mirar si queda otra. */
+  const [answers, setAnswers] = useState(0);
   // Los colores del producto (o sus diseños), y los grupos viejos que todavía tengan fotos.
   const groups = [...new Set([...product.inventory_variants.map((variant) => variant.color || variant.design), ...photos.map((photo) => photo.color)])];
   const changed = items.length !== photos.length || items.some((item, index) => item.url !== photos[index].url || item.color !== photos[index].color);
@@ -38,12 +41,12 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
     let active = true;
     const files = items.flatMap((item) => item.file ?? []);
     void getSupabaseBrowserClient()?.auth.getSession()
-      .then(({ data }) => data.session && files.length > 0 ? repeatedPhotoIn(files, product.id, data.session.access_token) : "")
-      .then((text) => { if (active) setRepeated(text); })
+      .then(({ data }) => data.session && files.length > 0 ? photoWarning(files, product.id, data.session.access_token, false) : null)
+      .then((found) => { if (active) setWarning(found); })
       // Al guardar se comprueba otra vez.
       .catch((error: unknown) => console.warn("No se pudo comprobar si las fotos están en otro producto.", error));
     return () => { active = false; };
-  }, [items, product.id]);
+  }, [answers, items, product.id]);
 
   const valid = (files: File[]) => {
     const good = files.every((file) => photoExtension(file) && file.size <= maxPhotoSize);
@@ -73,7 +76,6 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
     const supabase = getSupabaseBrowserClient();
     if (!supabase || busy) return;
     if (!changed) return onClose();
-    if (repeated) return setErrorMessage(repeated);
     if (items.length === 0) return setErrorMessage("El producto debe tener al menos una foto. Agrega la correcta antes de quitar la última.");
     const empty = product.inventory_variants.map((variant) => variant.color || variant.design)
       .find((color) => countIn(color) === 0 && photos.some((photo) => photo.color === color));
@@ -81,6 +83,7 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
     setBusy(true);
     setErrorMessage("");
     const uploaded: string[] = [];
+    const accepted: string[] = [];
     /** Lo que se subió y no quedó en el producto, se borra. Si no se sabe, se deja. */
     const cleanUp = async () => {
       if (uploaded.length === 0) return;
@@ -110,12 +113,13 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
           throw new Error(`No se pudo subir la foto «${file.name}». Inténtalo otra vez.`);
         }
         uploaded.push(path);
+        if (isAccepted(file)) accepted.push(path);
         wanted.push({ path, color });
       }
       const response = await fetchRetry("/api/inventory/products/photos", {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-        body: JSON.stringify({ product: product.id, photos: wanted, was: photos.map((photo) => photoPath(photo.url)) }),
+        body: JSON.stringify({ product: product.id, photos: wanted, was: photos.map((photo) => photoPath(photo.url)), accepted }),
       });
       if (!response?.ok) {
         const result = await response?.json().catch(() => null) as { error?: string } | null;
@@ -161,9 +165,16 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
             </fieldset>
           );
         })}
-        {(errorMessage || repeated) && <p className="staff-error repeated-photo" role="alert">{errorMessage || repeated}</p>}
+        {errorMessage && <p className="staff-error repeated-photo" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy} onClick={() => void save()}>{busy ? "Guardando…" : "Guardar fotos"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={onClose}>Volver</button></div>
       </div>
+      {warning && !busy && (
+        <PhotoWarningDialog
+          warning={warning}
+          onAccept={() => { acceptPhotos(warning.files); setAnswers(answers + 1); }}
+          onReject={() => setItems(items.filter((item) => !item.file || !warning.files.includes(item.file)))}
+        />
+      )}
     </div>
   );
 }

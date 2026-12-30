@@ -6,6 +6,7 @@ import RemoveButton from "@/components/remove-button";
 import { offerColumns, offerNames, stateOfDates, type OfferKind, type OfferState } from "@/lib/offers";
 import { money, shortDate } from "@/lib/orders";
 import { keep, recall } from "@/lib/panel-memory";
+import { offerPrice, offerProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = { id: string; name: string; retail_price: number; is_listed: boolean };
@@ -55,6 +56,8 @@ export default function AdminOffers() {
   const [offers, setOffers] = useState<Offer[] | null>(() => recall<Offer[]>(staff.id, "ofertas") ?? null);
   const [combos, setCombos] = useState(() => recall<Combo[]>(staff.id, "combos") ?? []);
   const [product, setProduct] = useState<Product | null>(null);
+  /** Lo que costó el elegido; sin él, la base de datos lo comprueba al guardar. */
+  const [cost, setCost] = useState(0);
   const [offer, setOffer] = useState(emptyOffer);
   const [bought, setBought] = useState<Product[]>([]);
   const [gift, setGift] = useState<Product | null>(null);
@@ -81,6 +84,17 @@ export default function AdminOffers() {
     keep(staff.id, "combos", rows);
   }, [staff.id]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  const productId = product?.id;
+  useEffect(() => {
+    setCost(0);
+    if (!productId) return;
+    let active = true;
+    void getSupabaseBrowserClient()!.from("inventory_product_costs").select("cost_price").eq("product_id", productId).maybeSingle<{ cost_price: number }>().then(({ data, error }) => {
+      if (error) console.error("No se pudo leer el costo del producto.", error);
+      if (active) setCost(Number(data?.cost_price ?? 0));
+    });
+    return () => { active = false; };
+  }, [productId]);
   if (!isAdmin) return <p>Solo la administración puede poner ofertas.</p>;
 
   async function run(name: string, values: Record<string, unknown>, success: string) {
@@ -92,7 +106,7 @@ export default function AdminOffers() {
     setEnding(null);
     if (error) {
       console.error("No se pudo guardar la oferta.", error);
-      setErrorMessage(error.message.includes("INVALID_OFFER") ? "Revisa el precio y las fechas: el precio debe ser menor que el normal, y la fecha de fin, después de hoy." : "No se pudo guardar. Inténtalo otra vez.");
+      setErrorMessage(error.message.includes("OFFER_BELOW_COST") ? "No se puede: con ese precio lo venderías al costo o por menos, y perderías dinero. Pon un descuento menor." : error.message.includes("INVALID_OFFER") ? "Revisa el precio y las fechas: el precio debe ser menor que el normal, y la fecha de fin, después de hoy." : "No se pudo guardar. Inténtalo otra vez.");
       return false;
     }
     setNotice(success);
@@ -100,9 +114,13 @@ export default function AdminOffers() {
     return true;
   }
 
+  const normal = Number(product?.retail_price);
+  const losing = product ? offerProblem(Number(offer.price), normal, cost) : "";
+  const percent = Number(offer.price) > 0 && Number(offer.price) < normal ? Math.round((1 - Number(offer.price) / normal) * 100) : "";
+
   async function saveOffer(event: FormEvent) {
     event.preventDefault();
-    if (!product) return;
+    if (!product || losing) return;
     const timed = offer.kind === "offer";
     if (await run("admin_set_product_offer", { p_product: product.id, p_price: Number(offer.price), p_kind: offer.kind, p_starts: timed ? toMoment(offer.starts) : null, p_ends: timed ? toMoment(offer.ends) : null }, `${product.name} quedó en ${offerNames[offer.kind].toLowerCase()} a ${money(Number(offer.price))}.${product.is_listed ? "" : " Ojo: este producto no sale en la página web."}`)) {
       setProduct(null);
@@ -135,9 +153,11 @@ export default function AdminOffers() {
           <form className="offer-form" onSubmit={(event) => void saveOffer(event)}>
             <p className="offer-chosen"><strong>{product.name}</strong> · precio normal {money(Number(product.retail_price))} <button className="staff-button is-light" type="button" onClick={() => setProduct(null)}>Cambiar</button></p>
             <label className="staff-field">Tipo<select value={offer.kind} onChange={(event) => setOffer({ ...offer, kind: event.target.value as OfferKind })}><option value="offer">Oferta por tiempo definido</option><option value="clearance">Liquidación: hasta agotar existencias</option></select></label>
-            <label className="staff-field">Precio de oferta (RD$)<input required type="number" inputMode="decimal" min="0.01" max={Number(product.retail_price) - 0.01} step="0.01" value={offer.price} onChange={(event) => setOffer({ ...offer, price: event.target.value })} />{Number(offer.price) > 0 && Number(offer.price) < Number(product.retail_price) && <small>{Math.round((1 - Number(offer.price) / Number(product.retail_price)) * 100)}% menos</small>}</label>
+            <label className="staff-field">Descuento (%)<input type="number" inputMode="numeric" min={1} max={99} step={1} value={percent} onChange={(event) => setOffer({ ...offer, price: Number(event.target.value) > 0 && Number(event.target.value) < 100 ? String(offerPrice(normal, Number(event.target.value))) : "" })} /></label>
+            <label className="staff-field">Precio de oferta (RD$)<input required type="number" inputMode="decimal" min="0.01" max={Number(product.retail_price) - 0.01} step="0.01" value={offer.price} onChange={(event) => setOffer({ ...offer, price: event.target.value })} /></label>
             {offer.kind === "offer" && <Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} />}
-            <button className="staff-button" type="submit" disabled={busy}>Guardar oferta</button>
+            {losing && <p className="staff-error repeated-photo offer-losing" role="alert">⚠️ {losing}</p>}
+            <button className="staff-button" type="submit" disabled={busy || Boolean(losing)}>Guardar oferta</button>
           </form>
         )}
         <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio al por mayor más bajo que la oferta, paga el más bajo.</p>

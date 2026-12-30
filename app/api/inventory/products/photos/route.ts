@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
     return fail("No se pudo validar tu cuenta.", 500);
   }
 
-  const body = await request.json().catch(() => null) as { product?: unknown; photos?: unknown; was?: unknown } | null;
+  const body = await request.json().catch(() => null) as { product?: unknown; photos?: unknown; was?: unknown; accepted?: unknown } | null;
   const { product, photos, was } = body ?? {};
   if (!isText(product) || !/^[0-9a-f-]{36}$/i.test(product) || !Array.isArray(photos) || !photos.every(isPhoto) || photos.length < 1 || photos.length > 50 || !Array.isArray(was) || !was.every(isText)) {
     return fail(problems.INVALID_PHOTOS, 400);
@@ -41,7 +41,7 @@ export async function PUT(request: Request) {
   if (fresh.length > 0) {
     try {
       const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
-      const [repeated] = await checkUploaded(service, fresh, product);
+      const [repeated] = await checkUploaded(service, fresh, product, body?.accepted);
       if (repeated) return fail(repeatedText(repeated), 409);
     } catch (cause) {
       console.error("No se pudo comprobar si las fotos están en otro producto.", cause);

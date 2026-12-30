@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 const everyMs = 1300;
 
 /** En la computadora, apenas el mouse llega a la foto sale otro color, y mientras siga encima van pasando los demás colores o diseños; al quitarlo vuelve la de siempre. Con el dedo no hace nada. Lo que se está viendo queda en `data-shown`, para que al hacer clic se abra ese. */
-export default function CardSlides({ slides }: { slides: { name: string; label: string; url: string }[] }) {
+export default function CardSlides({ slides }: { slides: { name: string; url: string }[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   /** La tarjeta ya está en pantalla: se baja la segunda foto antes de que llegue el mouse, para que salga al instante. */
@@ -54,7 +54,6 @@ export default function CardSlides({ slides }: { slides: { name: string; label: 
       {slides.map(({ name, url }, index) => index > 0 && (loaded.has(url) || (over ? index <= next : near && index === 1)) && (
         <Image key={name} className={over && index === step ? "is-shown" : ""} src={url} alt="" fill sizes="25vw" loading="eager" onLoad={() => setLoaded((current) => new Set(current).add(url))} onError={() => setLoaded((current) => new Set(current).add(url))} />
       ))}
-      {shown && <span>{shown.label} <small>{step + 1}/{slides.length}</small></span>}
     </div>
   );
 }

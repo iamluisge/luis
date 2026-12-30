@@ -77,7 +77,6 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "carrusel": ["carousel", "kawousèl"],
   "Novedades de Winkel": ["What's new at Winkel", "Nouvote Winkel"],
   "Ver anuncio {number}": ["See banner {number}", "Wè anons {number}"],
-  "Ver más categorías": ["See more categories", "Wè plis kategori"],
   "Explora por categoría": ["Explore by category", "Eksplore pa kategori"],
   "Lo más vendido": ["Best sellers", "Sa ki pi vann"],
   "Ver": ["View", "Wè"],

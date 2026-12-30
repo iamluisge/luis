@@ -18,7 +18,8 @@ import SeasonPanel from "@/components/season-panel";
 import { isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { colorFolder, productColor } from "@/lib/photo";
-import { repeatedPhotoIn } from "@/lib/repeated-photos";
+import PhotoWarningDialog from "@/components/photo-warning";
+import { acceptPhotos, isAccepted, photoWarning, type PhotoWarning } from "@/lib/repeated-photos";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -100,23 +101,30 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
   const [onlyWithoutPrice, setOnlyWithoutPrice] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
-  const [repeatedPhoto, setRepeatedPhoto] = useState("");
+  const [warning, setWarning] = useState<PhotoWarning | null>(null);
+  const [checkingPhotos, setCheckingPhotos] = useState(false);
+  /** Sube cada vez que se acepta una foto repetida, para mirar si queda otra. */
+  const [answers, setAnswers] = useState(0);
   const completingId = completing?.id ?? "";
 
-  // Al elegir una foto que ya tiene otro producto se dice enseguida, sin esperar a guardar.
+  // Al elegir una foto que ya tiene otro producto se avisa enseguida, sin esperar a guardar.
   useEffect(() => {
     let active = true;
     const files = [...Object.values(options.photos).flat(), ...options.unplaced];
     if (!supabase || files.length === 0) {
-      setRepeatedPhoto("");
+      setWarning(null);
+      setCheckingPhotos(false);
       return;
     }
+    setCheckingPhotos(true);
     const timer = window.setTimeout(() => void supabase.auth.getSession()
-      .then(({ data }) => data.session ? repeatedPhotoIn(files, completingId, data.session.access_token) : "")
-      .then((problem) => { if (active) setRepeatedPhoto(problem); })
-      .catch((error: unknown) => console.warn("No se pudo comprobar si las fotos están en otro producto.", error)), 300);
+      .then(({ data }) => data.session ? photoWarning(files, completingId, data.session.access_token, true) : null)
+      .then((found) => { if (active) setWarning(found); })
+      // Al guardar se comprueba otra vez.
+      .catch((error: unknown) => console.warn("No se pudo comprobar si las fotos están en otro producto.", error))
+      .finally(() => { if (active) setCheckingPhotos(false); }), 300);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [completingId, options.photos, options.unplaced, supabase]);
+  }, [answers, completingId, options.photos, options.unplaced, supabase]);
 
   useEffect(() => {
     let active = true;
@@ -221,6 +229,10 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const twin = name.trim() && (!completing || nameKey(completing.name) !== nameKey(name)) ? inventory.find((product) => product.id !== completing?.id && nameKey(product.name) === nameKey(name)) : undefined;
   const repeated = twin ? `Ya hay un producto llamado «${twin.name}»${twin.needs_data ? ", por completar" : ""}. ${twin.needs_data ? "Complétalo desde la lista" : "Edítalo desde la lista"} o ponle otro nombre.` : "";
 
+  // El buscador por foto solo dice cuál es: el nombre y la foto salen de la lista. Si ya no está, no hay de qué avisar.
+  const lookAlike = warning && !warning.twin.same ? inventory.find((product) => product.id === warning.twin.product) : undefined;
+  const shownWarning = warning && (warning.twin.same ? warning : lookAlike && { ...warning, twin: { ...warning.twin, name: lookAlike.name, url: lookAlike.photos[0]?.url } });
+
   /** Si un producto ya guardado usa estas fotos. Sin poder saberlo (null), no se borran: sobrar no hace daño, faltar sí. */
   async function photosInUse(paths: string[]): Promise<boolean | null> {
     const { data, error } = await supabase!.from("inventory_variant_images").select("id").in("storage_path", paths).limit(1);
@@ -251,7 +263,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     if (priceProblem) return missing(priceProblem, "precios");
     const problem = optionsProblem(options);
     if (problem) return missing(problem, "opciones");
-    if (repeatedPhoto) return missing(repeatedPhoto, "opciones");
+    if (checkingPhotos) return missing("Un momento: estamos mirando si esas fotos ya están registradas.", "opciones");
     const pendingReview = aiFieldsProblem(aiFields);
     if (pendingReview) return missing(pendingReview, "descripcion");
     if (!gender) return missing("Elige para quién es: mujer, hombre, unisex o sin género.", "genero");
@@ -260,6 +272,8 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setErrorMessage("");
     setNotice("");
     const uploadedPaths: string[] = [];
+    const acceptedPaths: string[] = [];
+    const sent: File[] = [];
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error || !data.session) {
@@ -312,6 +326,8 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             return;
           }
           uploadedPaths.push(storagePath);
+          sent.push(file);
+          if (isAccepted(file)) acceptedPaths.push(storagePath);
           imageRows.push({ color, storagePath, sortOrder: index });
         }
       }
@@ -338,6 +354,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
           },
           variants: variantsOf(options),
           images: imageRows,
+          accepted: acceptedPaths,
         }),
       }, isSaved);
       const result: unknown = await response?.json().catch(() => null);
@@ -348,6 +365,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         if (inUse === false) {
           const { error: cleanupError } = await supabase.storage.from("product-images").remove(uploadedPaths);
           if (cleanupError) console.error("No se pudieron limpiar las fotos del producto rechazado.", cleanupError);
+        }
+        // Otra persona registró esa foto mientras tanto: también se pregunta.
+        if (isRecord(result) && isRecord(result.repeated)) {
+          const { index, product, name: owner, color, url } = result.repeated as { index: number; product: string; name: string; color: string; url: string };
+          setWarning({ twin: { product, name: owner, color, url, same: true }, files: [sent[index]] });
+          setErrorMessage("Responde la advertencia de la foto y vuelve a registrar el producto.");
+          return;
         }
         setErrorMessage(
           isRecord(result) && typeof result.error === "string"
@@ -506,6 +530,19 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         </div>
       )}
 
+      {shownWarning && !busy && (
+        <PhotoWarningDialog
+          warning={shownWarning}
+          onAccept={() => { acceptPhotos(shownWarning.files); setWarning(null); setErrorMessage(""); setAnswers(answers + 1); }}
+          onReject={() => {
+            const kept = (files: File[]) => files.filter((file) => !shownWarning.files.includes(file));
+            setWarning(null);
+            setErrorMessage("");
+            setOptions((current) => ({ ...current, photos: Object.fromEntries(Object.entries(current.photos).map(([group, files]) => [group, kept(files)])), unplaced: kept(current.unplaced) }));
+          }}
+        />
+      )}
+
       {status === "ready" && (
         <div className="inventory-layout">
           <form data-trabajo className="inventory-card inventory-form" noValidate onSubmit={registerProduct}>
@@ -522,13 +559,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             </div>
             <div {...part("precios")}><fieldset className="inventory-fieldset">
               <legend>Precios de venta en DOP</legend>
-              <ProductPrices value={prices} onChange={setPrices} />
+              <ProductPrices value={prices} cost={Number(costPrice)} onChange={setPrices} />
               <p>Cada precio al por mayor es el de una unidad, según cuántas compre el cliente. Si todavía no los sabes, déjalos vacíos y los pones después.</p>
             </fieldset></div>
 
             <p className="inventory-price-hint">Las cantidades se ponen en <Link href="/admin/compras">Registrar compra</Link>.</p>
 
-            <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} />{repeatedPhoto && <p className="staff-error repeated-photo" role="alert">🚫 {repeatedPhoto}</p>}</div>
+            <div {...part("opciones")}><ProductOptions value={options} onChange={setOptions} onError={setErrorMessage} />{checkingPhotos && <p className="inventory-price-hint" role="status">Mirando si ya está registrado…</p>}</div>
             <div {...part("descripcion")}><ProductAiFields key={formNumber} photoGroups={[...photoGroupsOf(options).map((group) => options.photos[group] ?? []), options.unplaced]} value={aiFields} onChange={setAiFields} /></div>
 
             <div {...part("genero")}><fieldset className="inventory-fieldset product-options">

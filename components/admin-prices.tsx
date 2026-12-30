@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
+import { profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type PricedProduct = {
@@ -47,7 +48,8 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
     const fail = (text: string) => setMessage({ text, failed: true });
     if ([retailPrice, ...values].some((price) => !Number.isFinite(price) || price <= 0)) return fail("Escribe los cinco precios.");
     if (values.some((price, index) => index > 0 && price > values[index - 1])) return fail("Al comprar más, el precio no puede subir. Revisa los precios 1 a 4.");
-    if (product.cost_price !== null && [retailPrice, ...values].some((price) => price < Number(product.cost_price))) return fail(`Ningún precio puede ser menor que el costo (${money(Number(product.cost_price))}).`);
+    const tooLow = profitProblem([retailPrice, ...values], Number(product.cost_price));
+    if (tooLow) return fail(tooLow);
     if (product.offer_price !== null && Number(product.offer_price) >= retailPrice) return fail(`Está en oferta a ${money(Number(product.offer_price))}: el precio al detalle debe ser mayor. Quita antes la oferta en Ofertas.`);
     setBusy(true);
     setMessage(null);

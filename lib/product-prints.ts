@@ -3,7 +3,7 @@ import { eachOf, photoPrint, sameImage } from "@/lib/photo-print";
 
 /** Solo en el servidor. */
 type Known = { path: string; product: string; name: string; color: string; print: string | null };
-export type RepeatedPhoto = { index: number; name: string; color: string };
+export type RepeatedPhoto = { index: number; product: string; name: string; color: string; url: string };
 const bucket = "product-images";
 
 const savePrints = async (service: SupabaseClient, prints: { path: string; print: string }[]) => {
@@ -37,20 +37,21 @@ export async function repeatedPhotos(service: SupabaseClient, prints: string[], 
   await savePrints(service, fresh);
   const repeated = prints.flatMap((print, index): RepeatedPhoto[] => {
     const twin = known.find((photo) => photo.print && sameImage(print, photo.print));
-    return twin ? [{ index, name: twin.name, color: twin.color }] : [];
+    return twin ? [{ index, product: twin.product, name: twin.name, color: twin.color, url: service.storage.from(bucket).getPublicUrl(twin.path).data.publicUrl }] : [];
   });
   return { repeated, pending: missing.length - fresh.length };
 }
 
-/** Las fotos que ya están subidas, al guardar el producto. Si ninguna se repite, quedan anotadas. */
-export async function checkUploaded(service: SupabaseClient, paths: string[], product: string) {
+/** Las fotos que ya están subidas, al guardar el producto. "accepted": las que se quisieron registrar aunque estén en otro. Si no queda ninguna repetida, se anotan todas. */
+export async function checkUploaded(service: SupabaseClient, paths: string[], product: string, accepted: unknown) {
   const prints = await Promise.all(paths.map(async (path) => {
     const { data, error } = await service.storage.from(bucket).download(path);
     if (error) throw error;
     return photoPrint(await data.arrayBuffer());
   }));
-  const { repeated } = await repeatedPhotos(service, prints, product, 8000);
+  const found = await repeatedPhotos(service, prints, product, 8000);
+  const repeated = found.repeated.filter(({ index }) => !Array.isArray(accepted) || !accepted.includes(paths[index]));
   if (repeated.length === 0) await savePrints(service, prints.map((print, index) => ({ path: paths[index], print })));
   return repeated;
 }
-export const repeatedText = ({ name, color }: Omit<RepeatedPhoto, "index">) => `Esa imagen ya está registrada en el producto «${name}»${color ? ` (${color})` : ""}. Quítala y sube otra.`;
+export const repeatedText = ({ name, color }: Pick<RepeatedPhoto, "name" | "color">) => `Esa imagen ya está registrada en el producto «${name}»${color ? ` (${color})` : ""}. Quítala y sube otra.`;

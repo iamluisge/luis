@@ -62,6 +62,7 @@ const menu: MenuItem[] = [
     { label: "Ajustes de inventario", href: "/admin/ajustes", words: "corregir cantidad existencia conteo danado perdido" },
     { label: "Buscar por foto", href: "/admin/buscar", words: "imagen camara producto", roles: ["seller"] },
     { label: "Lista de precios", href: "/admin/precios", words: "mayorista detalle costo" },
+    { label: "Publicación", href: "/admin/publicacion", words: "publicar grupo whatsapp nueva coleccion promocion" },
     { label: "Códigos de barra", href: "/admin/codigos", words: "etiquetas imprimir" },
     { label: "Registrar compra", href: "/admin/compras", words: "mercancia llego factura suplidor" },
     { label: "Historial de compras", href: "/admin/compras/historial", words: "anular compra" },

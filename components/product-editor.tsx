@@ -9,6 +9,7 @@ import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
 import { seasons, type Season } from "@/lib/seasons";
 import { genders, isGender } from "@/lib/store-sections";
+import { profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Editable = {
@@ -104,7 +105,8 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
       changes.retail = Number(retail);
       changes.prices = wholesale.map(Number);
     }
-    if (costChanged && [retail, ...wholesale].some((price) => price && Number(price) < Number(cost))) return setErrorMessage(belowCost);
+    const tooLow = costChanged && profitProblem([retail, ...wholesale].map(Number), Number(cost));
+    if (tooLow) return setErrorMessage(tooLow);
     const renames: { kind: Kind; from: string; to: string }[] = [];
     for (const { kind, title, values } of options) {
       const next = values.map((value) => (names[`${kind}:${value}`] ?? value).trim());
@@ -156,7 +158,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
         </div>
         <fieldset>
           <legend>Precios de venta (RD$)</legend>
-          <ProductPrices value={prices} onChange={setPrices} />
+          <ProductPrices value={prices} cost={Number(cost)} onChange={setPrices} />
         </fieldset>
         <div className="product-editor-row">
           <label className="staff-field">Categoría<select value={category} onChange={(event) => setCategory(event.target.value)}>

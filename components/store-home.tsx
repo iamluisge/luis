@@ -95,14 +95,14 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
 
 export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSection) => void; t: Translate }) {
   const listRef = useRef<HTMLUListElement>(null);
-  /** Por dónde va, de 0 a 100, y qué parte del total se ve a la vez. */
+  /** Por dónde va, de 0 a 100. */
   const [at, setAt] = useState(0);
-  const [seen, setSeen] = useState(1);
+  const [allFit, setAllFit] = useState(true);
   const measure = () => {
     const list = listRef.current;
     if (!list) return;
     const rest = list.scrollWidth - list.clientWidth;
-    setSeen(rest < 8 ? 1 : list.clientWidth / list.scrollWidth);
+    setAllFit(rest < 8);
     setAt(rest < 8 ? 0 : Math.round(list.scrollLeft / rest * 100));
   };
   useEffect(() => {
@@ -110,14 +110,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
-  function move(value: number) {
-    const list = listRef.current!;
-    list.scrollLeft = (list.scrollWidth - list.clientWidth) * value / 100;
-  }
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
-  // Una joya por categoría: brillan las que se están viendo.
-  const shown = Math.max(1, Math.round(seen * homeTiles.length));
-  const first = Math.round(at / 100 * (homeTiles.length - shown));
   // La última palabra va en cursiva y en rojo, en cualquier idioma.
   const words = t("Explora por categoría").split(" ");
   return (
@@ -125,7 +118,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
       <header>
         <h2 id="tiles-title">{words.slice(0, -1).join(" ")} <em>{words.at(-1)}.</em></h2>
       </header>
-      <div className={`cards-row${seen < 1 ? "" : " is-all"}`}>
+      <div className={`cards-row${allFit ? " is-all" : ""}`}>
       <button className="cards-arrow" type="button" aria-label={t("Anterior")} disabled={at === 0} onClick={() => slide(-1)}><Previous /></button>
       <ul className="category-cards" ref={listRef} onScroll={measure}>
         {homeTiles.map(({ section, photo }) => (
@@ -139,12 +132,6 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
       </ul>
       <button className="cards-arrow" type="button" aria-label={t("Siguiente")} disabled={at === 100} onClick={() => slide(1)}><Next /></button>
       </div>
-      {seen < 1 && (
-        <div className="cards-gems">
-          <input type="range" min={0} max={100} value={at} aria-label={t("Ver más categorías")} onChange={(event) => move(Number(event.target.value))} />
-          <span aria-hidden="true">{homeTiles.map(({ section }, n) => <i key={section.name} className={n >= first && n < first + shown ? "is-seen" : undefined} />)}</span>
-        </div>
-      )}
     </section>
   );
 }

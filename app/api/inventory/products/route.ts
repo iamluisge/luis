@@ -165,13 +165,13 @@ export async function POST(request: NextRequest) {
 
   if (imageCounts.size !== allowedColors.size) return jsonError("Cada color o diseño debe tener al menos una foto.", 400);
 
-  // La misma imagen no puede estar en dos productos.
+  // La misma imagen no entra en dos productos sin que alguien lo acepte.
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (serviceKey) {
     try {
       const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
-      const [repeated] = await checkUploaded(service, imageRows.map((image) => image.storagePath), id);
-      if (repeated) return jsonError(repeatedText(repeated), 409);
+      const [repeated] = await checkUploaded(service, imageRows.map((image) => image.storagePath), id, body.accepted);
+      if (repeated) return NextResponse.json({ error: repeatedText(repeated), repeated }, { status: 409 });
     } catch (cause) {
       console.error("No se pudo comprobar si las fotos están en otro producto.", cause);
       return jsonError("No se pudo comprobar si las fotos ya están en otro producto. Inténtalo otra vez.", 503);
@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
       : error.message.includes("SUPPLIER_REQUIRED")
       ? "Elige un suplidor activo para el producto."
       : error.message.includes("PRICE_BELOW_COST")
-      ? "El costo es mayor que un precio ya puesto en la Lista de precios. Corrige uno de los dos."
+      ? "El costo es muy alto para un precio ya puesto en la Lista de precios. Corrige uno de los dos."
       : error.code === "23514"
       ? "Revisa la categoría y los datos. Si son correctos, falta ejecutar en Supabase el archivo de categorías."
       : error.code === "42883"

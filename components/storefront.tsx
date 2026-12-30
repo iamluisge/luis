@@ -194,6 +194,8 @@ function sameProducts(current: Product[] | null, next: Product[]) {
   return kept.length === current.length && kept.every((product, index) => product === current[index]) ? current : kept;
 }
 
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
 export default function Storefront() {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("Todo");
   const [activeSection, setActiveSection] = useState(storeSections[0]);
@@ -489,14 +491,13 @@ export default function Storefront() {
   const shownCategories = useMemo<CategoryFilter[]>(() => ["Todo", ...categories.filter((category) => availableProducts.some((product) => product.category === category && activeSection.includes(product)))], [activeSection, availableProducts]);
 
   const visibleProducts = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("es");
+    // Sin tildes y palabra por palabra: «domino madera» encuentra «Dominó de madera».
+    const words = plain(search).split(/\s+/);
     return availableProducts.filter((product) => {
       const inCategory = activeCategory === "Todo" || product.category === activeCategory;
-      const matches = [product.name, product.description, product.category]
-        .flatMap((text) => [text, t(text)])
-        .join(" ")
-        .toLocaleLowerCase("es").includes(query);
-      return inCategory && matches && activeSection.includes(product);
+      if (!inCategory || !activeSection.includes(product)) return false;
+      const text = plain([product.name, product.description, product.category].flatMap((part) => [part, t(part)]).join(" "));
+      return words.every((word) => text.includes(word));
     });
   }, [activeCategory, activeSection, availableProducts, search, t]);
 
@@ -888,6 +889,13 @@ export default function Storefront() {
     return state ? [state] : [...(product.badges ?? []), ...(promotionsOf(product.id).length > 0 ? ["Combo"] : [])].slice(0, 2);
   };
 
+  /** El buscador es de toda la tienda: al escribir se sale de la categoría en la que estaba y se quitan los filtros. */
+  function searchStore(text: string) {
+    if (text.trim()) chooseSection(storeSections[0]);
+    else clearPhotoSearch();
+    setSearch(text);
+  }
+
   function chooseSection(section: StoreSection, category?: Category) {
     setActiveSection(section);
     setView({ ...initialView, sort: sortFor(view.sort, section === storeSections[0]) });
@@ -919,7 +927,7 @@ export default function Storefront() {
     const options = cardOptions(product);
     // Al pasar el mouse por la foto van saliendo todos, empezando por el que ya se ve.
     const first = Math.max(0, options.findIndex(({ kind, name }) => selection[kind] === name));
-    const slides = [...options.slice(first), ...options.slice(0, first)].map(({ name, photo }) => ({ name, label: t(name), url: photo.url }));
+    const slides = [...options.slice(first), ...options.slice(0, first)].map(({ name, photo }) => ({ name, url: photo.url }));
     const price = unitPrice(product, 1);
 
     return (
@@ -994,10 +1002,7 @@ export default function Storefront() {
                 aria-label={t("Buscar productos")}
                 placeholder={t("¿Qué estás buscando?")}
                 value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  clearPhotoSearch();
-                }}
+                onChange={(event) => searchStore(event.target.value)}
               />
             </label>
             <button
