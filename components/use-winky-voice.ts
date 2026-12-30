@@ -121,11 +121,13 @@ async function sung(arrival: Arrival, language: string, recorded: () => Promise<
 }
 
 export const bark = { bark: true, source: barkFile };
+/** Los navegadores guardan los sonidos por días: al cambiar una grabación sin cambiarle el nombre, hay que subir este número para que se oiga la nueva. */
+const soundsVersion = 2;
 /** Lo que dice al llegar, en el idioma de quien la oye, y sus dibujos: se bajan antes para que empiecen juntos. */
 async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = [], recordedOnly = false) {
   const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
-  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
+  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav?v=${soundsVersion}`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
     !recordedOnly && (arrival === "moto" || arrival === "hombro") ? sung(arrival, language, recorded) : recorded(),
     ...drawings.map((name): Promise<unknown> => {
