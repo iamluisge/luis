@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
-import NewsCenter from "@/components/news-center";
+import NewsCenter, { glowOf } from "@/components/news-center";
 import NewsIcon from "@/components/news-icon";
-import { isCreditAlert, lookOf, messageKind, messageKinds, seenColor } from "@/lib/news-looks";
+import { isCreditAlert, lookOf, messageKind, messageKinds } from "@/lib/news-looks";
 import ItemPhoto from "@/components/item-photo";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
@@ -31,6 +31,8 @@ export default function AdminNews() {
   const supabase = getSupabaseBrowserClient();
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [done, setDone] = useState(false);
+  /** Los que faltan, aunque se estén viendo los realizados. */
+  const [waiting, setWaiting] = useState<number | null>(null);
   const [employees, setEmployees] = useState<{ id: string; full_name: string; role: StaffRole }[]>([]);
   const [form, setForm] = useState<{ recipients: string[]; body: string }>({ recipients: [], body: "" });
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,11 @@ export default function AdminNews() {
     if (error) {
       console.error("No se pudieron cargar las novedades.", error);
       setErrorMessage("No se pudieron cargar las novedades. Recarga la página.");
-    } else setMessages(done ? data : data.filter(({ body }) => !isCreditAlert(body)));
+      return;
+    }
+    const shown = done ? data : data.filter(({ body }) => !isCreditAlert(body));
+    setMessages(shown);
+    if (!done) setWaiting(shown.length);
   }, [done, supabase]);
 
   useEffect(() => {
@@ -115,46 +121,49 @@ export default function AdminNews() {
 
   return (
     <>
-      <div className="staff-heading"><h1>Novedades</h1></div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
-      <NewsCenter />
-      <h2 className="news-title">Mensajes, tareas y artículos que volvieron</h2>
-      <div className="order-tabs" role="group" aria-label="Mensajes">
-        <button type="button" aria-pressed={!done} onClick={() => { setMessages(null); setDone(false); }}>Pendientes</button>
-        <button type="button" aria-pressed={done} onClick={() => { setMessages(null); setDone(true); }}>Realizados</button>
-      </div>
-      <section className="staff-card">
-        {!messages && !errorMessage && <p>Cargando…</p>}
-        {messages?.length === 0 && <p>{done ? "Todavía no hay mensajes realizados." : "No tienes mensajes pendientes."}</p>}
-        <ul className="staff-list">
-          {messages?.map((message) => (
-            <li key={message.id} className={`news-message${message.done_at ? " is-done" : ""}`} style={{ "--look": message.done_at ? seenColor : lookOf(messageKind(message.body)).color } as CSSProperties}>
-              <NewsIcon kind={messageKind(message.body)} seen={message.done_at !== null} />
-              <span className="news-text"><em className="news-kind">{messageKinds[messageKind(message.body)]}</em>{content(message)}<small>{shortDate(message.created_at)}{message.recipient_id !== staff.id && ` · Para ${message.recipient_name}`}{message.done_at && ` · Realizada ${shortDate(message.done_at)}`}</small></span>
-              {!message.done_at && (
-                <span className="staff-row-buttons">
-                  {message.customers && message.inventory_variants && message.inventory_variants.stock > 0 && (isAdmin || staff.role === "seller") && <Link className="staff-button" href={`/admin/pedidos/nuevo?cliente=${message.customers.id}`}>Hacer apartado</Link>}
-                  <button type="button" disabled={busy} onClick={() => void complete(message)}>Marcar como realizada</button>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+      <NewsCenter messages={waiting} />
+      <section className="att-board news-board" id="mensajes" aria-label="Mensajes y tareas">
+        <header>
+          <div><h2>Mensajes y tareas</h2><p>También los artículos que volvieron y un cliente quería.</p></div>
+          <div className="news-tabs" role="group" aria-label="Mensajes">
+            <button type="button" aria-pressed={!done} onClick={() => { setMessages(null); setDone(false); }}>Pendientes{waiting ? ` (${waiting})` : ""}</button>
+            <button type="button" aria-pressed={done} onClick={() => { setMessages(null); setDone(true); }}>Realizados</button>
+          </div>
+        </header>
+        {!messages && !errorMessage && <p className="att-note">Cargando…</p>}
+        {messages?.length === 0 && <p className="att-note">{done ? "Todavía no hay mensajes realizados." : "✓ No tienes mensajes pendientes."}</p>}
+        {messages && messages.length > 0 && <div className="att-people">
+          {messages.map((message) => {
+            const kind = messageKind(message.body);
+            return (
+              <article key={message.id} className={message.done_at ? undefined : "is-new"} style={glowOf(lookOf(kind).color)}>
+                <header><NewsIcon kind={kind} /><h3>{messageKinds[kind]}<small>{shortDate(message.created_at)}{message.recipient_id !== staff.id && ` · Para ${message.recipient_name}`}</small></h3>{message.done_at && <span className="att-state">✓ Realizada</span>}</header>
+                <div className="news-words">{content(message)}</div>
+                {message.done_at && <small>Realizada el {shortDate(message.done_at)}</small>}
+                {!message.done_at && <footer>
+                  {message.customers && message.inventory_variants && message.inventory_variants.stock > 0 && (isAdmin || staff.role === "seller") && <Link className="is-main" href={`/admin/pedidos/nuevo?cliente=${message.customers.id}`}>Hacer apartado</Link>}
+                  <button type="button" disabled={busy} onClick={() => void complete(message)}>✓ Marcar como realizada</button>
+                </footer>}
+              </article>
+            );
+          })}
+        </div>}
       </section>
       {isAdmin && (
-        <section className="staff-card">
-          <h2>Enviar un mensaje o tarea</h2>
+        <section className="att-board news-board" aria-label="Enviar un mensaje o tarea">
+          <header><div><h2>Enviar un mensaje o tarea</h2><p>Toca a quién va dirigido, escribe y envía. Winky se lo avisa.</p></div></header>
           <form className="news-form" onSubmit={send}>
-            <div className="expense-chips" role="group" aria-label="Para quién es">
+            <div className="news-people" role="group" aria-label="Para quién es">
               <button type="button" aria-pressed={everyone} disabled={employees.length === 0} onClick={() => setForm({ ...form, recipients: everyone ? [] : employees.map(({ id }) => id) })}>👥 Todo el equipo</button>
               {employees.map(({ id, full_name: name, role }) => {
                 const chosen = form.recipients.includes(id);
-                return <button key={id} type="button" aria-pressed={chosen} onClick={() => setForm({ ...form, recipients: chosen ? form.recipients.filter((other) => other !== id) : [...form.recipients, id] })}>{chosen && "✓ "}{name} · {staffRoleNames[role]}</button>;
+                return <button key={id} type="button" aria-pressed={chosen} onClick={() => setForm({ ...form, recipients: chosen ? form.recipients.filter((other) => other !== id) : [...form.recipients, id] })}>{chosen && "✓ "}{name}<small>{staffRoleNames[role]}</small></button>;
               })}
             </div>
-            <label className="staff-field">Mensaje<textarea required rows={4} maxLength={1000} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} /></label>
-            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || form.recipients.length === 0 || !form.body.trim()}>{busy ? "Enviando…" : everyone ? "Enviar a todo el equipo" : form.recipients.length > 1 ? `Enviar a ${form.recipients.length} personas` : "Enviar"}</button>{form.recipients.length === 0 && <small>Elige a quién se lo envías.</small>}</div>
+            <label>Mensaje<textarea required rows={4} maxLength={1000} placeholder="Escribe aquí el mensaje o la tarea" value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} /></label>
+            <div className="news-send"><button className="is-main" type="submit" disabled={busy || form.recipients.length === 0 || !form.body.trim()}>{busy ? "Enviando…" : everyone ? "Enviar a todo el equipo" : form.recipients.length > 1 ? `Enviar a ${form.recipients.length} personas` : "Enviar"}</button>{form.recipients.length === 0 && <small>Elige a quién se lo envías.</small>}</div>
           </form>
         </section>
       )}

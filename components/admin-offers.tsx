@@ -9,13 +9,17 @@ import { keep, recall } from "@/lib/panel-memory";
 import { offerPrice, offerProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Product = { id: string; name: string; retail_price: number; is_listed: boolean };
+type Product = { id: string; name: string; retail_price: number; is_listed: boolean; inventory_product_costs?: { cost_price: number | null } | null };
+/** Cómo se pone la oferta: rebajando un porcentaje, o con el precio exacto. */
+type OfferWay = "percent" | "fixed";
 type Tier = { min_quantity: number; price: number };
 type Offer = Product & { offer_price: number | null; product_wholesale_offers: { price: number } | null; inventory_wholesale_tiers: Tier[]; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null; inventory_variants: { stock: number }[] };
 type Combo = { id: string; name: string; buy_quantity: number; gift_quantity: number; gift_price: number; starts_at: string; ends_at: string | null; gift: { name: string }; promotion_products: { inventory_products: { name: string } }[] };
 
 const states: Record<OfferState, string> = { active: "Activa", scheduled: "Programada", ended: "Terminada" };
 const productColumns = "id, name, retail_price, is_listed";
+const costOf = (product: Product) => Number(product.inventory_product_costs?.cost_price ?? 0);
+const quickPercents = [5, 10, 15, 20, 25, 30, 40, 50];
 // Las casillas de fecha son de República Dominicana (UTC-4).
 const toMoment = (value: string) => value ? new Date(`${value}:00-04:00`).toISOString() : null;
 const period = (starts: string | null, ends: string | null) => [starts && stateOfDates(starts, null) === "scheduled" && `Empieza el ${shortDate(starts)}`, ends ? `Termina el ${shortDate(ends)}` : "Sin fecha de fin"].filter(Boolean).join(" · ");
@@ -29,7 +33,7 @@ function ProductSearch({ label, onPick }: { label: string; onPick: (product: Pro
     if (text.length < 2) return setFound(null);
     let active = true;
     const timer = window.setTimeout(async () => {
-      const { data, error } = await getSupabaseBrowserClient()!.from("inventory_products").select(productColumns)
+      const { data, error } = await getSupabaseBrowserClient()!.from("inventory_products").select(`${productColumns}, inventory_product_costs(cost_price)`)
         .eq("needs_data", false).not("retail_price", "is", null).ilike("name", `%${text.replace(/[%_\\]/g, "\\$&")}%`).order("name").limit(12).returns<Product[]>();
       if (error) console.error("No se pudieron buscar los productos.", error);
       if (active) setFound(data ?? []);
@@ -39,7 +43,7 @@ function ProductSearch({ label, onPick }: { label: string; onPick: (product: Pro
   return (
     <div className="offer-search">
       <label className="staff-field">{label}<input type="search" autoComplete="off" placeholder="Escribe el nombre" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      {found && (found.length === 0 ? <p>No hay productos con precio que se llamen así.</p> : <ul className="route-found">{found.map((product) => <li key={product.id}><button type="button" onClick={() => { onPick(product); setSearch(""); }}>{product.name} · {money(Number(product.retail_price))}</button></li>)}</ul>)}
+      {found && (found.length === 0 ? <p>No hay productos con precio que se llamen así.</p> : <ul className="route-found">{found.map((product) => <li key={product.id}><button type="button" onClick={() => { onPick(product); setSearch(""); }}>{product.name} · {money(Number(product.retail_price))}<small>{costOf(product) > 0 ? `Te costó ${money(costOf(product))}` : "Sin costo registrado"}</small></button></li>)}</ul>)}
     </div>
   );
 }
@@ -51,17 +55,36 @@ function Dates({ starts, ends, required, onChange }: { starts: string; ends: str
 /** El primero es el más alto: de ese sale la oferta al por mayor. */
 const firstPrice = (tiers: Tier[]) => Number(tiers.reduce<Tier | null>((first, tier) => !first || tier.min_quantity < first.min_quantity ? tier : first, null)?.price ?? 0);
 
-/** El descuento y el precio de oferta: se escribe cualquiera de los dos y el otro se calcula. */
-function OfferPrice({ title, normal, cost, value, onChange }: { title: string; normal: number; cost: number; value: string; onChange: (value: string) => void }) {
+/** Una de las dos ofertas, con lo que se gana en cada unidad. "value" es siempre el precio que queda. */
+function OfferPrice({ title, normal, cost, way, value, onChange }: { title: string; normal: number; cost: number; way: OfferWay; value: string; onChange: (value: string) => void }) {
   const price = Number(value);
-  const problem = offerProblem(price, normal, cost);
-  const percent = price > 0 && price < normal ? Math.round((1 - price / normal) * 100) : "";
+  const percent = price > 0 && price < normal ? Math.round((1 - price / normal) * 1000) / 10 : 0;
+  /** Lo que escribió: con decimales, el calculado al revés no sale igual. */
+  const [typed, setTyped] = useState(percent ? String(percent) : "");
+  useEffect(() => { if (way === "fixed") setTyped(""); }, [way]);
+  const problem = offerProblem(price, normal, cost) || (price >= normal ? `Debe ser menor que el precio de ahora, ${money(normal)}.` : "");
+  const lowest = Math.floor(cost) + 1;
+  const discount = (next: string) => {
+    setTyped(next);
+    onChange(Number(next) > 0 && Number(next) < 100 ? String(offerPrice(normal, Number(next))) : "");
+  };
+  const shown = typed || (percent ? String(percent) : "");
   return (
     <div className="offer-side offer-price">
       <h3>{title}</h3>
-      <p>Precio de ahora: <strong>{money(normal)}</strong></p>
-      <label className="staff-field">Descuento (%)<input type="number" inputMode="numeric" min={1} max={99} step={1} value={percent} onChange={(event) => onChange(Number(event.target.value) > 0 && Number(event.target.value) < 100 ? String(offerPrice(normal, Number(event.target.value))) : "")} /></label>
-      <label className="staff-field">Precio de oferta (RD$)<input required type="number" inputMode="decimal" min="0.01" max={normal - 0.01} step="0.01" value={value} onChange={(event) => onChange(event.target.value)} /></label>
+      <dl className="offer-facts">
+        <div><dt>Precio de ahora</dt><dd>{money(normal)}</dd></div>
+        <div><dt>Te costó</dt><dd>{cost > 0 ? money(cost) : "Sin costo"}</dd></div>
+        <div><dt>Hoy ganas</dt><dd>{cost > 0 ? money(normal - cost) : "—"}</dd></div>
+      </dl>
+      {way === "percent" ? <>
+        <div className="offer-quick" role="group" aria-label="Descuento">{quickPercents.map((quick) => <button key={quick} type="button" aria-pressed={Number(shown) === quick} disabled={cost > 0 && offerPrice(normal, quick) <= cost} onClick={() => discount(String(quick))}>{quick}%</button>)}</div>
+        <label className="staff-field">O escribe otro descuento (%)<input required type="number" inputMode="decimal" min="0.1" max="99" step="0.1" placeholder="Por ejemplo: 12" value={shown} onChange={(event) => discount(event.target.value)} /></label>
+      </> : <>
+        <label className="staff-field">Se venderá a (RD$)<input required type="number" inputMode="decimal" min="0.01" max={normal - 0.01} step="0.01" placeholder="Escribe el precio" value={value} onChange={(event) => onChange(event.target.value)} /></label>
+        {cost > 0 && <p>{lowest < normal ? <>Para no perder, ponle entre <strong>{money(lowest)}</strong> y menos de <strong>{money(normal)}</strong>.</> : "Con lo que te costó, no le puedes bajar el precio sin perder dinero."}</p>}
+      </>}
+      {price > 0 && !problem && <p className="offer-result" role="status"><span>Precio de oferta <strong>{money(price)}</strong></span><span>Descuento <strong>{percent}%</strong></span>{cost > 0 && <span>Ganas en cada uno <strong>{money(Math.round((price - cost) * 100) / 100)}</strong></span>}</p>}
       {problem && <p className="staff-error repeated-photo offer-losing" role="alert">⚠️ {problem}</p>}
     </div>
   );
@@ -82,6 +105,7 @@ export default function AdminOffers() {
   /** Su primer precio al por mayor. Null: cargando. 0: no tiene. */
   const [wholesale, setWholesale] = useState<number | null>(null);
   const [offer, setOffer] = useState(emptyOffer);
+  const [way, setWay] = useState<OfferWay>("percent");
   const [bought, setBought] = useState<Product[]>([]);
   const [gift, setGift] = useState<Product | null>(null);
   const [combo, setCombo] = useState(emptyCombo);
@@ -179,19 +203,24 @@ export default function AdminOffers() {
 
       <section className="staff-card">
         <h2>Poner un artículo en oferta</h2>
+        <div className="offer-ask offer-ways" role="group" aria-label="¿Cómo quieres poner la oferta?">
+          <h3>¿Cómo quieres poner la oferta?</h3>
+          <button className="staff-button is-light" type="button" aria-pressed={way === "percent"} onClick={() => setWay("percent")}><strong>Por descuento</strong><small>5%, 10% o el que quieras</small></button>
+          <button className="staff-button is-light" type="button" aria-pressed={way === "fixed"} onClick={() => setWay("fixed")}><strong>Precio fijo</strong><small>El precio exacto al que se venderá</small></button>
+        </div>
         {!product ? <ProductSearch label="Producto" onPick={setProduct} /> : (
           <form className="offer-form" onSubmit={(event) => void saveOffer(event)}>
             <p className="offer-chosen"><strong>{product.name}</strong> <button className="staff-button is-light" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
             <label className="staff-field">Tipo<select value={offer.kind} onChange={(event) => setOffer({ ...offer, kind: event.target.value as OfferKind })}><option value="offer">Oferta por tiempo definido</option><option value="clearance">Liquidación: hasta agotar existencias</option></select></label>
             {offer.kind === "offer" && <Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} />}
             {wholesale === 0 ? <p className="staff-error" role="alert">Este producto no tiene precios al por mayor. Ponlos primero en Lista de precios.</p> : wholesale !== null && <>
-              <OfferPrice title="Oferta al por mayor (sobre el precio 1)" normal={wholesale} cost={cost} value={offer.wholesale} onChange={(value) => setOffer({ ...offer, wholesale: value })} />
+              <OfferPrice title="Oferta al por mayor (sobre el precio 1)" normal={wholesale} cost={cost} way={way} value={offer.wholesale} onChange={(value) => setOffer({ ...offer, wholesale: value })} />
               <div className="offer-ask" role="group" aria-label="¿Quieres ponerla también al detalle?">
                 <h3>¿Quieres ponerla también al detalle?</h3>
                 <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === true} onClick={() => setOffer({ ...offer, withRetail: true })}>Sí, también al detalle</button>
                 <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === false} onClick={() => setOffer({ ...offer, withRetail: false, retail: "" })}>No, solo al por mayor</button>
               </div>
-              {offer.withRetail && <OfferPrice title="Oferta al detalle" normal={normal} cost={cost} value={offer.retail} onChange={(value) => setOffer({ ...offer, retail: value })} />}
+              {offer.withRetail && <OfferPrice title="Oferta al detalle" normal={normal} cost={cost} way={way} value={offer.retail} onChange={(value) => setOffer({ ...offer, retail: value })} />}
               {isUpsideDown && <p className="staff-error" role="alert">Al detalle no puede ser más barata que al por mayor.</p>}
             </>}
             <button className="staff-button" type="submit" disabled={busy || !wholesale || isLosing || isUpsideDown || offer.withRetail === null}>Guardar oferta</button>
@@ -225,7 +254,7 @@ export default function AdminOffers() {
           <div className="offer-side">
             <h3>2. Y se lleva</h3>
             <label className="staff-field">Cantidad<input required type="number" inputMode="numeric" min={1} max={20} value={combo.giftQuantity} onChange={(event) => setCombo({ ...combo, giftQuantity: event.target.value })} /></label>
-            {gift ? <p className="offer-chosen"><strong>{gift.name}</strong> · {money(Number(gift.retail_price))} <button className="staff-button is-light" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
+            {gift ? <p className="offer-chosen"><strong>{gift.name}</strong> · {money(Number(gift.retail_price))}{costOf(gift) > 0 && ` · te costó ${money(costOf(gift))}`} <button className="staff-button is-light" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
             {gift && !gift.is_listed && <p className="voucher-warning">Este producto no sale en la web: el combo solo funcionará en el sistema interno.</p>}
             <label className="staff-field">Cómo<select value={combo.free ? "free" : "price"} onChange={(event) => setCombo({ ...combo, free: event.target.value === "free" })}><option value="free">Gratis</option><option value="price">A un precio especial</option></select></label>
             {!combo.free && <label className="staff-field">Precio de cada uno (RD$)<input required type="number" inputMode="decimal" min="0.01" step="0.01" max={gift ? Number(gift.retail_price) - 0.01 : undefined} value={combo.giftPrice} onChange={(event) => setCombo({ ...combo, giftPrice: event.target.value })} /></label>}

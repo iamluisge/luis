@@ -5,13 +5,19 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import ExcusesDialog from "@/components/excuses-dialog";
 import NewsIcon from "@/components/news-icon";
 import { reportBackground } from "@/lib/background-error";
-import { lookOf, seenColor } from "@/lib/news-looks";
+import { lookOf } from "@/lib/news-looks";
 import { shortDate } from "@/lib/orders";
 import { loadNews, newsTopics, type NewsTopic } from "@/lib/staff-news";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
+type View = "new" | "seen" | "clear";
+/** El color de cada aviso, y uno más claro para el brillo sobre lo oscuro. */
+export const glowOf = (color: string) => ({ "--tone": color, "--lit": `color-mix(in oklab, ${color} 52%, #fff)` }) as CSSProperties;
+
 /** Todo lo que hay por atender. Se marca como visto a mano y pasa a listo solo cuando se resuelve. */
-export default function NewsCenter() {
+export default function NewsCenter({ messages }: { /** Mensajes y tareas sin hacer. Null: todavía no se sabe. */ messages: number | null }) {
+  /** Lo que se eligió ver en los cuadros de arriba. */
+  const [view, setView] = useState<View | null>(null);
   const [topics, setTopics] = useState<NewsTopic[] | null>(null);
   const [busy, setBusy] = useState(false);
   /** Viendo las justificaciones por inactividad. */
@@ -57,36 +63,55 @@ export default function NewsCenter() {
     const isNew = topic.unseen > 0;
     // Alguien puede tener varias: su nombre sale una sola vez.
     const labels = topic.kind === "excuses" ? [...new Set(topic.items.map((item) => item.label))] : topic.items.map((item) => item.label);
-    const names = labels.slice(0, 3).join(", ");
     return (
-      <li key={topic.kind} className={isNew ? "is-new" : undefined} style={{ "--look": isNew ? lookOf(topic.kind).color : seenColor } as CSSProperties}>
-        <NewsIcon kind={topic.kind} seen={!isNew} />
-        <span className="news-text">
-          <Link href={info.href}><strong>{info.title(topic.items.length)}</strong></Link>
-          {isNew && topic.unseen < topic.items.length && <> <span className="staff-pill is-out">{topic.unseen === 1 ? "1 nuevo" : `${topic.unseen} nuevos`}</span></>}
-          <small>{names}{labels.length > 3 && ` y ${labels.length - 3} más`}</small>
-          {info.stays && <small>{info.stays}</small>}
-          {!isNew && topic.seen_at && <small>Lo viste el {shortDate(topic.seen_at)}. Sigue pendiente.</small>}
-        </span>
-        <span className="payment-actions">
+      <article key={topic.kind} className={isNew ? "is-new" : undefined} style={glowOf(lookOf(topic.kind).color)}>
+        <header>
+          <NewsIcon kind={topic.kind} />
+          <h3>{info.title(topic.items.length)}</h3>
+          <span className="att-state">{isNew && <i aria-hidden="true" />}{!isNew ? "Visto" : topic.unseen < topic.items.length ? topic.unseen === 1 ? "1 nuevo" : `${topic.unseen} nuevos` : "Nuevo"}</span>
+        </header>
+        <ul className="news-names">{labels.slice(0, 3).map((label, index) => <li key={index}>{label}</li>)}{labels.length > 3 && <li>y {labels.length - 3} más</li>}</ul>
+        {(info.stays || !isNew && topic.seen_at) && <small>{!isNew && topic.seen_at ? `Lo viste el ${shortDate(topic.seen_at)}. Sigue pendiente.` : info.stays}</small>}
+        <footer>
           {topic.kind === "excuses"
-            ? <button className="staff-button" type="button" onClick={() => setJudging(true)}>{topic.items.length === 1 ? info.action : "Ver justificaciones"}</button>
-            : <Link className={`staff-button${isNew ? "" : " is-light"}`} href={info.href}>{info.action}</Link>}
-          {!info.stays && <button className="staff-button is-light" type="button" disabled={busy} aria-label={`${isNew ? "Marcar como visto" : "Marcar sin leer"}: ${info.clear}`} onClick={() => void mark([topic], isNew)}>{isNew ? "Marcar como visto" : "Marcar sin leer"}</button>}
-        </span>
-      </li>
+            ? <button className="is-main" type="button" onClick={() => setJudging(true)}>{topic.items.length === 1 ? info.action : "Ver justificaciones"}</button>
+            : <Link className="is-main" href={info.href}>{info.action}</Link>}
+          {!info.stays && <button type="button" disabled={busy} aria-label={`${isNew ? "Marcar como visto" : "Marcar sin leer"}: ${info.clear}`} onClick={() => void mark([topic], isNew)}>{isNew ? "Marcar como visto" : "Marcar sin leer"}</button>}
+        </footer>
+      </article>
     );
   }
 
+  const boxes: { name: View; label: string; count: number; tone: string }[] = [
+    { name: "new", label: "Por atender", count: open.length, tone: "red" },
+    { name: "seen", label: "Vistas, sin resolver", count: seen.length, tone: "amber" },
+    { name: "clear", label: "Todo al día", count: clear.length, tone: "green" },
+  ];
+  const shows = (name: View) => !view || view === name;
+
   return (
-    <section className="staff-card news-center">
-      <header><h2>Por atender</h2>{markable.length > 1 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void mark(markable, true)}>Marcar todo como visto</button>}</header>
-      {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-      {!topics && !errorMessage && <p>Cargando…</p>}
-      {topics && open.length === 0 && <p>✓ No hay nada nuevo.</p>}
-      <ul>{open.map(row)}</ul>
-      {seen.length > 0 && <><h3>Ya visto</h3><ul>{seen.map(row)}</ul></>}
-      {clear.length > 0 && <><h3>Listo</h3><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={{ "--look": seenColor } as CSSProperties}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} seen /> {newsTopics[topic.kind].clear} ✓</Link></li>)}</ul></>}
+    <section className="att-board news-board" aria-label="Por atender">
+      <header>
+        <div>
+          <h1>Novedades</h1>
+          {topics && <p><i aria-hidden="true" className={open.length > 0 ? "is-alert" : undefined} /> {open.length === 0 ? "Estás al día: no hay nada nuevo." : open.length === 1 ? "Hay 1 asunto que necesita tu atención." : `Hay ${open.length} asuntos que necesitan tu atención.`}</p>}
+        </div>
+        {markable.length > 1 && <button type="button" disabled={busy} onClick={() => void mark(markable, true)}>✓ Marcar todo como visto</button>}
+      </header>
+      {errorMessage && <p className="att-note is-problem" role="alert">{errorMessage}</p>}
+      {!topics && !errorMessage && <p className="att-note">Cargando…</p>}
+      {topics && (
+        <>
+          <ul className="att-totals">
+            {boxes.map(({ name, label, count, tone }) => <li key={name}><button type="button" data-tone={tone} className={count ? undefined : "is-zero"} aria-pressed={view === name} onClick={() => setView(view === name ? null : name)}><strong>{count}</strong><span>{label}</span></button></li>)}
+            <li><button type="button" data-tone="blue" className={messages ? undefined : "is-zero"} onClick={() => document.getElementById("mensajes")?.scrollIntoView({ behavior: "smooth" })}><strong>{messages ?? "…"}</strong><span>Mensajes y tareas ↓</span></button></li>
+          </ul>
+          {view && <div className="att-report" data-tone={boxes.find(({ name }) => name === view)!.tone} role="status"><h3>{boxes.find(({ name }) => name === view)!.label}</h3><span /><button type="button" onClick={() => setView(null)}>Ver todo</button></div>}
+          {shows("new") && (open.length > 0 ? <div className="att-people">{open.map(row)}</div> : <p className="att-note">✓ No hay nada nuevo.</p>)}
+          {shows("seen") && (seen.length > 0 ? <><h2>Ya lo viste, pero sigue pendiente</h2><div className="att-people is-seen">{seen.map(row)}</div></> : view && <p className="att-note">✓ No queda nada pendiente.</p>)}
+          {shows("clear") && clear.length > 0 && <><h2>Todo al día</h2><ul className="news-clear">{clear.map((topic) => <li key={topic.kind} style={glowOf(lookOf(topic.kind).color)}><Link href={newsTopics[topic.kind].href}><NewsIcon kind={topic.kind} /><span>{newsTopics[topic.kind].clear}</span><b aria-label="Listo">✓</b></Link></li>)}</ul></>}
+        </>
+      )}
       {judging && <ExcusesDialog onClose={() => setJudging(false)} onChanged={() => window.dispatchEvent(new Event("winkel-news"))} />}
     </section>
   );

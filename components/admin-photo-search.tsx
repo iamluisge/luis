@@ -16,6 +16,8 @@ type Found = {
   inventory_variants: { id: string; color: string; design: string; size: string; stock: number }[];
   inventory_variant_images: { color: string; storage_path: string; sort_order: number }[];
 };
+/** Lo que solo ve la administración: la base de datos no se lo da a nadie más. */
+type Bought = { product_id: string; cost_price: number | null; suppliers: { name: string } | null };
 const ranges = ["1 a 2", "3 a 5", "6 a 11", "12 o más"];
 
 /** La vendedora sube la foto que le mandó un cliente y ve qué artículo es, su precio y lo que queda. */
@@ -25,6 +27,7 @@ export default function AdminPhotoSearch() {
   const [products, setProducts] = useState<Found[] | null>(null);
   const [wholesale, setWholesale] = useState<Record<string, number[]>>({});
   const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>({});
+  const [bought, setBought] = useState<Record<string, Bought> | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const turn = useRef(0);
   if (staff.role !== "admin" && staff.role !== "seller") return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
@@ -33,17 +36,21 @@ export default function AdminPhotoSearch() {
     const current = ++turn.current;
     setMatches(found);
     setProducts(null);
+    setBought(null);
     setErrorMessage("");
     if (!found) return;
     if (found.ids.length === 0) return setProducts([]);
     const supabase = getSupabaseBrowserClient()!;
-    const [{ data, error }, { data: prices, error: pricesError }] = await Promise.all([
+    const [{ data, error }, { data: prices, error: pricesError }, costs] = await Promise.all([
       supabase.from("inventory_products")
         .select(`id, name, description, retail_price, needs_data, is_listed, ${offerColumns}, inventory_variants(id, color, design, size, stock), inventory_variant_images(color, storage_path, sort_order)`)
         .in("id", found.ids).returns<Found[]>(),
       supabase.rpc("customer_prices", { p_units: wholesaleMinimum }),
+      staff.role === "admin" ? supabase.from("inventory_product_costs").select("product_id, cost_price, suppliers(name)").in("product_id", found.ids).returns<Bought[]>() : null,
     ]);
     if (current !== turn.current) return;
+    if (costs?.error) console.error("No se pudieron cargar el costo y el suplidor.", costs.error);
+    else if (costs) setBought(Object.fromEntries(costs.data!.map((item) => [item.product_id, item])));
     if (pricesError) console.error("No se pudieron cargar los precios al por mayor.", pricesError);
     else {
       const { prices: tiers, offers } = prices as { prices: Record<string, number[]>; offers?: WholesaleOffers };
@@ -79,6 +86,7 @@ export default function AdminPhotoSearch() {
             : <p><strong>{money(offer ?? Number(product.retail_price))}</strong> al detalle {offer !== null && <span className="staff-pill is-out">{offerNames[product.offer_kind]}</span>}</p>}
           {wholesale[product.id] && <p>Al por mayor: {wholesale[product.id].map((price, index) => `${ranges[index]}: ${money(Number(price))}`).join(" · ")}</p>}
           {wholesaleOffers[product.id] && <p><strong>{money(Number(wholesaleOffers[product.id].price))}</strong> al por mayor <span className="staff-pill is-out">{offerNames[wholesaleOffers[product.id].kind]}</span></p>}
+          {bought && <dl className="photo-bought"><div><dt>Suplidor</dt><dd>{bought[product.id]?.suppliers?.name ?? "Sin suplidor"}</dd></div><div><dt>Costo</dt><dd>{bought[product.id]?.cost_price ? money(Number(bought[product.id].cost_price)) : "Sin costo"}</dd></div></dl>}
           <ul className="photo-options">
             {product.inventory_variants.map((variant) => <li key={variant.id} className={same && (variant.color || variant.design) === same ? "is-same" : undefined}><span>{[variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Única opción"}</span><strong>{variant.stock > 0 ? `${variant.stock.toLocaleString("es-DO")} disponibles` : "Agotado"}</strong></li>)}
           </ul>
