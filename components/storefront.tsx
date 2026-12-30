@@ -440,7 +440,7 @@ export default function Storefront() {
 
   useEffect(() => {
     const accountAction = new URLSearchParams(window.location.search).get("account");
-    if (accountAction === "login" || accountAction === "verified" || accountAction === "recovery" || accountAction === "inactividad") {
+    if (accountAction === "login" || accountAction === "verified" || accountAction === "recovery" || accountAction === "inactividad" || accountAction === "pausa") {
       setAccountOpen(true);
     }
   }, []);

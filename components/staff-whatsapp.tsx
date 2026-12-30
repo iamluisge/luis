@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatPhone } from "@/lib/dominican-republic";
+import { readStaffWhatsapps } from "@/lib/staff-whatsapps";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Sent = { state: string; id?: string; wait?: number; undelivered?: true };
@@ -89,6 +90,33 @@ export function WhatsappCode({ phone, mine = false, account, onPassed, onStuck }
       {open
         ? <button className="phone-check-other" type="button" disabled={busy || left > 0} onClick={() => void send()}>{busy ? "Un momento…" : left > 0 ? <>Reenviar código en <span>{left}</span> s</> : "Reenviar código"}</button>
         : <button className="staff-button" type="button" disabled={busy || digits.length !== 10} onClick={() => void send()}>{busy ? "Enviando…" : "Enviar código por WhatsApp"}</button>}
+    </div>
+  );
+}
+
+/** La administración confirma ahí mismo el WhatsApp de un empleado: el código le llega a él, y ella lo escribe. */
+export function ConfirmStaffWhatsapp({ account, onDone }: { account: string; onDone: () => Promise<void> }) {
+  const [phone, setPhone] = useState("");
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    let active = true;
+    void readStaffWhatsapps().then((list) => { const saved = list.find(({ id }) => id === account)?.whatsapp; if (active && saved) setPhone((typed) => typed || formatPhone(saved)); });
+    return () => { active = false; };
+  }, [account]);
+
+  async function save() {
+    setProblem("");
+    const { error } = await getSupabaseBrowserClient()!.rpc("admin_set_staff_whatsapp", { p_account: account, p_whatsapp: phone });
+    if (!error) return onDone();
+    console.error("No se pudo guardar el WhatsApp del empleado.", error);
+    setProblem(error.message.includes("WHATSAPP_TAKEN") ? problems.taken : "El código es correcto, pero el número no se guardó. Inténtalo otra vez.");
+  }
+
+  return (
+    <div className="staff-whatsapp-confirm">
+      <label>WhatsApp del empleado<input type="tel" inputMode="tel" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>
+      <WhatsappCode phone={phone} account={account} onPassed={() => void save()} />
+      {problem && <p className="phone-check-problem" role="alert">{problem}</p>}
     </div>
   );
 }

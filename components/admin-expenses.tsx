@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import { longDay } from "@/lib/calendar";
 import { money } from "@/lib/orders";
@@ -145,12 +146,12 @@ export default function AdminExpenses() {
   }
 
   async function remove(entry: Entry) {
-    if (!window.confirm(`¿Quitar ${money(entry.amount)} de ${entry.category}?`)) return;
+    if (!await askConfirm({ kind: "undo", title: `¿Quitar este gasto de ${entry.category}?`, amount: money(entry.amount), confirm: "Quitar" })) return;
     if (await send("admin_remove_expense", { p_expense: entry.id }, "Gasto quitado.") && form.id === entry.id) setForm(emptyForm());
   }
 
   async function endRecurring(item: Recurring) {
-    if (window.confirm(`¿Que ${item.category} deje de anotarse cada mes? Lo ya anotado se queda.`)) await send("admin_end_recurring_expense", { p_recurring: item.id }, `${item.category} ya no se repite.`);
+    if (await askConfirm({ kind: "undo", title: `¿Que ${item.category} deje de anotarse cada mes?`, text: "Lo ya anotado se queda.", confirm: "Dejar de anotar" })) await send("admin_end_recurring_expense", { p_recurring: item.id }, `${item.category} ya no se repite.`);
   }
 
   return (

@@ -1,20 +1,27 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
+import PayDialog, { type PayOrder } from "@/components/pay-dialog";
+import PayrollBoard, { PaidWith, PayCuts, type PayContact } from "@/components/payroll-board";
 import StaffDebts, { type StaffDebt } from "@/components/staff-debts";
 import { clockField, dayStates, faultsText, hoursText, marksText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, dayMarks, type DayMark, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { isStaffRole, staffRoleNames } from "@/lib/staff";
+import { payReceiptBucket, uploadPayReceipt } from "@/lib/payments";
+import { payReport } from "@/lib/pay-report";
+import ProofPhoto from "@/components/proof-photo";
 
 const errors: Record<string, string> = {
   OWN_ACCOUNT: "No puedes cambiar tus propias horas ni tu propio pago.",
   INVALID_HOURS: "Revisa las horas: cada registro va después del anterior, y el día no puede ser futuro.",
   PERIOD_PAID: "Esa quincena ya está pagada. Deshaz el pago para corregirla.",
+  INVALID_PAYMENT: "Revisa el monto en efectivo.",
+  MORE_THAN_OWED: "El descuento es mayor que lo que debe.",
+  MORE_THAN_PAY: "El descuento es mayor que lo que va a cobrar.",
   INVALID_SALARY: "Ponle primero el sueldo en Empleados.",
 };
 type Photos = Partial<Record<DayMark, string | null>>;
@@ -27,6 +34,11 @@ export default function AdminPayroll() {
   const [payroll, setPayroll] = useState<Payroll | null>(null);
   /** Lo que deben los empleados. Falta hasta instalar 20261230060000_staff_debts.sql. */
   const [debts, setDebts] = useState<{ starts: string; list: StaffDebt[] } | null>(null);
+  /** Quién tiene WhatsApp para recibir su reporte. Falta hasta instalar 20261230190000_pay_reports.sql. */
+  const [contacts, setContacts] = useState<{ starts: string; list: PayContact[] } | null>(null);
+  const [sending, setSending] = useState("");
+  const [progress, setProgress] = useState("");
+  const [payingId, setPayingId] = useState("");
   const [openId, setOpenId] = useState("");
   const [day, setDay] = useState<AttendanceDay | null>(null);
   const [photos, setPhotos] = useState<Photos | null>(null);
@@ -39,7 +51,7 @@ export default function AdminPayroll() {
   const load = useCallback(async () => {
     if (!supabase || !isAdmin) return;
     const request = ++lastRequest.current;
-    const [{ data, error }, owed] = await Promise.all([supabase.rpc("admin_payroll", { p_starts: starts }), supabase.rpc("admin_staff_debts", { p_starts: starts })]);
+    const [{ data, error }, owed, reports] = await Promise.all([supabase.rpc("admin_payroll", { p_starts: starts }), supabase.rpc("admin_staff_debts", { p_starts: starts }), supabase.rpc("admin_pay_reports", { p_starts: starts })]);
     if (request !== lastRequest.current) return;
     if (error) {
       console.error("No se pudo cargar la nómina.", error);
@@ -51,6 +63,9 @@ export default function AdminPayroll() {
       setErrorMessage(needsDatabase(owed.error) ? "Falta un paso: ejecuta en Supabase el código de deudas de empleados." : "No se pudieron cargar las deudas de los empleados. Recarga la página antes de pagar.");
     }
     setDebts(owed.error ? null : { starts, list: owed.data as StaffDebt[] });
+    if (reports.error) console.error("No se pudo saber a quién se le envió su reporte.", reports.error);
+    if (reports.error && needsDatabase(reports.error)) setErrorMessage("Falta un paso: ejecuta en Supabase el código de reportes de pago para poder pagar y enviar los desgloses.");
+    setContacts(reports.error ? null : { starts, list: reports.data as PayContact[] });
     setPayroll(data as Payroll);
   }, [isAdmin, starts, supabase]);
 
@@ -63,6 +78,10 @@ export default function AdminPayroll() {
   /** Lo que se le descuenta de su deuda en esta quincena. */
   const abono = (employee: PayrollEmployee) => debts?.starts === starts ? debts.list.find(({ id }) => id === employee.id)?.from_payroll ?? 0 : 0;
   const net = (employee: PayrollEmployee) => (employee.pay ?? 0) - abono(employee);
+
+  /** Cómo se le pagó y si tiene WhatsApp. */
+  const record = (id: string) => contacts?.starts === starts ? contacts.list.find((item) => item.id === id) : undefined;
+  const paying = payroll?.employees.find(({ id }) => id === payingId);
 
   function move(step: 1 | -1) {
     setPayroll(null);
@@ -81,7 +100,7 @@ export default function AdminPayroll() {
     if (error) {
       const known = Object.keys(errors).find((code) => error.message.includes(code));
       if (!known) console.error("No se pudo guardar el cambio de nómina.", error);
-      setErrorMessage(known ? errors[known] : "No se pudo guardar. Inténtalo otra vez.");
+      setErrorMessage(known ? errors[known] : needsDatabase(error) ? "Falta un paso: ejecuta en Supabase el código de reportes de pago." : "No se pudo guardar. Inténtalo otra vez.");
       return false;
     }
     setNotice(done);
@@ -89,12 +108,69 @@ export default function AdminPayroll() {
     return true;
   }
 
+  /** Pagar abre su ventana; deshacer solo pregunta. */
   async function pay(employee: PayrollEmployee) {
-    const early = !employee.paid_at && payroll!.today < payroll!.ends;
-    if (!window.confirm(employee.paid_at
-      ? `¿Deshacer el pago de ${employee.name}? La cuenta volverá a calcularse.`
-      : `¿Marcar como pagados ${money(net(employee))} a ${employee.name}?${abono(employee) > 0 ? ` Ya van descontados ${money(abono(employee))} de su deuda.` : ""}${early ? " La quincena todavía no termina: los días que faltan contarán como trabajados." : ""}`)) return;
-    await send("admin_pay_period", { p_account: employee.id, p_starts: starts, p_paid: !employee.paid_at }, employee.paid_at ? "Pago deshecho." : `Pago de ${employee.name} guardado.`);
+    setNotice("");
+    setErrorMessage("");
+    if (!employee.paid_at) return setPayingId(employee.id);
+    if (!await askConfirm({ kind: "undo", title: `¿Deshacer el pago de ${employee.name}?`, amount: money(net(employee)), text: "La cuenta volverá a calcularse con lo que diga su asistencia, y lo que se le descontó de su cuenta pendiente al pagarle volverá a quedar pendiente.", confirm: "Deshacer pago" })) return;
+    await send("admin_undo_pay", { p_account: employee.id, p_starts: starts }, "Pago deshecho.");
+  }
+
+  async function savePay(employee: PayrollEmployee, order: PayOrder) {
+    setBusy(true);
+    setErrorMessage("");
+    let receipt: string | null = null;
+    try {
+      if (order.receipt) receipt = await uploadPayReceipt(order.receipt);
+    } catch (cause) {
+      setBusy(false);
+      return setErrorMessage(cause instanceof Error ? cause.message : "No se pudo subir la foto. Inténtalo otra vez.");
+    }
+    const saved = await send("admin_pay_staff", { p_account: employee.id, p_starts: starts, p_method: order.method, p_cash: order.cash, p_receipt: receipt, p_debt: order.debt, p_debt_id: order.debtId }, `Pago de ${employee.name} guardado.`);
+    if (!saved) return;
+    setPayingId("");
+    // Al pagarle, le llega solo el desglose de lo que cobró y lo que se le descontó.
+    if (record(employee.id)?.phone) await deliver([employee], true);
+    else setErrorMessage(`A ${employee.name} no le llegó el desglose: no tiene un WhatsApp confirmado. Confírmalo en su cuadro y pulsa «Enviar por WhatsApp».`);
+  }
+
+  /** Le manda a cada uno su reporte de pago por WhatsApp, de uno en uno. */
+  async function sendReports(people: PayrollEmployee[]) {
+    if (sending || !payroll) return;
+    const open = payroll.today < payroll.ends && people.some(({ paid_at }) => !paid_at);
+    if (!await askConfirm({
+      kind: "send", title: people.length === 1 ? `Enviar a ${people[0].name} su reporte de pago` : `Enviar su reporte de pago a ${people.length} empleados`, confirm: "Enviar por WhatsApp",
+      rows: people.length > 1 ? people.map((employee) => ({ label: employee.name, value: money(net(employee)) })) : undefined, amount: people.length === 1 ? money(net(people[0])) : undefined,
+      notes: open ? ["La quincena todavía no termina: el mensaje dice que el monto puede cambiar."] : undefined,
+    })) return;
+    await deliver(people);
+  }
+
+  async function deliver(people: PayrollEmployee[], paid = false) {
+    if (!supabase) return;
+    setNotice("");
+    setErrorMessage("");
+    const failed: string[] = [];
+    for (const [index, employee] of people.entries()) {
+      setSending(employee.id);
+      if (people.length > 1) setProgress(`Enviando ${index + 1} de ${people.length}…`);
+      try {
+        const { data } = await supabase.auth.getSession();
+        const response = await fetch("/api/pay-report", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify({ account: employee.id, starts }) });
+        if (!response.ok) failed.push(`${employee.name}: ${(await response.json().catch(() => null) as { error?: string } | null)?.error ?? "No se pudo enviar."}`);
+      } catch (cause) {
+        console.error("No se pudo enviar el reporte de pago.", cause);
+        failed.push(`${employee.name}: No se pudo enviar. Revisa tu internet.`);
+      }
+    }
+    setSending("");
+    setProgress("");
+    const sent = people.length - failed.length;
+    if (paid) setNotice(`✓ Pago de ${people[0].name} guardado${sent ? ", y le enviamos el desglose por WhatsApp" : ""}.`);
+    else if (sent > 0) setNotice(people.length === 1 ? `✓ Reporte enviado a ${people[0].name}.` : `✓ Se enviaron ${sent} de ${people.length} reportes.`);
+    if (failed.length) setErrorMessage(failed.join(" · "));
+    await load();
   }
 
   async function openDay(next: AttendanceDay) {
@@ -127,7 +203,6 @@ export default function AdminPayroll() {
   const fromHome = Boolean(day && person?.remote_days?.includes(day.day));
   /** El delivery no marca: solo se le pone si faltó. */
   const noMarks = person?.role === "delivery" && !day?.came_at;
-  const total = (payroll?.employees ?? []).reduce((sum, employee) => sum + net(employee), 0);
   const lastDay = payroll ? Number(payroll.ends.slice(8)) : "";
   const title = `${Number(starts.slice(8))} al ${lastDay || (starts.endsWith("01") ? 15 : "fin")} de ${new Intl.DateTimeFormat("es", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${starts}T00:00:00Z`))}`;
 
@@ -135,42 +210,16 @@ export default function AdminPayroll() {
     <>
       <div className="staff-heading"><h1>Pagos de nómina</h1></div>
       {notice && !person && <p className="staff-card" role="status">{notice}</p>}
-      {errorMessage && !person && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {errorMessage && !person && !paying && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      <PayrollBoard payroll={payroll} title={title} isCurrent={starts >= current} debts={debts?.starts === starts ? debts.list : []} contacts={contacts?.starts === starts ? contacts.list : null} busy={busy} sending={sending} progress={progress}
+        onConfirmed={load} onMove={move} onPay={(employee) => void pay(employee)} onSend={(people) => void sendReports(people)} onOpen={(id) => { setOpenId(id); setDay(null); setNotice(""); setErrorMessage(""); }} />
       {debts && payroll && debts.starts === starts && <StaffDebts debts={debts.list} employees={payroll.employees} starts={starts} title={title} onChange={load} />}
       <section className="staff-card">
-        <div className="payroll-period">
-          <button className="staff-button is-light" type="button" onClick={() => move(-1)}>Anterior</button>
-          <h2>Quincena del {title}</h2>
-          <button className="staff-button is-light" type="button" disabled={starts >= current} onClick={() => move(1)}>Siguiente</button>
-        </div>
-        {!payroll && !errorMessage && <p>Cargando…</p>}
-        {payroll && payroll.employees.length === 0 && <p>No hay empleados.</p>}
-        {payroll && payroll.employees.length > 0 && (
-          <div className="settlement-table payroll-table">
-            <table>
-              <thead><tr><th>Empleado</th><th>Trabajó</th><th>Faltas</th><th>Le faltó</th><th>Extra</th><th>Sueldo</th><th>Descuento</th><th>A pagar</th><th /></tr></thead>
-              <tbody>
-                {payroll.employees.map((employee) => (
-                  <tr key={employee.id}>
-                    <td data-label="Empleado"><button className="payroll-name" type="button" onClick={() => { setOpenId(employee.id); setDay(null); setNotice(""); setErrorMessage(""); }}>{employee.name}</button><small>{isStaffRole(employee.role) ? staffRoleNames[employee.role] : "Sin acceso"}{employee.remote ? ` · Remoto, ${hoursText(employee.remote)} al día` : ""}{employee.no_exit > 0 && ` · ${employee.no_exit} sin salida`}</small></td>
-                    <td data-label="Trabajó">{hoursText(employee.worked)}</td>
-                    <td data-label="Faltas">{employee.absences || "—"}</td>
-                    <td data-label="Le faltó">{employee.missing ? hoursText(employee.missing) : "—"}{employee.covered > 0 && <small>{employee.owed > 0 ? `repuso ${hoursText(employee.covered)}` : "cumplidas ✓"}</small>}</td>
-                    <td data-label="Extra">{employee.extra ? hoursText(employee.extra) : "—"}</td>
-                    <td data-label="Sueldo">{employee.salary === null ? <Link href="/admin/empleados">Poner sueldo</Link> : money(employee.salary)}</td>
-                    <td data-label="Descuento">{employee.discount ? money(employee.discount) : "—"}</td>
-                    <td data-label="A pagar"><strong className={net(employee) < 0 ? "order-due" : undefined}>{employee.pay === null ? "—" : money(net(employee))}</strong>{abono(employee) > 0 && <small className="order-due">Abono − {money(abono(employee))}</small>}</td>
-                    <td data-label="Estado">{employee.salary !== null && employee.id !== staff.id && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void pay(employee)}>{employee.paid_at ? "Pagado ✓" : "Marcar pagado"}</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot><tr><td data-label="">Total</td><td /><td /><td /><td /><td /><td /><td data-label="A pagar">{money(total)}</td><td /></tr></tfoot>
-            </table>
-          </div>
-        )}
+        <h2>Cómo se calcula</h2>
         <p>Cuentan como faltantes las faltas, llegar más de {payroll?.settings.grace ?? 10} minutos tarde, pasarse del almuerzo y salir antes. A los remotos, lo que no completen de su día. Los delivery no marcan: cobran la quincena completa, menos los días en que pongas que faltaron. Las horas extra de la misma quincena las reponen; las que sobran se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
       </section>
 
+      {paying && payroll && <PayDialog key={paying.id} person={paying} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === paying.id) : undefined} early={payroll.today < payroll.ends} reaches={contacts?.starts === starts ? Boolean(record(paying.id)?.phone) : undefined} busy={busy} errorMessage={errorMessage} onPay={(order) => void savePay(paying, order)} onClose={() => { setPayingId(""); setErrorMessage(""); }} onConfirmed={load} />}
       {person && payroll && (
         <div className="staff-dialog">
           <div className="payroll-detail" role="dialog" aria-modal="true" aria-labelledby="payroll-person">
@@ -200,7 +249,16 @@ export default function AdminPayroll() {
             ) : (
               <>
                 {person.salary !== null && <p>Quincena {money(person.salary)} · Mes {money(person.monthly!)} · Día {money(person.day_rate!)} · Hora {money(person.hour_rate!)}</p>}
-                {abono(person) > 0 && <p>En esta quincena abona <strong>{money(abono(person))}</strong> a su deuda: cobra <strong>{money(net(person))}</strong>.</p>}
+                {person.salary !== null && (
+                  <section className="att-board pay-detail">
+                    <div className="pay-net" data-tone={person.paid_at ? "green" : "violet"}><span>{person.paid_at ? "Se le pagó" : "A pagar"}</span><strong>{money(net(person))}</strong><small>Se le descuentan {money((person.discount ?? 0) + abono(person))} de {money(person.salary)}</small></div>
+                    <PayCuts person={person} settings={payroll.settings} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined} days />
+                    {person.paid_at && <PaidWith payment={record(person.id)} net={net(person)} />}
+                    {person.paid_at && record(person.id)?.receipt && <ProofPhoto bucket={payReceiptBucket} path={record(person.id)!.receipt!} alt="Comprobante de la transferencia" />}
+                    <details><summary>Ver el mensaje que recibe por WhatsApp</summary><p className="pay-message">{payReport(person, payroll, starts, debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined, record(person.id)).replaceAll("*", "")}</p></details>
+                    {person.id !== staff.id && record(person.id)?.phone && <button type="button" className="pay-whatsapp" disabled={busy || Boolean(sending)} onClick={() => void sendReports([person])}>{sending === person.id ? "Enviando…" : "Enviar por WhatsApp"}</button>}
+                  </section>
+                )}
                 {person.paid_at && <p>Pagado el {shortDate(person.paid_at)}.</p>}
                 {(person.missing > 0 || person.extra > 0) && <p>Le faltaron {hoursText(person.missing)} · Hizo {hoursText(person.extra)} extra.{Boolean(person.idle) && ` Sin actividad en el sistema: ${hoursText(person.idle!)}.`}{person.covered > 0 && person.owed === 0 && <strong> Las horas que debía ya están cumplidas ✓</strong>}{person.covered > 0 && person.owed > 0 && ` Repuso ${hoursText(person.covered)}; debe ${hoursText(person.owed)}.`}{person.extra_left > 0 && ` Le sobran ${hoursText(person.extra_left)} extra.`}</p>}
                 <ul className="staff-list">

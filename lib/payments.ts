@@ -5,6 +5,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 export const voucherBucket = "payment-vouchers";
 /** Fotos y firmas que toma el delivery. */
 export const proofBucket = "delivery-proofs";
+/** Comprobantes de lo que se le transfirió a un empleado. */
+export const payReceiptBucket = "pay-receipts";
 
 export type BankAccount = { id: string; bank: string; kind: "Ahorros" | "Corriente"; number: string; holder: string; document: string | null; is_active: boolean };
 export const bankAccountColumns = "id, bank, kind, number, holder, document, is_active";
@@ -25,6 +27,7 @@ async function uploadPrivatePhoto(bucket: string, file: File): Promise<string> {
   return path;
 }
 export const uploadVoucher = (file: File) => uploadPrivatePhoto(voucherBucket, file);
+export const uploadPayReceipt = (file: File) => uploadPrivatePhoto(payReceiptBucket, file);
 export const uploadProof = (file: File) => uploadPrivatePhoto(proofBucket, file);
 
 /** Ese papel ya se había usado: "message" dice cuál es. */

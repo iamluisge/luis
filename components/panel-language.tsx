@@ -29,7 +29,6 @@ export function PanelTranslation() {
       const translate = translatorFor(language, dictionary);
       const texts = new Map<Text, { from: string; to: string }>();
       const named = new Map<Element, Map<string, { from: string; to: string }>>();
-      const { confirm } = window;
 
       function text(node: Text) {
         const now = node.data;
@@ -76,10 +75,8 @@ export function PanelTranslation() {
       });
       all(document.body);
       watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: attributes });
-      window.confirm = (message) => confirm.call(window, translate(String(message ?? "")));
       stop = () => {
         watch.disconnect();
-        window.confirm = confirm;
         for (const [node, { from, to }] of texts) if (node.data === to) node.data = from;
         for (const [element, names] of named) for (const [name, { from, to }] of names) if (element.getAttribute(name) === to) element.setAttribute(name, from);
       };

@@ -46,6 +46,7 @@ export function saveAccount(account: SavedAccount) {
 // Con "recordar", la sesión se retira de la página pero no se anula en Supabase,
 // para poder elegir la cuenta de la lista. Sin "recordar", se anula.
 export async function signOutOfDevice(supabase: SupabaseClient, name: string) {
+  await sayGone(supabase);
   const { data } = await supabase.auth.getSession();
   const email = data.session?.user.email;
   if (data.session && email && shouldRememberSession()) {
@@ -77,8 +78,12 @@ const sessionStore = {
   },
 };
 
+/** En Asistencia deja de salir conectado en el momento. Si no hay internet, no detiene la salida: sale solo a los dos minutos. */
+const sayGone = (supabase: SupabaseClient) => Promise.race([supabase.rpc("staff_here", { p_here: false }), new Promise((done) => window.setTimeout(done, 2000))]);
+
 /** La sesión se cierra de verdad: la cuenta queda en la lista, pero hay que escribir la contraseña. */
 export async function closeSession(supabase: SupabaseClient, name: string) {
+  await sayGone(supabase);
   const { data } = await supabase.auth.getSession();
   const email = data.session?.user.email;
   if (email && shouldRememberSession()) saveAccount({ email, name, token: "" });

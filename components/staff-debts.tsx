@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import { longDay } from "@/lib/calendar";
 import { money } from "@/lib/orders";
@@ -89,7 +90,7 @@ export default function StaffDebts({ debts, employees, starts, title, onChange }
   }
 
   async function remove(entry: StaffDebt["entries"][number]) {
-    if (window.confirm(`¿Quitar ${kinds[entry.kind].name.toLocaleLowerCase("es")} de ${money(entry.amount)}? Úsalo solo si se anotó por error.`)) await run("admin_remove_staff_debt", { p_id: entry.id }, "Quitado.");
+    if (await askConfirm({ kind: "undo", title: `¿Quitar ${kinds[entry.kind].name.toLocaleLowerCase("es")}?`, amount: money(entry.amount), text: "Úsalo solo si se anotó por error.", confirm: "Quitar" })) await run("admin_remove_staff_debt", { p_id: entry.id }, "Quitado.");
   }
 
   return (

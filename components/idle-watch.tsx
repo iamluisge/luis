@@ -13,22 +13,22 @@ import { chosenLanguage, useLanguage } from "@/lib/language";
 import { policeText } from "@/lib/winky-voice";
 
 const lookEveryMs = 20_000;
+/** Cada cuánto dice que tiene el sistema abierto, aunque esté en otra pestaña. */
+const hereEveryMs = 45_000;
 const graceSeconds = 60;
 /** Si no se puede oír, la pregunta empieza a contar igual. */
 const mutedMs = 20_000;
 export const reasons = ["Preparando un pedido", "Atendiendo a una cliente", "Organizando mercancía", "Recibiendo mercancía"];
 
-/** Lo que hace lejos de la computadora, puesto por un administrador: mientras tanto no se le pregunta. */
-export type Errand = { note: string; since: string };
 /** "today", "days" y "away" solo le llegan a quien trabaja remoto. */
-type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number; debt?: number }; days?: ShortDay[]; away?: Away; errand?: Errand } | null;
+type Check = { expired?: true; sign?: Owed; due?: true; id?: string; waited?: number; today?: { seconds: number; needed: number; debt?: number }; days?: ShortDay[]; away?: Away; /** Un administrador lo puso fuera de la computadora: se cierra la sesión, y al volver a entrar Winky sigue. */ errand?: object } | null;
 /** "opened": cuándo salió la pregunta en el reloj de esta página, que no cambia si alguien mueve la hora. */
 type Question = { id: string; opened: number };
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** Cinco minutos sin trabajar en el sistema: Winky llega de policía y pregunta qué pasa. Sin respuesta en un minuto se cierra la sesión; al volver a entrar, firma el tiempo que se le descuenta. Qué es trabajar lo decide la base de datos por lo que se guarda: mover el mouse no cuenta. */
-export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { onErrand: (errand: Errand | null) => void; onAsking: (asking: boolean) => void; onExpire: () => Promise<void>; onToday: (today: RemoteToday | null) => void }) {
+export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (asking: boolean) => void; onExpire: (paused?: boolean) => Promise<void>; onToday: (today: RemoteToday | null) => void }) {
   const [remote, setRemote] = useState(false);
   const [days, setDays] = useState<ShortDay[]>([]);
   const [away, setAway] = useState<Away | null>(null);
@@ -58,23 +58,34 @@ export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { o
   }, [onAsking]);
 
   useEffect(() => {
+    const here = async () => {
+      const { error } = await getSupabaseBrowserClient()!.rpc("staff_here", { p_here: true });
+      if (error) console.warn("No se pudo decir que está conectado.", error);
+    };
+    void here();
+    const timer = window.setInterval(() => void here(), hereEveryMs);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     let active = true;
     let checking = false;
 
     async function look() {
-      if (checking || asking.current || document.visibilityState !== "visible") return;
+      if (checking || document.visibilityState !== "visible") return;
       checking = true;
       const { data, error } = await supabase!.rpc("staff_idle_check");
       checking = false;
       if (!active) return;
       if (error) return console.warn("No se pudo comprobar la actividad.", error);
       const check = data as Check;
+      // Mientras Winky pregunta, solo importa si un administrador lo puso fuera de la computadora.
+      if (asking.current && !(check?.expired && check.errand)) return;
       // Una pregunta sin contestar vuelve a salir aunque recargue la página.
-      if (check?.expired) return void onExpire();
+      if (check?.expired) return void onExpire(Boolean(check.errand));
       setOwed((current) => current?.id === check?.sign?.id ? current : check?.sign ?? null);
-      onErrand(check?.errand ?? null);
       setRemote(Boolean(check?.today));
       onToday(check?.today ? { ...check.today, at: performance.now() } : null);
       setDays((current) => current.map(({ day }) => day).join() === (check?.days ?? []).map(({ day }) => day).join() ? current : check?.days ?? []);
@@ -94,7 +105,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { o
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", returned);
     };
-  }, [onAsking, onErrand, onExpire, onToday]);
+  }, [onAsking, onExpire, onToday]);
 
   // Llega con la sirena, y cuando termina de hablar salen las respuestas y empieza a correr el minuto.
   useEffect(() => {
@@ -111,7 +122,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { o
       const check = data as Check;
       if (error) console.error("No se pudo guardar la pregunta de Winky.", error);
       // Ya no hace falta: contestó en otro equipo, o llegó la hora de salir.
-      if (check?.expired) return void onExpire();
+      if (check?.expired) return void onExpire(Boolean(check.errand));
       if (error || !check?.id) return finish();
       setHeard(true);
       setNow(performance.now());
@@ -145,10 +156,11 @@ export default function IdleWatch({ onAsking, onExpire, onToday, onErrand }: { o
     // Si contestó en otro equipo, o un administrador lo puso fuera de la computadora, aquí también se quita.
     const other = window.setInterval(() => void getSupabaseBrowserClient()!.rpc("staff_idle_check").then(({ data, error }) => {
       const check = data as Check;
+      if (!error && check?.expired && check.errand) return void onExpire(true);
       if (!error && !check?.expired && check?.id !== question.id) finish();
     }), 10_000);
     return () => { window.clearInterval(timer); window.clearInterval(other); };
-  }, [finish, question]);
+  }, [finish, onExpire, question]);
 
   const waited = question ? Math.max(0, Math.floor((now - question.opened) / 1000)) : 0;
   const late = question !== null && waited >= graceSeconds;

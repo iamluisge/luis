@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import AdminPrepare from "@/components/admin-prepare";
 import ChangeStatus from "@/components/change-status";
@@ -511,7 +512,7 @@ export default function AdminOrders() {
           <div className={`order-selection order-bulk${chosen.length > 0 ? " is-on" : ""}`}>
             <label><input type="checkbox" checked={chosen.length === visible.length} ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && chosen.length < visible.length; }} onChange={(event) => toggle(visible.map((order) => order.id), event.target.checked)} />{chosen.length === 0 ? `Seleccionar todos (${visible.length})` : <strong>{chosen.length} {chosen.length === 1 ? "elegido" : "elegidos"} · {money(chosen.reduce((total, order) => total + Number(order.total), 0))}</strong>}</label>
             {chosen.length === 0 && canPack && status === "confirmed" && (
-              <div><button className="staff-button" type="button" disabled={busy} onClick={() => { if (visible.length <= 3 || window.confirm(`¿Imprimir ${visible.length} pre-facturas? Esos pedidos pasan a Recolectando.`)) void printSlips(visible); }}>{visible.length === 1 ? "Imprimir la pre-factura" : `Imprimir las ${visible.length} pre-facturas`} y recolectar</button></div>
+              <div><button className="staff-button" type="button" disabled={busy} onClick={async () => { if (visible.length <= 3 || await askConfirm({ title: `¿Imprimir ${visible.length} pre-facturas?`, text: "Esos pedidos pasan a Recolectando.", confirm: "Imprimir" })) void printSlips(visible); }}>{visible.length === 1 ? "Imprimir la pre-factura" : `Imprimir las ${visible.length} pre-facturas`} y recolectar</button></div>
             )}
             {chosen.length > 0 && (
               <div>

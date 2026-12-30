@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { tenDigits, WhatsappCode } from "@/components/staff-whatsapp";
@@ -9,7 +10,7 @@ import { prepareFaceReader } from "@/lib/face-reader";
 import { hoursText, missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
 import { formatPhone } from "@/lib/dominican-republic";
 import { money } from "@/lib/orders";
-import { staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
+import { isStaffRole, staffRoleNames, usernameField, usernameOf, type StaffRole } from "@/lib/staff";
 import { readStaffWhatsapps } from "@/lib/staff-whatsapps";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -49,6 +50,7 @@ const errors: Record<string, string> = {
 const fullName = { required: true, minLength: 2, maxLength: 100, pattern: "\\s*\\S+(\\s+\\S+)+\\s*", title: "Escribe nombre y apellido.", placeholder: "Nombre y apellido" };
 const minutesOf = (hours: string) => Number(hours) > 0 ? Math.round(Number(hours) * 60) : null;
 const missingRemote = "Falta un paso: ejecuta en Supabase el código de los empleados remotos.";
+const roleTones: Record<StaffRole, string> = { admin: "violet", seller: "pink", packer: "amber", delivery: "cyan" };
 const loginOf = (account: Account) => usernameOf(account.email) || account.email;
 
 export default function AdminStaff() {
@@ -58,6 +60,8 @@ export default function AdminStaff() {
   const [form, setForm] = useState(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [search, setSearch] = useState("");
+  /** El puesto del cuadro que se tocó. */
+  const [only, setOnly] = useState<StaffRole | null>(null);
   const [password, setPassword] = useState("");
   const [editing, setEditing] = useState<Account | null>(null);
   const [login, setLogin] = useState("");
@@ -183,7 +187,7 @@ export default function AdminStaff() {
   }
 
   async function removeFace(account: Account) {
-    if (!supabase || !window.confirm(`¿Borrar el rostro de ${account.full_name}? No podrá marcar hasta que lo registres otra vez.`)) return;
+    if (!supabase || !await askConfirm({ kind: "undo", title: `¿Borrar el rostro de ${account.full_name}?`, text: "No podrá marcar hasta que lo registres otra vez.", confirm: "Borrar" })) return;
     setNotice("");
     setErrorMessage("");
     const { error } = await supabase.rpc("owner_remove_face", { p_account: account.id });
@@ -195,9 +199,9 @@ export default function AdminStaff() {
   async function changeRole(account: Account, role: Account["role"]) {
     if (!supabase) return;
     const name = account.full_name || account.email;
-    if (!window.confirm(role !== "customer"
-      ? `¿Dar a ${name} (${loginOf(account)}) el puesto de ${staffRoleNames[role]}?${role === "admin" ? " Podrá ver y cambiar todo." : ""}`
-      : `¿Quitar a ${name} el acceso al sistema?`)) return;
+    if (!await askConfirm(role !== "customer"
+      ? { title: `¿Dar a ${name} (${loginOf(account)}) el puesto de ${staffRoleNames[role]}?`, text: role === "admin" ? "Podrá ver y cambiar todo." : undefined, confirm: "Dar el puesto" }
+      : { kind: "undo", title: `¿Quitar a ${name} el acceso al sistema?`, confirm: "Quitar acceso" })) return;
     setBusy(true);
     setNotice("");
     setErrorMessage("");
@@ -211,7 +215,8 @@ export default function AdminStaff() {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !editing) return;
-    const newPhone = clocksInNow(editing) && tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "");
+    // Los remotos y los delivery lo usan solo para su reporte de pago: puede quedar vacío.
+    const newPhone = Boolean(fileOf(editing)) && tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") && (clocksInNow(editing) || whatsapp.trim() !== "");
     if (newPhone && needsCode(whatsapp)) return setErrorMessage(codeFirst);
     setBusy(true);
     setNotice("");
@@ -223,7 +228,7 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
     }
-    if (newPhone || (clocksInNow(editing) && passed && passed === tenDigits(whatsapp))) {
+    if (newPhone || (fileOf(editing) && passed && passed === tenDigits(whatsapp))) {
       const { error: phoneError } = await supabase.rpc("admin_set_staff_whatsapp", { p_account: editing.id, p_whatsapp: whatsapp });
       if (phoneError) {
         setBusy(false);
@@ -300,6 +305,52 @@ export default function AdminStaff() {
     );
   }
 
+  function startEdit(account: Account) {
+    setEditing(account);
+    forgetCode();
+    setWhatsapp(whatsapps[account.id] ?? "");
+    setLogin(account.is_owner ? account.email : usernameOf(account.email));
+    setPassword("");
+    setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : "");
+    setHired(fileOf(account)?.hired_on ?? "");
+    setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : "");
+    setNotice("");
+    setErrorMessage("");
+  }
+
+  function personCard(account: Account) {
+    const file = fileOf(account);
+    const name = account.full_name || "Sin nombre";
+    const user = usernameOf(account.email);
+    const phone = whatsapps[account.id];
+    const facts: { label: string; value: string; missing?: boolean }[] = [
+      { label: user ? "Usuario" : "Correo", value: user || account.email },
+      ...(file ? [
+        { label: "Sueldo al mes", value: file.biweekly ? money(file.biweekly * 2) : "Sin sueldo", missing: !file.biweekly },
+        { label: "Cada quincena", value: file.biweekly ? money(file.biweekly) : "—" },
+        { label: "WhatsApp", value: phone ? `${formatPhone(phone)}${unconfirmed.includes(account.id) ? " · sin confirmar" : " ✓"}` : "Sin WhatsApp", missing: !phone || unconfirmed.includes(account.id) },
+        ...(worksInStore(account.role) ? [file.remote ? { label: "Trabaja", value: `Remoto, ${hoursText(file.remote)} al día` } : { label: "Rostro", value: file.has_face ? "Registrado ✓" : "Sin registrar", missing: !file.has_face }] : []),
+      ] : []),
+      ...(account.document ? [{ label: "Cédula", value: account.document }] : []),
+    ];
+    return (
+      <article key={account.id} data-tone={account.is_owner ? "green" : isStaffRole(account.role) ? roleTones[account.role] : "gray"}>
+        <header>
+          <span className="att-face">{file?.face_photo ? <Image src={file.face_photo} alt="" width={60} height={60} unoptimized /> : name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}</span>
+          <h3>{name}{account.id === staff.id && <small>Esta es tu cuenta</small>}</h3>
+          {account.is_owner ? <span className="att-state"><i aria-hidden="true" />Administrador principal</span> : account.id === staff.id ? <span className="att-state"><i aria-hidden="true" />{staffRoleNames[staff.role]}</span> : roleSelect(account)}
+        </header>
+        <dl className="team-facts">{facts.map(({ label, value, missing }) => <div key={label} className={missing ? "is-missing" : undefined}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {!user && !account.is_owner && <p className="att-note">Ponle un usuario en Editar</p>}
+        <footer>
+          {(!account.is_owner || account.id === staff.id) && <button type="button" className="is-main" disabled={busy} onClick={() => startEdit(account)}>Editar</button>}
+          {staff.isOwner && clocksIn(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{file!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
+          {staff.isOwner && file?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
+        </footer>
+      </article>
+    );
+  }
+
   return (
     <>
       <div className="staff-heading">
@@ -345,21 +396,16 @@ export default function AdminStaff() {
         </form>
       )}
 
-      <section className="staff-card">
-        {!accounts && !errorMessage && <p>Cargando…</p>}
-        <ul className="staff-list">
-          {employees.map((account) => (
-            <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{clocksIn(account) && whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{clocksIn(account) && unconfirmed.includes(account.id) && " (sin confirmar)"}{clocksIn(account) && !whatsapps[account.id] && " · Sin WhatsApp"}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"}{!worksInStore(account.role) ? "" : fileOf(account)!.remote ? ` · Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? " · Rostro registrado" : " · Sin rostro"}</small>}</span>
-              <span className="staff-row-buttons">
-                {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
-                {staff.isOwner && clocksIn(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
-                {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
-                {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); forgetCode(); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
-              </span>
-            </li>
-          ))}
+      <section className="att-board team-board" aria-label="El equipo">
+        <header><div><h2>El equipo de Winkel</h2><p><i aria-hidden="true" /> {employees.length === 1 ? "1 persona" : `${employees.length} personas`} con acceso al sistema</p></div></header>
+        {!accounts && !errorMessage && <p className="att-note">Cargando…</p>}
+        <ul className="att-totals">
+          {roles.map((role) => <li key={role}><button type="button" data-tone={roleTones[role]} aria-pressed={only === role} className={employees.some((account) => account.role === role) ? undefined : "is-zero"} onClick={() => setOnly(only === role ? null : role)}><strong>{employees.filter((account) => account.role === role).length}</strong><span>{staffRoleNames[role]}</span></button></li>)}
         </ul>
+        {only && <div className="att-report" data-tone={roleTones[only]} role="status"><h3>{staffRoleNames[only]}</h3><span /><button type="button" onClick={() => setOnly(null)}>Ver a todos</button></div>}
+        <div className="att-people">
+          {employees.filter((account) => !only || account.role === only).map(personCard)}
+        </div>
       </section>
 
       <section className="staff-card">
@@ -389,10 +435,10 @@ export default function AdminStaff() {
                 {staff.isOwner && worksInStore(editing.role) && workplace(remote, setRemote)}
               </>
             )}
-            {clocksInNow(editing) && (
+            {fileOf(editing) && (
               <>
-                <label className="staff-field">WhatsApp (para avisarle que se acaba su almuerzo)<input required type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
-                {(tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") || unconfirmed.includes(editing.id)) && whatsappCode(whatsapp, editing.id)}
+                <label className="staff-field">{clocksInNow(editing) ? "WhatsApp (para el aviso del almuerzo y su reporte de pago)" : "WhatsApp (para su reporte de pago)"}<input required={clocksInNow(editing)} type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
+                {tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") || unconfirmed.includes(editing.id) ? whatsappCode(whatsapp, editing.id) : whatsapp && <p className="phone-check is-done" role="status">✓ WhatsApp confirmado</p>}
               </>
             )}
             <label className="staff-field">Contraseña nueva (vacía si no la cambias)<input minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} placeholder="Mínimo 8 caracteres" value={password} onChange={(event) => setPassword(event.target.value)} /></label>

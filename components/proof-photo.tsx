@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import { proofBucket } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-/** Una foto privada del delivery: la ven quien la subió y administración. */
-export default function ProofPhoto({ path, alt }: { path: string; alt: string }) {
+/** Una foto privada: la ven quien la subió y administración. */
+export default function ProofPhoto({ path, alt, bucket = proofBucket }: { path: string; alt: string; bucket?: string }) {
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     let active = true;
-    void supabase.storage.from(proofBucket).createSignedUrl(path, 1800).then(({ data, error }) => {
+    void supabase.storage.from(bucket).createSignedUrl(path, 1800).then(({ data, error }) => {
       if (!active) return;
       if (error) {
         console.error("No se pudo abrir la foto.", error);
@@ -20,7 +20,7 @@ export default function ProofPhoto({ path, alt }: { path: string; alt: string })
       } else setUrl(data.signedUrl);
     });
     return () => { active = false; };
-  }, [path]);
+  }, [bucket, path]);
   if (failed) return <p className="staff-error" role="alert">No se pudo abrir la foto. Cierra e inténtalo otra vez.</p>;
   if (!url) return <p>Cargando foto…</p>;
   return (

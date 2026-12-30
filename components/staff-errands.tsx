@@ -9,7 +9,7 @@ type Errand = { id: string; note: string; started_at: string; ended_at: string |
 type Person = { id: string; name: string; role: StaffRole; errands: Errand[] };
 const tasks = ["Recolectando mercancía", "Organizando mercancía", "Recibiendo mercancía"];
 
-/** Solo para administradores: quién está haciendo algo lejos de la computadora. Mientras tanto Winky no le pregunta; al reintegrarse, se vuelve a activar aquí. */
+/** Solo para administradores: quién está haciendo algo lejos de la computadora. Se le cierra la sesión y Winky no le pregunta; al volver a entrar con su contraseña, sigue sola. */
 export default function StaffErrands() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [choosing, setChoosing] = useState("");
@@ -25,7 +25,12 @@ export default function StaffErrands() {
     }
     setPeople(data as Person[]);
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void load();
+    // Quien vuelve a entrar sale de la pausa solo: aquí se ve sin recargar.
+    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   async function save(name: "admin_start_errand" | "admin_end_errand", values: Record<string, string>) {
     setBusy(true);
@@ -51,7 +56,7 @@ export default function StaffErrands() {
   return (
     <section className="staff-card" id="fuera">
       <h2>Fuera de la computadora</h2>
-      <p>Si alguien va a hacer algo lejos de la computadora, ponlo aquí: Winky no le pregunta ni se le descuenta. Cuando se reintegre, activa a Winky otra vez.</p>
+      <p>Si alguien va a hacer algo lejos de la computadora, ponlo aquí: se le cierra la sesión, Winky no le pregunta ni se le descuenta. Cuando vuelva a entrar con su contraseña, Winky se activa sola.</p>
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
       <ul className="staff-list errand-list">
         {people?.map((person) => {
@@ -71,7 +76,7 @@ export default function StaffErrands() {
                 <form className="errand-form" onSubmit={start}>
                   <div>{tasks.map((task) => <button type="button" key={task} aria-pressed={note === task} onClick={() => setNote(task)}>{task}</button>)}</div>
                   <label className="staff-field">¿Qué va a hacer?<input required minLength={3} maxLength={120} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Elige arriba o escribe otra cosa" /></label>
-                  <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Pausar a Winky"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => setChoosing("")}>Volver</button></div>
+                  <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Pausar y cerrar su sesión"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => setChoosing("")}>Volver</button></div>
                 </form>
               )}
             </li>
@@ -79,7 +84,7 @@ export default function StaffErrands() {
         })}
         {people?.length === 0 && <li>No hay empleados de la tienda.</li>}
       </ul>
-      <small>Si se te olvida, Winky se activa sola al día siguiente.</small>
+      <small>Su sesión se cierra en unos segundos. Si la pausa fue un error, pulsa «Activar a Winky».</small>
     </section>
   );
 }

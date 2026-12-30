@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
+import AttendanceToday from "@/components/attendance-today";
 import IdleList from "@/components/idle-list";
 import StaffErrands from "@/components/staff-errands";
 import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type StoreNetwork } from "@/lib/attendance";
@@ -56,6 +57,21 @@ export default function AdminAttendance() {
   }, [isAdmin, staff.id, staff.isOwner, supabase]);
 
   useEffect(() => void load(), [load]);
+  // Lo de hoy se pone al día solo, cada minuto y al volver a la pestaña.
+  useEffect(() => {
+    if (!supabase || !isAdmin) return;
+    const refresh = async () => {
+      if (document.hidden) return;
+      const { data, error } = await supabase.rpc("admin_payroll", { p_starts: periodStart(storeToday()) });
+      // Sin conexión un momento: queda lo que había, y al minuto se intenta otra vez.
+      if (error) return console.warn("No se pudo poner al día la asistencia.", error);
+      setPayroll(data as Payroll);
+    };
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    const back = () => void refresh();
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
+  }, [isAdmin, supabase]);
 
   if (staff.role === "delivery") return <p>La asistencia es solo para el personal de la tienda.</p>;
 
@@ -75,7 +91,7 @@ export default function AdminAttendance() {
   }
 
   async function saveNetwork() {
-    if (!supabase || !window.confirm("¿Usar el Wi-Fi al que estás conectado ahora? Desde ese momento solo se podrá marcar asistencia con él.")) return;
+    if (!supabase || !await askConfirm({ title: "¿Usar el Wi-Fi al que estás conectado ahora?", text: "Desde ese momento solo se podrá marcar asistencia con él.", confirm: "Usar este Wi-Fi" })) return;
     setBusy(true);
     setNotice("");
     setErrorMessage("");
@@ -119,7 +135,6 @@ export default function AdminAttendance() {
   }
 
   const authorized = devices.some((device) => device.id === here);
-  const today = payroll?.employees.map((person) => ({ person, mark: person.days.find((day) => day.day === payroll.today) })) ?? [];
 
   return (
     <>
@@ -128,6 +143,9 @@ export default function AdminAttendance() {
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {!mine && !errorMessage && <p>Cargando…</p>}
 
+      {payroll && <AttendanceToday payroll={payroll} />}
+
+      <div className="att-tab">
       {mine?.works && mine.remote && (
         <section className="staff-card">
           <h2>Trabajas en remoto: {hoursText(mine.remote)} al día</h2>
@@ -159,7 +177,7 @@ export default function AdminAttendance() {
         <section className="staff-card">
           <header><h2>Computadora para que marquen todos</h2>{authorized && <a className="staff-button" href="/marcar" target="_blank">Abrir la pestaña para marcar</a>}</header>
           <p>Cada empleado marca desde su propio usuario. Si también quieres una computadora donde marquen todos sin entrar con su cuenta, autorízala aquí: solo tú decides cuáles.</p>
-          <ul className="staff-list">{devices.map((device) => <li key={device.id}><span><strong>{device.name}{device.id === here && " (este)"}</strong><small>Autorizado el {shortDate(device.added_at)}</small></span><span className="staff-row-buttons"><button type="button" disabled={busy} onClick={() => { if (window.confirm(`¿Quitar ${device.name}? Ya no se podrá marcar ahí.`)) void save("owner_remove_device", { p_id: device.id }, `${device.name} ya no sirve para marcar.`); }}>Quitar</button></span></li>)}</ul>
+          <ul className="staff-list">{devices.map((device) => <li key={device.id}><span><strong>{device.name}{device.id === here && " (este)"}</strong><small>Autorizado el {shortDate(device.added_at)}</small></span><span className="staff-row-buttons"><button type="button" disabled={busy} onClick={async () => { if (await askConfirm({ kind: "undo", title: `¿Quitar ${device.name}?`, text: "Ya no se podrá marcar ahí.", confirm: "Quitar" })) void save("owner_remove_device", { p_id: device.id }, `${device.name} ya no sirve para marcar.`); }}>Quitar</button></span></li>)}</ul>
           {!authorized && (
             <form className="attendance-closed" onSubmit={(event) => void authorize(event)}>
               <label className="staff-field">Nombre de este dispositivo<input required name="name" minLength={2} maxLength={60} placeholder="por ejemplo: Computadora de la tienda" /></label>
@@ -167,21 +185,6 @@ export default function AdminAttendance() {
             </form>
           )}
           <p>Para autorizar otro, entra desde él con tu usuario y abre esta misma pantalla.</p>
-        </section>
-      )}
-
-      {payroll && (
-        <section className="staff-card">
-          <header><h2>Hoy, {longDay(payroll.today)}</h2><Link href="/admin/nomina">Ver nómina</Link></header>
-          <ul className="staff-list">
-            {today.map(({ person, mark: day }) => (
-              <li key={person.id}>
-                <span><strong>{person.name}</strong><small>{person.remote ? `Remoto · Lleva ${hoursText(day?.worked ?? 0)} de ${hoursText(person.remote)}${day?.state === "remote_now" && day.worked < person.remote ? ` · Le faltan ${hoursText(person.remote - day.worked)}` : ""}` : !person.has_face ? "Falta registrar su rostro en Empleados" : day ? marksText(day) : ""}</small>{day && faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span>
-                <span>{day ? dayStates[day.state] : "Hoy no se trabaja"}</span>
-              </li>
-            ))}
-            {today.length === 0 && <li>No hay empleados de la tienda.</li>}
-          </ul>
         </section>
       )}
 
@@ -222,7 +225,7 @@ export default function AdminAttendance() {
           </section>
         </>
       )}
-
+      </div>
     </>
   );
 }
