@@ -2324,7 +2324,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .is-shown .banner-cards img { animation: none; }
 .banner-next { width: 44px; height: 44px; position: absolute; top: calc(50% - 22px); right: 18px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #5e5a57c9; color: #fff; cursor: pointer; }
 .banner-next:hover { background: #111; }
-.banner-next svg, .tiles-arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+.banner-next svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
 .banner-dots { position: absolute; bottom: 0; left: 50%; display: flex; align-items: center; transform: translateX(-50%); }
 .banner-dots button { min-width: 26px; height: 32px; padding: 0 7px; display: grid; place-items: center; border: 0; background: none; cursor: pointer; }
 .banner-dots i { width: 9px; height: 9px; border-radius: 99px; background: #77706c; box-shadow: 0 0 0 1px #ffffff59; transition: width .3s, background .3s; }
@@ -2368,7 +2368,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   .is-best .product-card { scroll-snap-align: start; }
   .footer-legal { justify-content: center; text-align: center; padding-bottom: 58px; }
 }
-@media (prefers-reduced-motion: reduce) { .banner-slide, .tile-glass, .tile-glass img { transition: none; } .is-shown .banner-art img { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .banner-slide { transition: none; } .is-shown .banner-art img { animation: none; } }
 
 /* Carrito con muchos artículos: filas bajas para que quepan más */
 .drawer-body .cart-items.is-compact { gap: 8px; }
@@ -2848,34 +2848,41 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .winky-button .is-waving { animation: none; } }
 .store-brands li img { max-height: 58px; }
 
-/* «Explora por categoría»: círculos de vidrio. Al pasar por encima crecen y se ponen rojos. */
-#tiles-title i { color: #d3000d; font-style: normal; }
-.tiles-row { --circle: clamp(118px, 10.4vw, 186px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
-.category-tiles { margin: 0; padding: 16px 12px 14px; display: grid; grid-auto-flow: column; grid-auto-columns: var(--circle); justify-content: start; gap: 12px; overflow-x: auto; list-style: none; scroll-padding: 12px; scroll-snap-type: x proximity; scrollbar-width: none; }
-.category-tiles::-webkit-scrollbar { display: none; }
-.category-tiles li { scroll-snap-align: start; }
-.category-tiles button { width: 100%; padding: 0; display: grid; grid-template-columns: 100%; justify-items: center; gap: 14px; border: 0; background: none; color: #0b0b0c; font: inherit; cursor: pointer; }
-.tile-glass { width: 100%; aspect-ratio: 1; position: relative; display: block; overflow: hidden; border: 3px solid #fff; border-radius: 50%; background: #ececef; box-shadow: 0 0 0 1.5px #d3ccd0, 0 12px 24px -8px #1b0a1270; transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s; }
-.tile-glass::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(165deg, #ffffff3d, #ffffff00 32%); pointer-events: none; }
-.tile-glass img { object-fit: cover; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
-.tile-name { font-size: clamp(15px, 1.300vw, 22px); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; }
-.tile-name.is-long { font-size: clamp(13px, 1.050vw, 18px); line-height: 1.350; }
-.category-tiles li:nth-child(n) button:is(:focus-visible, :active) { outline: none; }
-.category-tiles li:nth-child(n) button:is(:focus-visible, :active) .tile-glass { transform: scale(1.05); box-shadow: 0 0 0 3px #e00012, 0 14px 28px -4px #e0001273; }
+/* «Explora por categoría»: tarjetas con foto. Al pasar por encima se levantan, sale la flecha y el nombre se pone rojo. */
+#tiles-title em { color: #b3061a; font-family: "Playfair Display", Georgia, serif; font-weight: 700; letter-spacing: -.045em; }
+.cards-row { --name: clamp(14px, 1.15vw, 20px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+/* Van en lo blanco, a la altura del centro de las fotos: por debajo queda el nombre. */
+.cards-arrow { width: 46px; height: 46px; margin-bottom: calc(20px + var(--name) * 1.15); padding: 0; display: grid; place-items: center; border: 1px solid #dedadc; border-radius: 50%; background: #fff; box-shadow: 0 6px 14px -5px #2b0a1040; color: #0b0b0c; cursor: pointer; transition: background .2s, color .2s, opacity .2s; }
+.cards-arrow svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cards-arrow:hover:enabled { border-color: #b3061a; background: #b3061a; color: #fff; }
+.cards-arrow:focus-visible { outline: 2px solid #b3061a; outline-offset: 3px; }
+.cards-arrow:disabled { opacity: .35; cursor: default; }
+.cards-row.is-all .cards-arrow { visibility: hidden; }
+.category-cards { margin: 0; padding: 8px 6px 16px; display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 60px) / 7); gap: 10px; overflow-x: auto; list-style: none; scroll-padding: 6px; scrollbar-width: none; }
+.category-cards::-webkit-scrollbar { display: none; }
+.category-cards button { width: 100%; padding: 0; display: grid; gap: 12px; justify-items: center; border: 0; background: none; color: #0b0b0c; font: inherit; cursor: pointer; }
+.card-photo { width: 100%; aspect-ratio: 1; position: relative; display: block; overflow: hidden; border-radius: 16px; background: #efeae6; transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s; }
+.card-photo img { object-fit: cover; }
+.card-name { font-size: var(--name); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; transition: color .2s; }
+.category-cards button:focus-visible { outline: none; }
+.category-cards button:is(:focus-visible, :active) .card-photo { transform: translateY(-4px); box-shadow: 0 0 0 3px #fff, 0 0 0 5px #b3061a; }
+.category-cards button:is(:focus-visible, :active) .card-name { color: #b3061a; }
 @media (hover: hover) {
-  .category-tiles li:nth-child(n) button:hover .tile-glass { transform: scale(1.05); box-shadow: 0 0 0 3px #e00012, 0 14px 28px -4px #e0001273; }
-  .category-tiles button:hover .tile-glass img { transform: scale(1.1); }
+  .category-cards button:hover .card-photo { transform: translateY(-4px); box-shadow: 0 14px 26px -10px #2b0a1059; }
+  .category-cards button:hover .card-name { color: #b3061a; }
 }
-.tiles-arrow { width: 46px; height: 46px; margin-top: calc(16px + var(--circle) / 2 - 23px); padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: linear-gradient(160deg, #fff, #ecebee); box-shadow: inset 0 0 0 1px #d3d3d8, inset 0 4px 8px #fff, inset 0 -5px 9px #00000012, 0 7px 15px -4px #0000003d; color: #111; cursor: pointer; transition: transform .2s, color .2s, opacity .2s; }
-.tiles-arrow:hover:not(:disabled) { transform: scale(1.08); color: #d3000d; }
-.tiles-arrow:focus-visible { outline: 2px solid #d3000d; outline-offset: 3px; }
-.tiles-arrow:disabled { opacity: .35; cursor: default; }
-@media (max-width: 760px) {
-  .tiles-row { --circle: 104px; grid-template-columns: minmax(0, 1fr); margin: 0 -10px; }
-  .tiles-arrow { display: none; }
-  .category-tiles { gap: 10px; }
-  .category-tiles button { gap: 10px; }
-}
+/* Una joya por categoría, entre dos hilos que se desvanecen. Encima va un deslizador invisible para arrastrar. */
+.cards-gems { width: min(100%, 620px); height: 44px; margin: 2px auto 0; position: relative; display: grid; place-items: center; }
+.cards-gems input { width: min(100%, 300px); height: 100%; margin: 0; position: absolute; z-index: 1; opacity: 0; cursor: pointer; }
+.cards-gems span { width: 100%; display: flex; align-items: center; gap: 13px; }
+.cards-gems span::before, .cards-gems span::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #c9a25e); }
+.cards-gems span::after { rotate: 180deg; }
+.cards-gems i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid #c9a25e; border-radius: 2px; background: #fff; transition: scale .45s cubic-bezier(.3, 1.5, .5, 1), background .3s, border-color .3s, box-shadow .3s; }
+.cards-gems i.is-seen { scale: 1.3; border-color: #8d0416; background: linear-gradient(90deg, #ff6b78, #c20a20 45%, #6d0311); box-shadow: 0 0 9px #c20a2066; }
+.cards-gems input:focus-visible + span { outline: 2px solid #b3061a; outline-offset: 8px; border-radius: 9px; }
+@media (max-width: 1000px) { .category-cards { grid-auto-columns: calc((100% - 40px) / 4.5); } }
+@media (max-width: 760px) { .cards-row { grid-template-columns: minmax(0, 1fr); } .cards-arrow { display: none; } .category-cards { margin: 0 -6px; grid-auto-columns: 37%; } .card-photo { border-radius: 14px; } }
+@media (prefers-reduced-motion: reduce) { .card-photo, .cards-gems i { transition: none; } }
 .required-mark { color: #d3000d; font-style: normal; font-weight: 700; }
 .account-required { margin: 0; color: #55555c; font-size: 13px; }
 .account-hint { margin-top: 6px; display: block; color: #a50012; font-size: 13px; font-weight: 500; }

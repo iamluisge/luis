@@ -95,44 +95,56 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
 
 export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSection) => void; t: Translate }) {
   const listRef = useRef<HTMLUListElement>(null);
-  // El mes se mira en el navegador, con la hora del país: la página pudo prepararse el mes anterior.
-  const [month, setMonth] = useState(0);
-  const [ends, setEnds] = useState({ start: true, end: false });
+  /** Por dónde va, de 0 a 100, y qué parte del total se ve a la vez. */
+  const [at, setAt] = useState(0);
+  const [seen, setSeen] = useState(1);
   const measure = () => {
     const list = listRef.current;
     if (!list) return;
-    const start = list.scrollLeft < 8;
-    const end = list.scrollLeft + list.clientWidth > list.scrollWidth - 8;
-    setEnds((current) => current.start === start && current.end === end ? current : { start, end });
+    const rest = list.scrollWidth - list.clientWidth;
+    setSeen(rest < 8 ? 1 : list.clientWidth / list.scrollWidth);
+    setAt(rest < 8 ? 0 : Math.round(list.scrollLeft / rest * 100));
   };
-  useEffect(() => {
-    setMonth(Number(new Intl.DateTimeFormat("en", { month: "numeric", timeZone: "America/Santo_Domingo" }).format(new Date())));
-  }, []);
   useEffect(() => {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [month]);
+  }, []);
+  function move(value: number) {
+    const list = listRef.current!;
+    list.scrollLeft = (list.scrollWidth - list.clientWidth) * value / 100;
+  }
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
+  // Una joya por categoría: brillan las que se están viendo.
+  const shown = Math.max(1, Math.round(seen * homeTiles.length));
+  const first = Math.round(at / 100 * (homeTiles.length - shown));
+  // La última palabra va en cursiva y en rojo, en cualquier idioma.
+  const words = t("Explora por categoría").split(" ");
   return (
     <section className="home-section" aria-labelledby="tiles-title">
       <header>
-        <h2 id="tiles-title">{t("Explora por categoría")}<i aria-hidden="true">.</i></h2>
+        <h2 id="tiles-title">{words.slice(0, -1).join(" ")} <em>{words.at(-1)}.</em></h2>
       </header>
-      <div className="tiles-row">
-      <button className="tiles-arrow is-previous" type="button" aria-label={t("Anterior")} disabled={ends.start} onClick={() => slide(-1)}><Previous /></button>
-      <ul className="category-tiles" ref={listRef} onScroll={measure}>
-        {homeTiles.filter((tile) => !tile.onlyMonth || tile.onlyMonth === month).map(({ section, photo }) => (
+      <div className={`cards-row${seen < 1 ? "" : " is-all"}`}>
+      <button className="cards-arrow" type="button" aria-label={t("Anterior")} disabled={at === 0} onClick={() => slide(-1)}><Previous /></button>
+      <ul className="category-cards" ref={listRef} onScroll={measure}>
+        {homeTiles.map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className="tile-glass"><Image src={`/fotos-menu/${photo}.webp`} alt="" fill sizes="190px" loading="lazy" /></span>
-              <span className={`tile-name${t(section.name).length > 11 ? " is-long" : ""}`}>{t(section.name)}</span>
+              <span className="card-photo"><Image src={`/tarjetas-menu/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
+              <span className="card-name">{t(section.name)}</span>
             </button>
           </li>
         ))}
       </ul>
-      <button className="tiles-arrow is-next" type="button" aria-label={t("Siguiente")} disabled={ends.end} onClick={() => slide(1)}><Next /></button>
+      <button className="cards-arrow" type="button" aria-label={t("Siguiente")} disabled={at === 100} onClick={() => slide(1)}><Next /></button>
       </div>
+      {seen < 1 && (
+        <div className="cards-gems">
+          <input type="range" min={0} max={100} value={at} aria-label={t("Ver más categorías")} onChange={(event) => move(Number(event.target.value))} />
+          <span aria-hidden="true">{homeTiles.map(({ section }, n) => <i key={section.name} className={n >= first && n < first + shown ? "is-seen" : undefined} />)}</span>
+        </div>
+      )}
     </section>
   );
 }
