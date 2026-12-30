@@ -5,6 +5,7 @@ import { useStaff } from "@/components/admin-shell";
 import RemoveButton from "@/components/remove-button";
 import { offerColumns, offerNames, stateOfDates, type OfferKind, type OfferState } from "@/lib/offers";
 import { money, shortDate } from "@/lib/orders";
+import { keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = { id: string; name: string; retail_price: number; is_listed: boolean };
@@ -51,8 +52,8 @@ const emptyCombo = { name: "", buy: "2", giftQuantity: "1", free: true, giftPric
 export default function AdminOffers() {
   const staff = useStaff();
   const isAdmin = staff.role === "admin";
-  const [offers, setOffers] = useState<Offer[] | null>(null);
-  const [combos, setCombos] = useState<Combo[]>([]);
+  const [offers, setOffers] = useState<Offer[] | null>(() => recall<Offer[]>(staff.id, "ofertas") ?? null);
+  const [combos, setCombos] = useState(() => recall<Combo[]>(staff.id, "combos") ?? []);
   const [product, setProduct] = useState<Product | null>(null);
   const [offer, setOffer] = useState(emptyOffer);
   const [bought, setBought] = useState<Product[]>([]);
@@ -76,7 +77,9 @@ export default function AdminOffers() {
     }
     setOffers(data);
     setCombos(rows);
-  }, []);
+    keep(staff.id, "ofertas", data);
+    keep(staff.id, "combos", rows);
+  }, [staff.id]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
   if (!isAdmin) return <p>Solo la administración puede poner ofertas.</p>;
 

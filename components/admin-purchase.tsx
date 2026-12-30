@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import SearchPicker from "@/components/search-picker";
+import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number };
-type StockProduct = { id: string; name: string; needs_data: boolean; cost_price: number | null; inventory_variants: Variant[] };
+type StockProduct = { id: string; name: string; needs_data: boolean; cost_price: number | null; supplier_id: string | null; supplier: string | null; inventory_variants: Variant[] };
 type Line = { product: StockProduct; cost: string; before: number | null; quantities: Record<string, string> };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -28,12 +29,13 @@ function averageOf(line: Line) {
 export default function AdminPurchase() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
-  const [products, setProducts] = useState<StockProduct[] | null>(null);
-  const [suppliers, setSuppliers] = useState<{ id: string; name: string }[]>([]);
+  const [products, setProducts] = useState<StockProduct[] | null>(() => recall<StockProduct[]>(staff.id, catalogScreen) ?? null);
+  const [suppliers, setSuppliers] = useState(() => recall<{ id: string; name: string }[]>(staff.id, "suplidores") ?? []);
   const [supplierId, setSupplierId] = useState("");
   const [invoice, setInvoice] = useState("");
   const [date, setDate] = useState(today);
   const [search, setSearch] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -53,11 +55,13 @@ export default function AdminPurchase() {
       if (!response.ok || !result.products || supplierRows.error) throw supplierRows.error ?? new Error(result.error);
       setProducts(result.products);
       setSuppliers(supplierRows.data);
+      keep(staff.id, catalogScreen, result.products);
+      keep(staff.id, "suplidores", supplierRows.data);
     } catch (error) {
       console.error("No se pudieron cargar los datos para registrar la compra.", error);
       setErrorMessage("No se pudieron cargar los productos y suplidores. Recarga la página.");
     }
-  }, [supabase]);
+  }, [staff.id, supabase]);
 
   useEffect(() => {
     if (isAdmin) void load();
@@ -66,15 +70,18 @@ export default function AdminPurchase() {
   if (!isAdmin) return <p>Solo la administración puede registrar compras.</p>;
 
   const query = plain(search.trim());
-  const matches = query
-    ? (products ?? []).filter((product) => plain(product.name).includes(query) && !lines.some((line) => line.product.id === product.id)).slice(0, 12)
-    : [];
+  const found = (products ?? []).filter((product) => plain(product.name).includes(query) && !lines.some((line) => line.product.id === product.id));
+  // Cada compra es de un solo suplidor: solo salen los productos del elegido.
+  const matches = found.filter((product) => product.supplier_id === supplierId);
+  const others = query && matches.length === 0 ? found.filter((product) => product.supplier_id !== supplierId).slice(0, 5) : [];
+  const strange = lines.filter((line) => supplierId && line.product.supplier_id !== supplierId);
   const units = lines.reduce((total, line) => total + unitsOf(line), 0);
   const total = lines.reduce((sum, line) => sum + unitsOf(line) * (Number(line.cost) || 0), 0);
 
   function addProduct(product: StockProduct) {
     setLines((current) => [...current, { product, before: null, cost: product.cost_price === null ? "" : String(Number(product.cost_price)), quantities: {} }]);
     setSearch("");
+    setBrowsing(false);
     setNotice("");
     setErrorMessage("");
     // Cuenta también las unidades apartadas, que no salen en las existencias.
@@ -93,6 +100,7 @@ export default function AdminPurchase() {
     setNotice("");
     setBelowCost([]);
     if (lines.length === 0) return setErrorMessage("Busca y agrega al menos un producto.");
+    if (strange.length > 0) return setErrorMessage(`${strange.map((line) => line.product.name).join(", ")} no es de ese suplidor. Quítalo, o cambia el suplidor.`);
     const empty = lines.find((line) => unitsOf(line) === 0);
     if (empty) return setErrorMessage(`Escribe la cantidad comprada de ${empty.product.name}, o quítalo.`);
     setErrorMessage("");
@@ -138,12 +146,13 @@ export default function AdminPurchase() {
           <label>Número de factura (opcional)<input maxLength={40} value={invoice} onChange={(event) => setInvoice(event.target.value)} /></label>
         </div>
 
-        <div className="purchase-search">
+        <div className="purchase-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setBrowsing(false); }}>
           <label className="staff-field">Agregar producto
-            <input type="search" autoComplete="off" placeholder={products ? "Escribe el nombre" : "Cargando…"} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+            <input type="search" autoComplete="off" disabled={!supplierId} placeholder={!products ? "Cargando…" : supplierId ? "Toca para ver sus productos" : "Primero elige el suplidor"} value={search} onFocus={() => setBrowsing(true)} onClick={() => setBrowsing(true)} onChange={(event) => { setSearch(event.target.value); setBrowsing(true); }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); if (event.key === "Escape") setBrowsing(false); }} />
           </label>
-          {query && products && (
-            <ul className="color-menu">
+          {browsing && supplierId && products && (
+            // Tocar la lista no le quita el cursor al buscador.
+            <ul className="color-menu" onMouseDown={(event) => event.preventDefault()}>
               {matches.map((product) => (
                 <li key={product.id}>
                   {product.name}
@@ -152,11 +161,18 @@ export default function AdminPurchase() {
                     : <button className="staff-button is-light" type="button" aria-label={`Agregar ${product.name}`} onClick={() => addProduct(product)}>Agregar</button>}
                 </li>
               ))}
-              {matches.length === 0 && <li>No hay productos con ese nombre.</li>}
+              {matches.length === 0 && <li>{query ? "Este suplidor no tiene productos con ese nombre." : "Este suplidor no tiene más productos."}</li>}
+              {others.map((product) => (
+                <li key={product.id}>
+                  {product.name}
+                  <small>{product.supplier ? `Es de ${product.supplier}` : <>Sin suplidor: pónselo en <Link href="/admin/productos">Productos</Link></>}</small>
+                </li>
+              ))}
             </ul>
           )}
         </div>
 
+        {strange.length > 0 && <p className="staff-error" role="alert">{strange.map((line) => line.product.name).join(", ")} no es de ese suplidor. Quítalo, o cambia el suplidor.</p>}
         {lines.map((line) => {
           const average = averageOf(line);
           return (

@@ -122,7 +122,7 @@ async function sung(arrival: Arrival, language: string, recorded: () => Promise<
 
 export const bark = { bark: true, source: barkFile };
 /** Lo que dice al llegar, en el idioma de quien la oye, y sus dibujos: se bajan antes para que empiecen juntos. */
-async function loadArrival(arrival: Arrival) {
+async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = []) {
   const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
   const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
@@ -132,14 +132,31 @@ async function loadArrival(arrival: Arrival) {
       if (hasFilm(name)) return filmImage(name); 
       const image = new Image();
       image.src = `/winky/${name}.webp`;
+      keep.push(image);
       return image.decode();
     }),
   ]);
   return sound;
 }
 
+/** Las que ya se bajaron, con sus dibujos a mano para que el navegador no los suelte. */
+const prepared = new Map<string, { loading: ReturnType<typeof loadArrival>; images: HTMLImageElement[] }>();
+/** Deja lista una llegada antes de que haga falta: cuando toque, sale en ese mismo momento. */
+export function prepareArrival(arrival: Arrival) {
+  void drawingReady();
+  const key = `${arrival}-${chosenLanguage()}`;
+  const saved = prepared.get(key);
+  if (saved) return saved.loading;
+  const images: HTMLImageElement[] = [];
+  const loading = loadArrival(arrival, images);
+  prepared.set(key, { loading, images });
+  // Si falló la conexión, la próxima vez se intenta de nuevo.
+  loading.then((sound) => { if (!sound) prepared.delete(key); }, () => prepared.delete(key));
+  return loading;
+}
+
 /** Qué parte del camino lleva cuando ya está plantada en el centro; lo demás es irse para dejarle el sitio al cuadro. */
-const landed = 0.88;
+const landedAt = (arrival: Arrival) => arrival === "violin" ? 0.955 : 0.88;
 /** Si el sonido se queda trabado, el cuadro sale igual. */
 const stuckMs = 8_000;
 
@@ -153,12 +170,13 @@ async function sounding(before: string) {
 /**
  * Winky llega: espera a que pase la bienvenida, y entonces sale el dibujo (`show`) con su sonido a la vez.
  * Si al llegar al centro no ha terminado de hablar, se queda ahí hasta que termine, y solo entonces sale el cuadro. Si aún no se puede oír nada, llega callada.
+ * "soon": responde a algo que el cliente acaba de hacer, y sale en el momento; debe estar preparada con `prepareArrival`. Si la conexión no dio tiempo, sale igual.
  */
-export async function arrive({ arrival, active, audible, say, show }: { arrival: Arrival; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
-  const loading = loadArrival(arrival).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
-  await Promise.all([afterGreeting(active), drawingReady()]);
+export async function arrive({ arrival, soon = false, active, audible, say, show }: { arrival: Arrival; soon?: boolean; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
+  const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
+  await Promise.all([afterGreeting(active, soon), soon ? null : drawingReady()]);
   await whenVisible();
-  const [sound, canHear] = await Promise.all([Promise.race([loading, wait(5000).then(() => null)]), Promise.race([audible().then(() => true), wait(600).then(() => false)])]);
+  const [sound, canHear] = await Promise.all([Promise.race([loading, wait(soon ? 700 : 5000).then(() => null)]), Promise.race([audible().then(() => true), wait(soon ? 150 : 600).then(() => false)])]);
   // Con una pregunta u otro aviso abierto espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.
   while (arrival !== "policia" && active() && document.querySelector(".staff-dialog, .winky-stage")) await wait(400);
   if (!active()) return;
@@ -169,10 +187,12 @@ export async function arrive({ arrival, active, audible, say, show }: { arrival:
     else console.warn("No se pudo oír la llegada de Winky.", error);
   }).finally(() => { speaking = false; }) : null;
   // Primero suena y en ese momento sale: con la página ocupada, el sonido arrancaba cuando ella ya se había ido.
-  if (spoken) await Promise.race([sounding(before), spoken]);
+  if (spoken) await Promise.race([sounding(before), spoken, ...(soon ? [wait(500)] : [])]);
   if (!active()) return;
   show();
   const run = arrivalMs(arrival);
+  // El violín no se despide: apenas se acaba la música sale el cuadro.
+  const landed = landedAt(arrival);
   await wait(run * landed);
   if (speaking && active()) {
     // Esta clase detiene a la vez su camino y la salida del cuadro.

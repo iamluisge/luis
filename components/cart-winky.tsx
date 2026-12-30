@@ -89,7 +89,7 @@ export default function CartWinky({ waiting, filled, hidden, firstAdds, language
   useEffect(() => {
     if (!ride) return;
     let active = true;
-    arrive({ arrival: "carrito", active: () => active, audible, say, show: () => setRiding(true) })
+    arrive({ arrival: "carrito", soon: true, active: () => active, audible, say, show: () => setRiding(true) })
       .catch((error: unknown) => console.warn("No se pudo ver a Winky en el carrito.", error)).finally(() => { if (active) { setRiding(false); setRide(0); } });
     return () => { active = false; hush(); };
   }, [audible, hush, ride, say]);

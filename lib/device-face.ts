@@ -19,6 +19,13 @@ export function forgetFace(email: string) {
   delete all[email];
   window.localStorage.setItem(key, JSON.stringify(all));
 }
+/** La cuenta cambió de correo: su rostro sigue sirviendo. */
+export function moveFace(from: string, to: string) {
+  const face = faces()[from];
+  if (!face) return;
+  forgetFace(from);
+  saveFace(to, face);
+}
 export function isFaceOf(email: string, face: number[]) {
   const saved = faces()[email];
   return saved?.length === 128 && Math.hypot(...saved.map((value, index) => value - face[index])) <= limit;

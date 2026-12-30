@@ -7,6 +7,7 @@ import CompleteData from "@/components/complete-data";
 import CustomerFields from "@/components/customer-fields";
 import { customerPhone, emptyCustomer, formatPhone, type CustomerForm } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
+import { keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type PriceType = "wholesale" | "retail";
@@ -41,8 +42,8 @@ const spanish = (text: string, values?: Record<string, string | number>) => tran
 export default function AdminCustomers() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
+  const [customers, setCustomers] = useState(() => recall<Customer[]>(staff.id, "clientes") ?? []);
+  const [total, setTotal] = useState<number | null>(() => recall<number>(staff.id, "total de clientes") ?? null);
   const [search, setSearch] = useState("");
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   const [limit, setLimit] = useState(pageSize);
@@ -77,13 +78,17 @@ export default function AdminCustomers() {
     }
     setCustomers(data as unknown as Customer[]);
     setTotal(count ?? data.length);
-  }, [limit, onlyIncomplete, search, supabase]);
+    if (!query && !onlyIncomplete && limit === pageSize) {
+      keep(staff.id, "clientes", data);
+      keep(staff.id, "total de clientes", count ?? data.length);
+    }
+  }, [limit, onlyIncomplete, search, staff.id, supabase]);
 
   useEffect(() => {
     if (!canUse) return;
-    const timer = window.setTimeout(() => void load(), 250);
+    const timer = window.setTimeout(() => void load(), search ? 250 : 0);
     return () => window.clearTimeout(timer);
-  }, [canUse, load]);
+  }, [canUse, load, search]);
 
   const openForm = useCallback((customer: Customer | null) => {
     setEditing(customer);

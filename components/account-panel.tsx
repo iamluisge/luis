@@ -11,11 +11,12 @@ import CustomerFields, { AddressFields, Must, type MissingField } from "@/compon
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
 import ProfilePhoto from "@/components/profile-photo";
+import EditAccount from "@/components/edit-account";
 import FaceAccess, { FaceIcon } from "@/components/face-access";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import PhoneCheck from "@/components/phone-check";
 import PhoneRecovery, { askRecovery, recoveryProblems, type Recovery } from "@/components/phone-recovery";
-import { canReadFaces, forgetFace, hasFace, isFaceOf, saveFace } from "@/lib/device-face";
+import { canReadFaces, forgetFace, hasFace, isFaceOf, moveFace, saveFace } from "@/lib/device-face";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, formatPhone, zones, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -76,6 +77,7 @@ const icons = {
   close: "M7 7l10 10M17 7 7 17",
   arrow: "M5 12h14M13 6l6 6-6 6",
   bag: "M5 8h14l-1 12H6ZM9 8V6a3 3 0 0 1 6 0v2",
+  edit: "M4 20h4L19 9l-4-4L4 16ZM13 7l4 4",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6",
   exit: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
 } as const;
@@ -130,6 +132,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cancelledCode, setCancelledCode] = useState<CancelledCode | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
+  const [editing, setEditing] = useState(false);
   /** Ya entró con su código, pero le faltan estos datos. */
   const [incomplete, setIncomplete] = useState<MissingField[] | null>(null);
   const [newAccount, setNewAccount] = useState("");
@@ -493,12 +496,12 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
 
       if (mode === "login") {
         setRememberSession(remember);
-        // Con usuario: el correo del cliente solo llega si la contraseña es la suya. Si no es de un cliente, es del personal.
+        // Con usuario o teléfono: el correo del cliente solo llega si la contraseña es la suya. Si no es de un cliente, es del personal.
         if (email.trim() && !email.includes("@")) {
           const { data: found, error: usernameError } = await supabase.rpc("login_email", { p_username: email, p_password: password });
           if (usernameError) console.error("No se pudo buscar el usuario.", usernameError);
           if (found === "WAIT") {
-            showError("Hubo demasiados intentos con ese usuario. Entra con tu correo o espera 15 minutos.");
+            showError("Hubo demasiados intentos. Entra con tu correo o espera 15 minutos.");
             return;
           }
           if (typeof found === "string") normalizedEmail = found;
@@ -534,7 +537,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             errorCode === "email_not_confirmed" || errorText.includes("email not confirmed")
               ? "Primero verifica tu correo desde el enlace que enviamos. Si venció, solicita otro enlace o regístrate de nuevo."
               : errorCode === "invalid_credentials" || errorText.includes("invalid login credentials")
-                ? "El correo, el usuario o la contraseña no coinciden. Revísalos e inténtalo otra vez."
+                ? "El correo, el teléfono, el usuario o la contraseña no coinciden. Revísalos e inténtalo otra vez."
                 : error.status === 429
                   ? "Hubo demasiados intentos. Espera un momento y vuelve a intentarlo."
                   : "No se pudo conectar con el servicio de cuentas. Comprueba tu conexión e inténtalo de nuevo.";
@@ -767,6 +770,21 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
           ? t("Nueva contraseña")
           : t("Iniciar sesión");
 
+  /** Confirmó un correo nuevo: las cuentas guardadas en este dispositivo entran ahora con ese. */
+  async function emailChanged(newEmail: string) {
+    const before = user?.email;
+    if (before) {
+      moveFace(before, newEmail);
+      if (getSavedAccounts().some((account) => account.email === before)) {
+        forgetAccount(before);
+        saveAccount({ email: newEmail, name: profile?.full_name ?? "", token: "" });
+      }
+      setAccounts(getSavedAccounts());
+    }
+    const { error } = await supabase!.auth.refreshSession();
+    if (error) console.warn("El correo cambió; la sesión lo tomará al renovarse.", error);
+  }
+
   const signedIn = user && !choosingPassword && profile && !isStaff;
   const go = (next: AccountMode) => { setMode(next); setNotice(""); setErrorMessage(""); };
 
@@ -813,6 +831,12 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
             <MyOrders t={t} />
             <MyReviews t={t} />
             <div className="account-menu">
+              {!needsCode && (
+                <details className="account-details" onToggle={(event) => setEditing(event.currentTarget.open)}>
+                  <summary><Icon name="edit" /><span>{t("Modificar mis datos")}</span></summary>
+                  {editing && <EditAccount key={user.id} onName={(fullName) => setProfile((current) => current && { ...current, full_name: fullName })} onEmail={(newEmail) => void emailChanged(newEmail)} onSaved={onActivated} t={t} />}
+                </details>
+              )}
               {!needsCode && (
                 <details className="account-username">
                   <summary><Icon name="user" /><span>{profile.username ? <>{t("Usuario:")} <strong>{profile.username}</strong> · {t("Cambiar")}</> : t("Crear un usuario para entrar más fácil")}</span></summary>
@@ -877,7 +901,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
                 </>
               )}
               {mode !== "register" && (
-                <ClearableField id="account-email" label={t(mode === "login" ? "Correo electrónico o usuario" : "Correo electrónico")} clearLabel={t("Borrar")} required type={mode === "login" ? "text" : "email"} inputMode="email" autoCapitalize="none" spellCheck={false} name="email" autoComplete="username" value={email} onChange={setEmail} onClear={() => { setPassword(""); setErrorMessage(""); }} />
+                <ClearableField id="account-email" label={t(mode === "login" ? "Correo, teléfono o usuario" : "Correo electrónico")} clearLabel={t("Borrar")} required type={mode === "login" ? "text" : "email"} inputMode="email" autoCapitalize="none" spellCheck={false} name="email" autoComplete="username" value={email} onChange={setEmail} onClear={() => { setPassword(""); setErrorMessage(""); }} />
               )}
               {(mode === "login" || mode === "register" || mode === "new-password") && (
                 <div className="account-field">

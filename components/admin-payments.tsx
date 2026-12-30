@@ -63,9 +63,12 @@ export default function AdminPayments() {
   const load = useCallback(async (isCurrent: () => boolean = () => true) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !isAdmin) return;
-    const { data, error } = await (tab === "credits"
-      ? supabase.rpc("admin_credits", { p_search: search })
-      : supabase.rpc("admin_payments", { p_state: tab, p_source: source || null, p_search: search, p_limit: limit }));
+    const [{ data, error }, slips] = await Promise.all([
+      tab === "credits"
+        ? supabase.rpc("admin_credits", { p_search: search })
+        : supabase.rpc("admin_payments", { p_state: tab, p_source: source || null, p_search: search, p_limit: limit }),
+      tab === "credits" ? null : supabase.rpc("admin_delivery_deposits", { p_state: tab, p_search: search }),
+    ]);
     if (!isCurrent()) return;
     if (error) {
       console.error("No se pudieron cargar los pagos.", error);
@@ -75,9 +78,8 @@ export default function AdminPayments() {
     if (tab === "credits") setCredits(data as Credit[]);
     else {
       setPayments(data as typeof payments);
-      const { data: slips, error: slipsError } = await supabase.rpc("admin_delivery_deposits", { p_state: tab, p_search: search });
-      if (slipsError) console.error("No se pudieron cargar los depósitos de los delivery.", slipsError);
-      if (isCurrent()) setDeposits(slipsError ? [] : slips as DeliveryDeposit[]);
+      if (slips?.error) console.error("No se pudieron cargar los depósitos de los delivery.", slips.error);
+      setDeposits(!slips || slips.error ? [] : slips.data as DeliveryDeposit[]);
     }
   }, [isAdmin, limit, search, source, tab]);
   useEffect(() => {

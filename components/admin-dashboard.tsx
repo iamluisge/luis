@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BestSellers from "@/components/best-sellers";
 import { lowStockLimit } from "@/lib/limits";
+import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type StockProduct = {
@@ -39,7 +40,7 @@ const stockOf = (product: StockProduct) => product.inventory_variants.reduce((to
 
 export default function AdminDashboard() {
   const staff = useStaff();
-  const [inventory, setInventory] = useState<StockProduct[] | null>(null);
+  const [inventory, setInventory] = useState<StockProduct[] | null>(() => recall<StockProduct[]>(staff.id, catalogScreen) ?? null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -54,6 +55,7 @@ export default function AdminDashboard() {
         });
         const result = await response.json() as { products?: StockProduct[]; error?: string };
         if (!response.ok || !result.products) throw new Error(result.error ?? `HTTP ${response.status}`);
+        keep(staff.id, catalogScreen, result.products);
         if (active) setInventory(result.products);
       } catch (error) {
         console.error("No se pudo cargar el resumen del inventario.", error);
@@ -62,7 +64,7 @@ export default function AdminDashboard() {
     }
     void load();
     return () => { active = false; };
-  }, [staff.role]);
+  }, [staff.id, staff.role]);
 
   const lowStock = (inventory ?? []).flatMap((product) => product.inventory_variants
     .filter((variant) => variant.stock <= lowStockLimit)

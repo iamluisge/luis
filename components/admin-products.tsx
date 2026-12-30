@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Category } from "@/app/data/products";
+import { useStaff } from "@/components/admin-shell";
 import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
@@ -18,6 +19,7 @@ import { isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { colorFolder, productColor } from "@/lib/photo";
 import { repeatedPhotoIn } from "@/lib/repeated-photos";
+import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type InventoryVariant = { id: string; color: string; design: string; size: string; stock: number };
@@ -67,11 +69,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const supabase = getSupabaseBrowserClient();
-  const [status, setStatus] = useState<PageStatus>("loading");
+  const staff = useStaff();
+  const [status, setStatus] = useState<PageStatus>(() => recall(staff.id, catalogScreen) ? "ready" : "loading");
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [inventory, setInventory] = useState<InventoryProduct[]>([]);
+  const [inventory, setInventory] = useState(() => recall<InventoryProduct[]>(staff.id, catalogScreen) ?? []);
+  useEffect(() => { if (inventory.length > 0) keep(staff.id, catalogScreen, inventory); }, [inventory, staff.id]);
   const [completing, setCompleting] = useState<InventoryProduct | null>(null);
   const [editing, setEditing] = useState<InventoryProduct | null>(null);
   const [deleting, setDeleting] = useState<InventoryProduct | null>(null);
@@ -83,7 +87,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [name, setName] = useState("");
   const [aiFields, setAiFields] = useState<AiFieldsValue>(emptyAiFields);
   const [formNumber, setFormNumber] = useState(0);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState(() => recall<Supplier[]>(staff.id, "suplidores") ?? []);
   const [supplierId, setSupplierId] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [prices, setPrices] = useState(() => savedPrices(null));
@@ -91,7 +95,8 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [missingPart, setMissingPart] = useState("");
   const [gender, setGender] = useState<Gender | "">("");
   const [season, setSeason] = useState<Season | "">("");
-  const [hiddenSeasons, setHiddenSeasons] = useState<Season[]>([]);
+  const [hiddenSeasons, setHiddenSeasons] = useState(() => recall<Season[]>(staff.id, "temporadas") ?? []);
+  useEffect(() => keep(staff.id, "temporadas", hiddenSeasons), [hiddenSeasons, staff.id]);
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
   const [onlyWithoutPrice, setOnlyWithoutPrice] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
@@ -130,6 +135,13 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         if (active) setStatus("unauthenticated");
         return;
       }
+      // Las tres a la vez: en fila, la lista tardaba más del doble en salir. Al que no es administrador, la base de datos no le entrega nada.
+      const productsLoading = fetch("/api/inventory/products", {
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+        cache: "no-store",
+      });
+      productsLoading.catch(() => {});
+      const suppliersLoading = supabase.from("suppliers").select("id, name").eq("is_active", true).order("name").then((answer) => answer);
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role")
@@ -147,19 +159,18 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
       if (!active) return;
       setStatus("ready");
-      const { data: supplierRows, error: suppliersError } = await supabase
-        .from("suppliers").select("id, name").eq("is_active", true).order("name");
+      const { data: supplierRows, error: suppliersError } = await suppliersLoading;
       if (!active) return;
       if (suppliersError) {
         console.error("No se pudieron cargar los suplidores.", suppliersError);
         setErrorMessage("No se pudieron cargar los suplidores. Recarga la página.");
-      } else setSuppliers(supplierRows);
-      const response = await fetch("/api/inventory/products", {
-        headers: { Authorization: `Bearer ${data.session.access_token}` },
-        cache: "no-store",
-      });
-      const result: unknown = await response.json().catch(() => null);
-      if (!response.ok || !isRecord(result) || !Array.isArray(result.products)) {
+      } else {
+        setSuppliers(supplierRows);
+        keep(staff.id, "suplidores", supplierRows);
+      }
+      const response = await productsLoading.catch(() => null);
+      const result: unknown = await response?.json().catch(() => null);
+      if (!response?.ok || !isRecord(result) || !Array.isArray(result.products)) {
         console.error("No se pudo cargar el inventario.", result);
         if (active) setErrorMessage(
           isRecord(result) && typeof result.error === "string"
@@ -176,7 +187,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
 
     void loadAccess();
     return () => { active = false; };
-  }, [supabase]);
+  }, [staff.id, supabase]);
 
   function openForm(product: InventoryProduct | null) {
     setCompleting(product);

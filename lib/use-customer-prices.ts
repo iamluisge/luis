@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -51,6 +51,10 @@ export function useCustomerPrices(units: number, version: number) {
 
   const current = key && loaded?.key === key ? loaded : null;
   const customer = current?.data ?? null;
+  const unitPrice = useCallback((product: { id: string; price: number; offerPrice?: number }, productUnits: number) => {
+    const wholesale = customer?.wholesale ? customer.prices[product.id]?.[tierFor(productUnits)] : undefined;
+    return Math.min(product.price, product.offerPrice ?? product.price, Number(wholesale ?? product.price));
+  }, [customer]);
   return {
     customer,
     // No cambia mientras se recargan los precios.
@@ -58,9 +62,6 @@ export function useCustomerPrices(units: number, version: number) {
     signedIn: Boolean(userId),
     loading: key !== "" && current === null,
     failed: current !== null && current.data === null,
-    unitPrice(product: { id: string; price: number; offerPrice?: number }, productUnits: number) {
-      const wholesale = customer?.wholesale ? customer.prices[product.id]?.[tierFor(productUnits)] : undefined;
-      return Math.min(product.price, product.offerPrice ?? product.price, Number(wholesale ?? product.price));
-    },
+    unitPrice,
   };
 }

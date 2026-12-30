@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { Confetti } from "@/components/confetti";
 import WinkyFigure from "@/components/winky-figure";
-import WinkyFireworks, { Firework } from "@/components/winky-fireworks";
+import WinkyFireworks, { Firework, PartyConfetti } from "@/components/winky-fireworks";
 import WinkyRunner from "@/components/winky-runner";
 import { arriveAndTalk, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
@@ -23,7 +22,7 @@ export default function OrderSent({ order, total, arrives, inReview, language, o
 
   useEffect(() => {
     let active = true;
-    arriveAndTalk({ arrival, voice: () => fetchVoice({ cart: "sent", language }), active: () => active, audible, say, show: () => setShown(true) })
+    arriveAndTalk({ arrival, soon: true, voice: () => fetchVoice({ cart: "sent", language }), active: () => active, audible, say, show: () => setShown(true) })
       .catch((error: unknown) => console.warn("No se pudo oír a Winky.", error));
     return () => { active = false; hush(); };
   }, [audible, hush, language, say]);
@@ -45,7 +44,7 @@ export default function OrderSent({ order, total, arrives, inReview, language, o
       onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("button")) setSparks((current) => [...current.slice(-5), { id: (current.at(-1)?.id ?? 0) + 1, x: event.clientX, y: event.clientY }]); }}>
       <WinkyFireworks />
       <WinkyRunner arrival={arrival} />
-      <Confetti pops={[650, arrivalMs(arrival) * .5, arrivalMs(arrival)]} pourMs={arrivalMs(arrival) + 11_000} />
+      <PartyConfetti />
       <section ref={card} role="alertdialog" aria-modal="true" aria-labelledby="order-sent-title" aria-describedby="order-sent-text">
         <div className="order-sent-core">
           <svg className="order-sent-check" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" /><circle cx="60" cy="60" r="52" /><path d="M37 62l16 16 31-34" /></svg>

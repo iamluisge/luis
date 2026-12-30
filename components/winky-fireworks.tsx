@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 import { Confetti } from "@/components/confetti";
+import { arrivalMs } from "@/lib/winky-arrivals";
 
 /** Un fuego artificial suelto: dos anillos de chispas que se abren y caen. */
 export function Firework({ x, y, delay = 0, hue }: { x: number | string; y: number | string; delay?: number; hue: number }) {
   return <i className="firework" style={{ left: typeof x === "number" ? `${x}%` : x, top: typeof y === "number" ? `${y}%` : y, "--at": `${delay}s`, "--hue": hue } as CSSProperties}><b /><b /></i>;
 }
 
-const pops = [650, 2300, 4000];
-/** El confeti de la celebración: revienta tres veces donde está Winky y baja por la pantalla completa. */
-export const PartyConfetti = () => <Confetti pops={pops} pourMs={7500} />;
+const pops = [650];
+/** El confeti de la celebración: revienta una sola vez donde está Winky y cae mientras ella celebra. Al salir el cuadro no sale más; el que va por el aire termina de caer. */
+export const PartyConfetti = () => <Confetti pops={pops} pourMs={arrivalMs("fiesta")} />;
 
 const hues = [350, 45, 200, 275, 130, 25, 320];
 /** Cuánto tiempo siguen saliendo cohetes. */

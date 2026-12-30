@@ -25,9 +25,9 @@ export function drawingReady() {
   return Promise.race([filmImage("reposo").catch((error: unknown) => console.warn("No se pudo preparar el dibujo de Winky.", error)), wait(6000)]);
 }
 
-/** Espera a que la bienvenida termine del todo, y deja un respiro antes de que salga lo siguiente. */
-export async function afterGreeting(active: () => boolean) {
-  await wait(400);
+/** Espera a que la bienvenida termine del todo, y deja un respiro antes de que salga lo siguiente. "soon": si no hay bienvenida, sale ya. */
+export async function afterGreeting(active: () => boolean, soon = false) {
+  if (!soon) await wait(400);
   if (greeting.size === 0) return;
   while (active() && greeting.size > 0) await wait(250);
   await wait(900);

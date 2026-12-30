@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type PricedProduct = {
@@ -25,6 +26,8 @@ const tiers = [
 const pageSize = 30;
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
+
+const byName = (products: PricedProduct[] | undefined) => products ? [...products].sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true })) : null;
 
 function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
   const supabase = getSupabaseBrowserClient();
@@ -91,7 +94,9 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
 export default function AdminPrices() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
-  const [products, setProducts] = useState<PricedProduct[] | null>(null);
+  const [products, setProducts] = useState<PricedProduct[] | null>(() => byName(recall<PricedProduct[]>(staff.id, catalogScreen)))
+  /** Hasta que lleguen los precios de ahora, los recordados solo se miran. */
+  const [fresh, setFresh] = useState(false);
   const [search, setSearch] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [limit, setLimit] = useState(pageSize);
@@ -110,12 +115,14 @@ export default function AdminPrices() {
       });
       const result = await response.json() as { products?: PricedProduct[]; error?: string };
       if (!response.ok || !result.products) throw new Error(result.error ?? `HTTP ${response.status}`);
-      setProducts(result.products.sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true })));
+      setProducts(byName(result.products));
+      setFresh(true);
+      keep(staff.id, catalogScreen, result.products);
     } catch (error) {
       console.error("No se pudo cargar la lista de precios.", error);
       setErrorMessage("No se pudo cargar la lista de precios. Recarga la página.");
     }
-  }, [supabase]);
+  }, [staff.id, supabase]);
 
   useEffect(() => {
     if (isAdmin) void load();
@@ -137,10 +144,10 @@ export default function AdminPrices() {
         <label className="staff-check"><input type="checkbox" checked={onlyMissing} onChange={(event) => { setOnlyMissing(event.target.checked); setSaved(new Set()); setLimit(pageSize); }} />Solo sin precio</label>
         <p>Los precios 1 a 4 son al por mayor: el precio de cada unidad según cuántas compre el cliente.</p>
         <p>Las ofertas, liquidaciones y combos se ponen en <Link href="/admin/ofertas">Ofertas</Link>.</p>
-        <ul className="staff-price-list">
+        <ul className="staff-price-list" inert={!fresh}>
           {visible.slice(0, limit).map((product) => (
             <PriceRow
-              key={product.id}
+              key={`${product.id}-${fresh}`}
               product={product}
               onSaved={(changed) => {
                 setSaved((current) => new Set(current).add(changed.id));

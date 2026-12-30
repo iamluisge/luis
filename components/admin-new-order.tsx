@@ -120,12 +120,13 @@ export default function AdminNewOrder() {
     let active = true;
     const timer = window.setTimeout(async () => {
       const sellable = supabase.from("inventory_products").select(productColumns).eq("needs_data", false).not("retail_price", "is", null);
-      const { data, error } = await (scanned ? sellable.in("id", scanned.ids) : sellable.ilike("name", like(text))).order("name").limit(12).returns<Product[]>();
+      const [{ data, error }, { data: marks, error: marksError }] = await Promise.all([
+        (scanned ? sellable.in("id", scanned.ids) : sellable.ilike("name", like(text))).order("name").limit(12).returns<Product[]>(),
+        supabase.rpc("product_marks"),
+      ]);
       if (!active) return;
       if (error) console.error("No se pudieron buscar los productos.", error);
-      const { data: marks, error: marksError } = await supabase.rpc("product_marks");
       if (marksError) console.error("No se pudo saber qué está reservado.", marksError);
-      if (!active) return;
       setReserved(new Set((marks as { reserved: string[] } | null)?.reserved));
       setHot(new Set((marks as { hot: string[] } | null)?.hot));
       setProducts(scanned ? scanned.ids.flatMap((id) => data?.find((product) => product.id === id) ?? []) : data ?? []);

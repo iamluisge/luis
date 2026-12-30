@@ -45,15 +45,24 @@ export async function GET(request: NextRequest) {
     if (!admin) return jsonError("Solo una administradora puede ver el inventario.", 403);
   }
 
-  // Supabase entrega como máximo 1000 filas por consulta.
-  const { data, error } = await readAll((from, to) => client
+  // Todo a la vez: en fila tardaba el triple. Supabase entrega como máximo 1000 filas por consulta.
+  const [{ data, error }, { data: marks, error: marksError }, { data: genders, error: gendersError }, costsResult, seasonsResult] = await Promise.all([readAll((from, to) => client
     .from("inventory_products")
     .select("id, name, description, category, retail_price, is_listed, web_wanted, needs_data, created_at, inventory_variants(id, color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
     .order("created_at", { ascending: false })
     .order("name")
     .order("id")
     .order("sort_order", { foreignTable: "inventory_variant_images", ascending: true })
-    .range(from, to));
+    .range(from, to)),
+  client.rpc("product_marks"),
+  client.rpc("product_genders"),
+  admin ? readAll((from, to) => client
+    .from("inventory_product_costs")
+    .select("product_id, cost_price, supplier_id, suppliers(name)")
+    .order("product_id")
+    .range(from, to)
+    .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>()) : null,
+  admin ? client.rpc("product_seasons") : null]);
   if (error) {
     if (!token && error.code === "PGRST205") {
       console.warn("El catálogo dinámico no está disponible; se mostrarán los productos de ejemplo.", error);
@@ -75,26 +84,19 @@ export async function GET(request: NextRequest) {
   }));
 
   // Sin estas marcas la tienda funciona igual, solo que sin "Nuevo", "Reservado" ni ofertas.
-  const { data: marks, error: marksError } = await client.rpc("product_marks");
   if (marksError) console.error("No se pudo saber qué productos son nuevos, están reservados o en oferta.", marksError);
   const offers: Record<string, { price: number; kind: OfferKind; ends_at: string | null }> = marks?.offers ?? {};
 
   // Sin el género la tienda usa el de la categoría (Ropa de mujer, Ropa de hombre…).
-  const { data: genders, error: gendersError } = await client.rpc("product_genders");
   if (gendersError) console.error("No se pudo cargar el género de los productos.", gendersError);
 
   if (admin) {
-    const { data: costs, error: costsError } = await readAll((from, to) => client
-      .from("inventory_product_costs")
-      .select("product_id, cost_price, supplier_id, suppliers(name)")
-      .order("product_id")
-      .range(from, to)
-      .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>());
+    const { data: costs, error: costsError } = costsResult!;
     if (costsError || !costs) {
       console.error("No se pudieron cargar los costos y suplidores.", costsError);
       return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
     }
-    const { data: seasons, error: seasonsError } = await client.rpc("product_seasons");
+    const { data: seasons, error: seasonsError } = seasonsResult!;
     if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
     const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
     return NextResponse.json({

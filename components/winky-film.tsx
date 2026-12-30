@@ -15,6 +15,10 @@ export default function WinkyFilm({ play, speak, talking = false }: { play: Film
     const pen = canvas?.getContext("2d");
     if (!canvas || !pen) return;
     let active = true;
+    // Fuera de la pantalla no se pinta: era trabajo para nada.
+    let inSight = true;
+    const watcher = new IntersectionObserver((entries) => { inSight = entries.at(-1)!.isIntersecting; });
+    watcher.observe(canvas);
     let frame = 0;
     let last = 0;
     let at = 0;
@@ -38,10 +42,15 @@ export default function WinkyFilm({ play, speak, talking = false }: { play: Film
       return choices.reduce((best, choice) => off(choice) < off(best) ? choice : best);
     };
     const next = () => {
-      const { count, from, mouth } = filmOf(showing);
+      const { count, from, mouth, blinks = [] } = filmOf(showing);
       const level = mouthLevel();
       if (showing === speak) {
-        const near = Array.from({ length: 9 }, (_, index) => at - 4 + index).filter((index) => index >= 0 && index < count);
+        // La película sigue avanzando aunque la voz pida siempre la misma boca: así mueve la cabeza y no se queda frisada.
+        if (beat + way >= count || beat + way < 0) way = -way;
+        beat += way;
+        // El parpadeo pasa completo y de corrido.
+        if (blinks.includes(beat)) { at = beat; return; }
+        const near = Array.from({ length: 13 }, (_, index) => beat - 6 + index).filter((index) => index >= 0 && index < count && !blinks.includes(index));
         // Mientras la voz se mide, la mueve a su aire.
         at = closest(near, level ?? .5 + .5 * Math.sin(last / 90), (choice) => choice === at ? .1 : Math.abs(choice - at) * .03);
         return;
@@ -55,6 +64,7 @@ export default function WinkyFilm({ play, speak, talking = false }: { play: Film
     };
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
+      if (!inSight) return;
       const { ms, count } = filmOf(showing);
       if (now - last < ms / count - 6) return;
       last = now;
@@ -72,7 +82,7 @@ export default function WinkyFilm({ play, speak, talking = false }: { play: Film
         if (!still) frame = requestAnimationFrame(tick);
       }).catch((error: unknown) => console.warn("No se pudo preparar el dibujo de Winky.", error));
     }
-    return () => { active = false; cancelAnimationFrame(frame); };
+    return () => { active = false; watcher.disconnect(); cancelAnimationFrame(frame); };
   }, [play, speak]);
 
   return <canvas ref={ref} className="winky-film" width={filmOf(play).width} height={filmOf(play).height} />;

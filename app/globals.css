@@ -326,7 +326,8 @@ body { background: #fff; }
   gap: 14px 12px;
 }
 @media (min-width: 761px) { .product-grid.is-large { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.product-card { min-width: 0; }
+/* Lo que no está a la vista no se pinta: con todo el catálogo cargado, abrir una ventana tardaba segundos. */
+.product-card { min-width: 0; margin: -4px; padding: 4px; content-visibility: auto; contain-intrinsic-size: auto 420px; }
 .product-art {
   height: auto;
   min-height: 0;
@@ -347,7 +348,7 @@ body { background: #fff; }
 .product-badge.is-dark { background: #111; color: #fff; }
 .product-badge.is-hot { background: #8f0a1c; color: #fff; }
 .product-badge.is-low { color: #8f0a1c; }
-.product-badge.is-low::before { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; animation: low-stock 1.4s ease-in-out infinite; content: ""; }
+.product-badge.is-low::before { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; animation: low-stock 1.4s ease-in-out 3; content: ""; }
 @keyframes low-stock { 50% { opacity: .25; } }
 .product-favorite-button {
   position: absolute;
@@ -2223,7 +2224,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .quick-view-quantity .quantity-control span { min-width: 26px; font-size: 16px; font-weight: 600; }
 .quick-view-content .quick-view-add { min-height: 56px; border-radius: 999px; background: linear-gradient(120deg, #111, #2b0a10 60%, #8f0a1c); font-size: 16px; }
 @media (max-width: 760px) { .quick-view-dialog { border-radius: 26px 26px 0 0; } .quick-view-image { border-radius: 0; } }
-.store-footer { padding: 24px 40px calc(16px + env(safe-area-inset-bottom)); position: relative; overflow: hidden; gap: 10px; background: radial-gradient(42% 60% at 50% 0, #8f0a1c5c, transparent 100%), #060607; }
+.store-footer { content-visibility: auto; contain-intrinsic-size: auto 320px; padding: 24px 40px calc(16px + env(safe-area-inset-bottom)); position: relative; overflow: hidden; gap: 10px; background: radial-gradient(42% 60% at 50% 0, #8f0a1c5c, transparent 100%), #060607; }
 .store-footer::before { content: ""; height: 1px; position: absolute; inset: 0 0 auto; background: linear-gradient(90deg, transparent, #ff5c74, transparent); }
 .store-brands { width: min(600px, 100%); display: grid; justify-items: center; text-align: center; }
 .brand-emblem { width: 58px; height: 58px; position: relative; display: grid; place-items: center; border-radius: 50%; background: #ffffff0a; }
@@ -2337,7 +2338,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .is-best .product-art { border-radius: 14px; }
 .is-best .product-title-row h3 { font-size: 16px; }
 .is-best .product-price { font-size: 21px; }
-.card-see { min-height: 38px; padding: 0 18px; position: absolute; z-index: 2; right: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid #ffffff80; border-radius: 999px; background: linear-gradient(160deg, #ffffff66, #ffffff24 45%, #ffffff40); box-shadow: inset 0 1px 2px #ffffffb3, inset 0 -3px 6px #ffffff2e, 0 3px 10px #00000014; color: #111111b3; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px) saturate(1.5); transition: transform .2s, background-color .2s, color .2s, border-color .2s; }
+.card-see { min-height: 38px; padding: 0 18px; position: absolute; z-index: 2; right: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid #ffffff80; border-radius: 999px; background: linear-gradient(160deg, #ffffffb3, #ffffff80 45%, #ffffff99); box-shadow: inset 0 1px 2px #ffffffb3, inset 0 -3px 6px #ffffff2e, 0 3px 10px #00000014; color: #111111b3; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: transform .2s, background-color .2s, color .2s, border-color .2s; }
 .product-card .product-art { cursor: pointer; }
 .card-see:is(:hover, :focus-visible) { border-color: #ffffff59; background: #0f0f11d9; box-shadow: inset 0 1px 2px #ffffff66, 0 6px 16px #00000047; color: #fff; transform: scale(1.06); }
 .card-see:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
@@ -3609,7 +3610,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   50% { transform: translate(-53%, -50%) rotate(-5deg); }
   64% { transform: translate(-47%, -50%) rotate(5deg); }
   78% { transform: translate(-50%, -50%) scale(1.06); }
-  92% { opacity: 1; transform: translate(-50%, -50%); }
+  95.5% { opacity: 1; transform: translate(-50%, -50%); }
   100% { opacity: 0; transform: translate(-60%, -50%) scale(.8); }
 }
 .winky-stage:has(.is-violin)::before { content: ""; position: absolute; inset: 0; background: radial-gradient(46% 60% at 50% 42%, #7da2ff4d, transparent 72%); pointer-events: none; }
@@ -3825,3 +3826,15 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   76% { opacity: 1; transform: translate(-40%, -50%) rotate(-4deg) skewX(-8deg); }
   96%, 100% { opacity: 1; transform: translate(calc(50vw + 30%), -50%) skewX(-14deg); }
 }
+/* «Modificar mis datos», en la cuenta */
+.account-edit { padding: 2px 18px 20px; display: grid; gap: 12px; }
+.account-edit > p { margin: 0; }
+.account-edit .phone-check, .account-edit .account-form { margin: 0; }
+.account-edit .account-form { padding: 6px 0 0; }
+.contact-row { padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e6e6ea; border-radius: 14px; background: #fafafb; }
+.contact-row > span { min-width: 0; display: grid; gap: 2px; }
+.contact-row small { color: #6b6b75; font-size: 13px; }
+.contact-row strong { overflow-wrap: anywhere; font-size: 16px; font-weight: 600; }
+.contact-row em { color: #128c4a; font-size: 14px; font-style: normal; font-weight: 600; }
+.contact-row button { min-height: 44px; padding: 0 16px; flex: none; border: 1px solid #d9d9df; border-radius: 999px; background: #fff; color: #8f0a1c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.account-edit .phone-check select { width: 100%; min-height: 48px; padding: 0 10px; border: 1px solid #c9d9d0; border-radius: 12px; background: #fff; font: inherit; }

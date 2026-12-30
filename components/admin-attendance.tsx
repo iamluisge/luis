@@ -9,6 +9,7 @@ import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, ne
 import { longDay } from "@/lib/calendar";
 import { shortDate } from "@/lib/orders";
 import { deviceId, prepareDevice } from "@/lib/store-device";
+import { keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Device = { id: string; name: string; added_at: string };
@@ -17,11 +18,11 @@ type Mine = { works: boolean; remote?: number | null; has_face: boolean; opens: 
 export default function AdminAttendance() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
-  const [mine, setMine] = useState<Mine | null>(null);
-  const [payroll, setPayroll] = useState<Payroll | null>(null);
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [here, setHere] = useState("");
-  const [network, setNetwork] = useState<StoreNetwork | null>(null);
+  const [mine, setMine] = useState<Mine | null>(() => recall<Mine>(staff.id, "asistencia") ?? null);
+  const [payroll, setPayroll] = useState<Payroll | null>(() => recall<Payroll>(staff.id, "nómina") ?? null);
+  const [devices, setDevices] = useState(() => recall<Device[]>(staff.id, "computadoras") ?? []);
+  const [here, setHere] = useState(() => recall<string>(staff.id, "este equipo") ?? "");
+  const [network, setNetwork] = useState<StoreNetwork | null>(() => recall<StoreNetwork>(staff.id, "red") ?? null);
   const [shorter, setShorter] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -31,10 +32,11 @@ export default function AdminAttendance() {
   const load = useCallback(async () => {
     if (!supabase) return;
     const device = await deviceId().catch((error) => { console.warn("No se pudo leer la llave de esta computadora.", error); return ""; });
-    const [own, all, allowed] = await Promise.all([
+    const [own, all, allowed, answer] = await Promise.all([
       supabase.rpc("my_attendance"),
       isAdmin ? supabase.rpc("admin_payroll", { p_starts: periodStart(storeToday()) }) : null,
       staff.isOwner ? supabase.rpc("owner_devices") : null,
+      fetch("/api/attendance", { cache: "no-store" }).then((response) => response.json()).catch(() => null) as Promise<{ network?: StoreNetwork } | null>,
     ]);
     const error = own.error ?? all?.error ?? allowed?.error;
     if (error) {
@@ -42,12 +44,16 @@ export default function AdminAttendance() {
       return setErrorMessage(needsDatabase(error) ? missingDatabase : "No se pudo cargar la asistencia. Recarga la página.");
     }
     setHere(device);
-    const answer = await fetch("/api/attendance", { cache: "no-store" }).then((response) => response.json()).catch(() => null) as { network?: StoreNetwork } | null;
     setNetwork(answer?.network ?? null);
     setDevices((allowed?.data ?? []) as Device[]);
     setMine(own.data as Mine);
     setPayroll(all ? all.data as Payroll : null);
-  }, [isAdmin, staff.isOwner, supabase]);
+    keep(staff.id, "asistencia", own.data);
+    keep(staff.id, "este equipo", device);
+    keep(staff.id, "red", answer?.network);
+    keep(staff.id, "nómina", all?.data ?? undefined);
+    keep(staff.id, "computadoras", allowed?.data ?? []);
+  }, [isAdmin, staff.id, staff.isOwner, supabase]);
 
   useEffect(() => void load(), [load]);
 
@@ -184,7 +190,7 @@ export default function AdminAttendance() {
           <h2>Mis últimos días</h2>
           {!mine.remote && <p>Horario: {mine.opens} a {mine.closes}, de lunes a viernes.</p>}
           <ul className="staff-list">
-            {mine.days.map((day) => <li key={day.day}><span><strong>{longDay(day.day)}</strong><small>{marksText(day) || day.note}</small>{faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span><span>{dayStates[day.state]}{day.worked > 0 && ` · ${hoursText(day.worked)}`}{day.missing > 0 && mine.remote && <small className="order-due">Faltó {hoursText(day.missing)}</small>}</span></li>)}
+            {mine.days.map((day) => <li key={day.day}><span><strong>{longDay(day.day)}</strong><small>{[marksText(day), day.note].filter(Boolean).join(" · ")}</small>{faultsText(day) && <small className="order-due">{faultsText(day)}</small>}</span><span>{dayStates[day.state]}{day.worked > 0 && ` · ${hoursText(day.worked)}`}{day.missing > 0 && mine.remote && <small className="order-due">Faltó {hoursText(day.missing)}</small>}</span></li>)}
             {mine.days.length === 0 && <li>Todavía no hay días registrados.</li>}
           </ul>
         </section>

@@ -12,6 +12,7 @@ import Greeting from "@/components/greeting";
 import ProductReviews from "@/components/product-reviews";
 import { Stars } from "@/components/stars";
 import ReturnPolicy from "@/components/return-policy";
+import ProductShelf, { ShelfCard } from "@/components/product-shelf";
 import { CategoryTiles, Diagonal, HomeBanner, PromoBar } from "@/components/store-home";
 import StoreFooter from "@/components/store-footer";
 import StoreMenu from "@/components/store-menu";
@@ -21,6 +22,7 @@ import RemoveButton from "@/components/remove-button";
 import Arriving from "@/components/arriving";
 import { RejectedPayment } from "@/components/my-orders";
 import UsedPayment from "@/components/used-payment";
+import { prepareArrival } from "@/components/use-winky-voice";
 import CartWinky from "@/components/cart-winky";
 import NewYear from "@/components/new-year";
 import OfferNews from "@/components/offer-news";
@@ -266,7 +268,8 @@ export default function Storefront() {
     },
   });
   // Lo que el cliente ya tiene apartado sigue contando como disponible para él.
-  const availableProducts = useMemo(() => catalog.map((product) => product.variants ? {
+  // El producto al que no le cambió nada sigue siendo el mismo objeto: su tarjeta no se redibuja.
+  const availableProducts = useMemo(() => catalog.map((product) => product.variants?.some((variant) => (available[variant.id ?? ""] ?? variant.stock) !== variant.stock) ? {
     ...product,
     variants: product.variants.map((variant) => ({ ...variant, stock: available[variant.id ?? ""] ?? variant.stock })),
   } : product), [available, catalog]);
@@ -466,7 +469,7 @@ export default function Storefront() {
   }, [quickViewOpened]);
 
   // En la tienda solo salen las categorías que tienen algún producto.
-  const shownCategories: CategoryFilter[] = ["Todo", ...categories.filter((category) => availableProducts.some((product) => product.category === category && activeSection.includes(product)))];
+  const shownCategories = useMemo<CategoryFilter[]>(() => ["Todo", ...categories.filter((category) => availableProducts.some((product) => product.category === category && activeSection.includes(product)))], [activeSection, availableProducts]);
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("es");
@@ -695,6 +698,9 @@ export default function Storefront() {
     setQuickViewProduct(product);
   }
 
+  const cardActions = useRef({ toggleFavorite, openFromPhoto, openQuickView, updateProductSelection });
+  cardActions.current = { toggleFavorite, openFromPhoto, openQuickView, updateProductSelection };
+
   function updateQuickViewSelection(selection: Partial<ProductSelection>) {
     if (!quickViewProduct || !quickViewSelection) return;
     updateProductSelection(quickViewProduct, { ...quickViewSelection, ...selection });
@@ -782,6 +788,12 @@ export default function Storefront() {
     setCartOpen(true);
   }
 
+  // Winky queda lista antes de que haga falta: al poner lo primero o al finalizar el pedido sale en ese momento.
+  const nextArrival = cartOpen && itemCount > 0 ? (hasSession ? "fiesta" : null) : quickViewOpened && itemCount === 0 ? "carrito" : null;
+  useEffect(() => {
+    if (nextArrival) prepareArrival(nextArrival).catch((error: unknown) => console.warn("No se pudo preparar a Winky.", error));
+  }, [nextArrival]);
+
   async function sendOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const supabase = getSupabaseBrowserClient();
@@ -825,7 +837,7 @@ export default function Storefront() {
   }
 
   // En la búsqueda por foto manda el parecido: no se ordena ni se filtra.
-  const shownProducts = photoSearchState === "idle" ? applyView(productsToDisplay, view, (product) => unitPrice(product, 1), t) : productsToDisplay;
+  const shownProducts = useMemo(() => photoSearchState === "idle" ? applyView(productsToDisplay, view, (product) => unitPrice(product, 1), t) : productsToDisplay, [photoSearchState, productsToDisplay, t, unitPrice, view]);
 
   // Como mucho dos, para que no tapen la foto.
   const badgesOf = (product: Product) => {
@@ -844,6 +856,15 @@ export default function Storefront() {
   const atHome = activeSection === storeSections[0] && !search && photoSearchState === "idle";
   const sectionBanner = search || photoSearchState !== "idle" ? undefined : bannerOf(activeSection, activeCategory);
   const bestSellers = availableProducts.filter((product) => product.badges?.includes("Más vendido")).slice(0, 5);
+
+  /** La tarjeta con todo lo que usa. Lo que hacen sus botones se busca en "cardActions" al pulsarlos, para que no dependa de cuándo se dibujó. */
+  const shelfCard = (product: Product, best = false) => (
+    <ShelfCard
+      key={product.id}
+      uses={[product, best, selectionByProduct[product.id], view.colors, favoriteProductIds.has(product.id), ratings[product.id], promotions, unitPrice, t, photoSearchState === "results" && exactPhotoMatches.includes(product.id)]}
+      draw={() => productCard(product, best)}
+    />
+  );
 
   /** "best": la tarjeta de «Lo más vendido», solo con la foto, el nombre y el precio. */
   function productCard(product: Product, best = false) {
@@ -864,7 +885,7 @@ export default function Storefront() {
         <div className="product-art" onClick={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           const see = event.currentTarget.querySelector<HTMLButtonElement>(".card-see");
-          if (see) openFromPhoto(product, options[0]?.kind, see);
+          if (see) cardActions.current.openFromPhoto(product, options[0]?.kind, see);
         }}>
           {productImage
             ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
@@ -878,11 +899,11 @@ export default function Storefront() {
             type="button"
             aria-label={t(favoriteProductIds.has(product.id) ? "Quitar {name} de favoritos" : "Añadir {name} a favoritos", { name: t(product.name) })}
             aria-pressed={favoriteProductIds.has(product.id)}
-            onClick={() => toggleFavorite(product.id)}
+            onClick={() => cardActions.current.toggleFavorite(product.id)}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
-          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => openFromPhoto(product, options[0]?.kind, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
+          <button className="card-see" type="button" aria-label={t("Ver {name}", { name: t(product.name) })} onClick={(event) => cardActions.current.openFromPhoto(product, options[0]?.kind, event.currentTarget)}>{t("Ver")} <Diagonal /></button>
         </div>
         <div className="product-info">
           <div className="product-title-row"><h3>{t(product.name)}</h3></div>
@@ -894,13 +915,13 @@ export default function Storefront() {
           {!best && options.length > 0 && (
             <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
               {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
-                <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => updateProductSelection(product, { [kind]: name })}>
+                <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => cardActions.current.updateProductSelection(product, { [kind]: name })}>
                   {kind === "color"
                     ? <ColorCircle name={name} photo={photo.url} swatch={photo.swatch} />
                     : <span className="design-sample"><Image src={photo.url} alt="" width={48} height={48} /></span>}
                 </button>
               ))}
-              {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
+              {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => cardActions.current.openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
             </div>
           )}
         </div>
@@ -1037,7 +1058,7 @@ export default function Storefront() {
                 <h2 id="best-title"><span aria-hidden="true">🔥</span> {t("Lo más vendido")}</h2>
                 <button className="home-see-all" type="button" onClick={() => { setView({ ...initialView, sort: "Más vendidos" }); document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }); }}>{t("Ver todo")} <Diagonal /></button>
               </header>
-              <div className="product-grid is-best">{bestSellers.map((product) => productCard(product, true))}</div>
+              <div className="product-grid is-best">{bestSellers.map((product) => shelfCard(product, true))}</div>
             </section>
           )}
         </>
@@ -1098,9 +1119,7 @@ export default function Storefront() {
             <button type="button" onClick={clearPhotoSearch}>{t("Ver todos los artículos")}</button>
           </div>
         ) : shownProducts.length > 0 ? (
-          <div className={`product-grid${columns === 3 ? " is-large" : ""}`}>
-            {shownProducts.map((product) => productCard(product))}
-          </div>
+          <ProductShelf className={`product-grid${columns === 3 ? " is-large" : ""}`} items={shownProducts} view={JSON.stringify([activeSection.name, activeCategory, search, photoPreview, view])} draw={(product) => shelfCard(product)} />
         ) : photoSearchState === "searching" ? null : publishedProducts === null ? <p>{t("Cargando…")}</p> : (
           <div className="empty-search"><strong>{t(visibleProducts.length > 0 ? "Ningún artículo cumple esos filtros" : search.trim() ? "No encontramos ese producto" : "Pronto tendremos artículos aquí")}</strong><button type="button" onClick={() => chooseSection(storeSections[0])}>{t("Ver todos")}</button></div>
         )}

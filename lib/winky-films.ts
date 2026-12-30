@@ -1,8 +1,8 @@
 /** Winky con movimiento de verdad: cuadros de un video, en filas de ocho, en public/winky/<nombre>.webp. */
-type Film = { width: number; height: number; count: number; /** Lo que dura una pasada. */ ms: number; /** Al terminar va y viene desde este cuadro; sin él, el final empata con el principio. */ from?: number; /** Cuánto abre la boca en cada cuadro, de 0 a 9. */ mouth?: string };
+type Film = { width: number; height: number; count: number; /** Lo que dura una pasada. */ ms: number; /** Al terminar va y viene desde este cuadro; sin él, el final empata con el principio. */ from?: number; /** Cuánto abre la boca en cada cuadro, de 0 a 9. */ mouth?: string; /** Los cuadros en que está parpadeando: con ellos no se busca la boca, o se quedaría con los ojos pegados. */ blinks?: number[] };
 export const films = {
   reposo: { width: 280, height: 264, count: 40, ms: 4458 },
-  habla: { width: 280, height: 264, count: 64, ms: 4458, from: 0, mouth: "6797257764459960034321230670460344586754014226800322123222399764" },
+  habla: { width: 280, height: 264, count: 64, ms: 4458, from: 0, mouth: "6797257764459960034321230670460344586754014226800322123222399764", blinks: [12, 13, 14, 15, 36, 37, 38, 39] },
   moto: { width: 400, height: 318, count: 64, ms: 4458, from: 0, mouth: "1114892320122068812355442102334652100699323232339963333321335322" },
 } satisfies Record<string, Film>;
 export type FilmName = keyof typeof films;
