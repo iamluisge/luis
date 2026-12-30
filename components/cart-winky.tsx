@@ -9,27 +9,33 @@ import { arrivalMs } from "@/lib/winky-arrivals";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { emptyCartLine, nextTurn } from "@/lib/winky-cart";
 
-/** Cada cuánto llora por el carrito vacío. */
-const sadEveryMs = 5 * 60_000;
-/** Desde cuándo está sin poner nada, y la última vez que se vio la página abierta. Vive en la pestaña: volver a cargar la tienda, o tocar el logo, no empieza la cuenta de nuevo. */
+/** Cuánto espera con el carrito vacío para llorar la primera vez, y cada cuánto después. */
+const firstMs = 2 * 60_000;
+const againMs = 5 * 60_000;
+/** Desde cuándo está sin poner nada, la última vez que se vio la página abierta y si Winky ya salió. Vive en la pestaña: volver a cargar la tienda, o tocar el logo, no empieza la cuenta de nuevo. */
 const sinceKey = "winkel-carrito-vacio";
-function emptySince() {
+function isTime() {
   const now = Date.now();
-  const [since, last] = (window.sessionStorage.getItem(sinceKey) ?? "").split(",").map(Number);
+  const [since, last, came] = (window.sessionStorage.getItem(sinceKey) ?? "").split(",").map(Number);
   // Si cerró la página y volvió mucho después, es otra visita.
-  const start = since && last && now - last < sadEveryMs ? since : now;
-  window.sessionStorage.setItem(sinceKey, `${start},${now}`);
-  return start;
+  const same = Boolean(since && last && now - last < againMs);
+  const start = same ? since : now;
+  window.sessionStorage.setItem(sinceKey, `${start},${now},${same && came ? 1 : 0}`);
+  return now - start >= (same && came ? againMs : firstMs);
+}
+/** La cuenta empieza otra vez. "came": Winky ya salió, y la próxima tarda más. */
+function restart(came = Boolean(Number((window.sessionStorage.getItem(sinceKey) ?? "").split(",")[2]))) {
+  window.sessionStorage.setItem(sinceKey, `${Date.now()},${Date.now()},${came ? 1 : 0}`);
 }
 
-/** Winky y el carrito: toca el violín, callada, a quien lleva cinco minutos sin poner nada, y al terminar le habla en su cuadro; y cuando pone lo primero, pasa volando en su carrito. */
-export default function CartWinky({ waiting, filled, hidden, firstAdds, language, t, onShop }: {
-  /** Con la sesión abierta, sin nada en el carrito y sin haber pedido en esta visita. */
+/** Winky y el carrito: toca el violín, callada, a quien lleva dos minutos sin poner nada, y después cada cinco, y al terminar le habla en su cuadro; y cuando pone lo primero, pasa volando en su carrito. */
+export default function CartWinky({ waiting, filled, bought, firstAdds, language, t, onShop }: {
+  /** Sin nada en el carrito. */
   waiting: boolean;
-  /** Ya puso algo, o ya pidió: la cuenta empieza otra vez si se queda vacío. */
+  /** Ya puso algo: la cuenta empieza otra vez si se queda vacío. */
   filled: boolean;
-  /** Hay algo abierto encima de la tienda: espera a que lo cierre. */
-  hidden: boolean;
+  /** Acaba de hacer un pedido: Winky le da los cinco minutos, no los dos. */
+  bought: boolean;
   /** Cuántas veces ha puesto lo primero en un carrito vacío desde que abrió la página. */
   firstAdds: number;
   language: Language;
@@ -43,34 +49,34 @@ export default function CartWinky({ waiting, filled, hidden, firstAdds, language
   /** Terminó de hablar, o no se pudo oír: ya salen los botones. */
   const [told, setTold] = useState(false);
   const { talking, say, hush, audible } = useWinkyVoice(true);
-  const hiddenRef = useRef(hidden);
-  hiddenRef.current = hidden;
 
-  useEffect(() => { if (filled) window.sessionStorage.removeItem(sinceKey); }, [filled]);
+  useEffect(() => { if (filled) return () => restart(); }, [filled]);
+  useEffect(() => { if (bought) restart(true); }, [bought]);
   useEffect(() => {
     const { data } = getSupabaseBrowserClient()?.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") window.sessionStorage.removeItem(sinceKey); }) ?? {};
     return () => data?.subscription.unsubscribe();
   }, []);
 
-  // Cuenta desde que está dentro, aunque mire otra pestaña; si se cumple mientras no está mirando, sale cuando vuelve. Al cerrar el mensaje empieza otra vez.
+  // Cuenta desde que está dentro, aunque mire otra pestaña; si se cumple mientras no está mirando, sale cuando vuelve. No importa qué tenga abierto en la tienda; solo espera si está escribiendo en su cuenta. Al cerrar el mensaje empieza otra vez.
   useEffect(() => {
     if (!waiting || sad) return;
     const timer = window.setInterval(() => {
-      const waited = Date.now() - emptySince();
-      if (waited < sadEveryMs || document.visibilityState !== "visible" || hiddenRef.current || document.querySelector(".winky-stage, .greeting, .staff-dialog")) return;
+      if (!isTime() || document.visibilityState !== "visible" || document.querySelector(".winky-stage, .greeting, .staff-dialog, .account-drawer :is(input, select, textarea):focus")) return;
       window.clearInterval(timer);
-      window.sessionStorage.removeItem(sinceKey);
+      restart(true);
       setSeen(false);
       setTold(false);
       setSad(nextTurn());
     }, 1000);
     return () => window.clearInterval(timer);
   }, [sad, waiting]);
+  // Los cinco minutos se cuentan desde que se va, no desde que llegó.
+  useEffect(() => { if (sad) return () => restart(true); }, [sad]);
 
   useEffect(() => {
     if (!sad) return;
     let active = true;
-    arriveAndTalk({ arrival: "violin", voice: () => fetchVoice({ cart: "empty", turn: sad, language }), active: () => active, audible, say, show: () => setSeen(true) })
+    arriveAndTalk({ arrival: "violin", patience: 20_000, voice: () => fetchVoice({ cart: "empty", turn: sad, language }), active: () => active, audible, say, show: () => setSeen(true) })
       .catch((error: unknown) => console.warn("No se pudo oír a Winky.", error)).finally(() => { if (active) setTold(true); });
     return () => { active = false; hush(); };
   }, [audible, hush, language, sad, say]);

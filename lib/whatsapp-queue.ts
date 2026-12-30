@@ -2,10 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendWhatsApp } from "@/lib/whaticket";
 
 /** Solo en el servidor. Los avisos salen uno cada 2 minutos, y las ubicaciones, 5 cada 5 minutos: la base de datos lleva la cuenta y el turno. */
-type Kind = "due" | "route" | "inactive" | "price" | "location";
+type Kind = "due" | "route" | "inactive" | "price" | "location" | "cancelled" | "reactivated";
 export type QueuedMessage = { kind: Kind; order_id?: string; customer_id?: string; phone: string; name: string; body: string; variables: string[]; queued_by?: string };
 type Claimed = { id: number; kind: Kind; phone: string; name: string; body: string; variables: string[] };
-const campaigns: Record<Kind, string> = { due: "Apartados por vencer", route: "Rutas de hoy", inactive: "Clientes sin comprar", price: "Cambios de precio", location: "Ubicaciones para entrega" };
+const campaigns: Record<Kind, string> = { due: "Apartados por vencer", route: "Rutas de hoy", inactive: "Clientes sin comprar", price: "Cambios de precio", location: "Ubicaciones para entrega", cancelled: "Códigos cancelados", reactivated: "Códigos reactivados" };
 
 /** Los pone en fila y devuelve cuántos entraron; quien ya estaba en ella no se repite. "client" usa la clave de servicio. */
 export async function queueWhatsApp(client: SupabaseClient, messages: QueuedMessage[]) {

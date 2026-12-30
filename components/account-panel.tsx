@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import type { User } from "@supabase/supabase-js";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, isMyPassword, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
-import CodeCancelled, { type CancelledCode } from "@/components/code-cancelled";
 import CustomerFields, { AddressFields, Must, type MissingField } from "@/components/customer-fields";
 import MyOrders from "@/components/my-orders";
 import { MyReviews } from "@/components/product-reviews";
@@ -40,6 +39,8 @@ type AccountPanelProps = {
   onOpen: () => void;
   /** La cuenta acaba de recibir su código de cliente. */
   onActivated: () => void;
+  /** Entró con el código de cliente cancelado: la tienda se cierra para esa cuenta. */
+  onCancelled: () => void;
   /** Solo si hay artículos en el carrito. */
   onBackToCart?: () => void;
   t: Translate;
@@ -127,10 +128,9 @@ function showCamera(camera: HTMLElement | null) {
   camera.closest(".account-drawer")?.scrollTo({ top: 0 });
 }
 
-export default function AccountPanel({ open, onClose, onOpen, onActivated, onBackToCart, t }: AccountPanelProps) {
+export default function AccountPanel({ open, onClose, onOpen, onActivated, onCancelled, onBackToCart, t }: AccountPanelProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [cancelledCode, setCancelledCode] = useState<CancelledCode | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
   const [editing, setEditing] = useState(false);
   /** Ya entró con su código, pero le faltan estos datos. */
@@ -213,15 +213,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
 
     let active = true;
     const loadProfile = async (accountId: string) => {
-      // Con el código de cliente cancelado no se puede tener la sesión abierta.
       const { data: codeStatus, error: codeError } = await supabase.rpc("my_code_status");
       if (codeError) console.error("No se pudo comprobar el código del cliente.", codeError);
       if (codeStatus === "cancelled" || codeStatus === "permanent") {
-        const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
-        if (signOutError) console.error("No se pudo cerrar la sesión del código cancelado.", signOutError);
-        if (!active) return;
-        setNotice("");
-        setCancelledCode(codeStatus);
+        if (active) onCancelled();
         return;
       }
       const { data, error } = await supabase
@@ -286,7 +281,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
       active = false;
       subscription.subscription.unsubscribe();
     };
-  }, [onClose, onOpen, supabase]);
+  }, [onCancelled, onClose, onOpen, supabase]);
 
   useEffect(() => {
     if (!open) return;
@@ -318,8 +313,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
     router.replace("/admin");
   }, [choosingPassword, isStaff, open, router]);
 
-  const cancelledNotice = cancelledCode && <CodeCancelled status={cancelledCode} t={t} onClose={() => setCancelledCode(null)} />;
-  if (!open) return cancelledNotice;
+  if (!open) return null;
 
   function showError(message: string) {
     setNotice("");
@@ -949,7 +943,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onBac
         {notice && !(user && !choosingPassword && profile && !isStaff) && <p className="account-message account-success" role="status">{t(notice)}</p>}
         </div>
       </aside>
-      {cancelledNotice}
     </div>
   );
 }

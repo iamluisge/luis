@@ -172,9 +172,9 @@ async function sounding(before: string) {
  * Si al llegar al centro no ha terminado de hablar, se queda ahí hasta que termine, y solo entonces sale el cuadro. Si aún no se puede oír nada, llega callada.
  * "soon": responde a algo que el cliente acaba de hacer, y sale en el momento; debe estar preparada con `prepareArrival`. Si la conexión no dio tiempo, sale igual.
  */
-export async function arrive({ arrival, soon = false, active, audible, say, show }: { arrival: Arrival; soon?: boolean; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
+export async function arrive({ arrival, soon = false, patience, active, audible, say, show }: { arrival: Arrival; soon?: boolean; /** Cuánto espera como máximo a que termine la bienvenida. */ patience?: number; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
   const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
-  await Promise.all([afterGreeting(active, soon), soon ? null : drawingReady()]);
+  await Promise.all([afterGreeting(active, soon, patience), soon ? null : drawingReady()]);
   await whenVisible();
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(soon ? 700 : 5000).then(() => null)]), Promise.race([audible().then(() => true), wait(soon ? 150 : 600).then(() => false)])]);
   // Con una pregunta u otro aviso abierto espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.

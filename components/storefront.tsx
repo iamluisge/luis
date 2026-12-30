@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import Image from "next/image";
 import { categories, products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
 import AccountPanel from "@/components/account-panel";
+import CancelledGate from "@/components/cancelled-gate";
 import CartBenefits from "@/components/cart-benefits";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
 import DrawerHero, { DrawerPicks } from "@/components/drawer-hero";
@@ -181,6 +182,17 @@ const orderErrors: Record<string, string> = {
 const orderErrorText = (message: string) =>
   orderErrors[Object.keys(orderErrors).find((code) => message.includes(code)) ?? ""] ?? "No pudimos guardar los cambios. Inténtalo otra vez.";
 
+/** El producto al que no le cambió nada sigue siendo el mismo objeto, y su tarjeta no se redibuja. */
+function sameProducts(current: Product[] | null, next: Product[]) {
+  if (!current) return next;
+  const before = new Map(current.map((product) => [product.id, product]));
+  const kept = next.map((product) => {
+    const old = before.get(product.id);
+    return old && JSON.stringify(old) === JSON.stringify(product) ? old : product;
+  });
+  return kept.length === current.length && kept.every((product, index) => product === current[index]) ? current : kept;
+}
+
 export default function Storefront() {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("Todo");
   const [activeSection, setActiveSection] = useState(storeSections[0]);
@@ -277,14 +289,15 @@ export default function Storefront() {
 
   useEffect(() => {
     let active = true;
-    async function loadPublishedProducts() {
+    /** "fresh": recién sacada de la base de datos. Si no, la última copia, que llega al instante. Devuelve si hace falta pedir la de ahora. */
+    async function loadPublishedProducts(fresh: boolean) {
       try {
-        const response = await fetch("/api/inventory/products", { cache: "no-store" });
+        const response = await (fresh ? fetch(`/api/store-catalog?ahora=${Date.now()}`, { cache: "no-store" }) : fetch("/api/store-catalog"));
         const result: unknown = await response.json();
         if (!response.ok || !isRecord(result) || !Array.isArray(result.products)) {
           console.warn("No se pudieron cargar los productos publicados.", result);
-          if (active) setPublishedProducts((current) => current ?? []);
-          return;
+          if (active && fresh) setPublishedProducts((current) => current ?? []);
+          return true;
         }
         const validCategories = new Set<string>(categories);
         const dynamicProducts = result.products.flatMap((item): Product[] => {
@@ -363,14 +376,17 @@ export default function Storefront() {
             photos,
           }];
         });
-        if (active) setPublishedProducts(dynamicProducts);
+        if (active) setPublishedProducts((current) => sameProducts(current, dynamicProducts));
+        return Number(response.headers.get("age") ?? 0) > 20 || dynamicProducts.length === 0;
       } catch (error) {
         console.error("Falló la carga de los productos publicados.", error);
-        if (active) setPublishedProducts((current) => current ?? []);
+        if (active && fresh) setPublishedProducts((current) => current ?? []);
+        return true;
       }
     }
 
-    void loadPublishedProducts();
+    if (catalogVersion > 0) void loadPublishedProducts(true);
+    else void loadPublishedProducts(false).then((old) => { if (old && active) void loadPublishedProducts(true); });
     return () => { active = false; };
   }, [catalogVersion]);
 
@@ -510,6 +526,24 @@ export default function Storefront() {
     setCustomerCode(accountCode);
     setSignedIn(hasSession);
   }, [accountCode, hasSession]);
+  // Con el código cancelado no se puede hacer nada en la tienda: solo queda el cuadro de la alerta.
+  const [codeCancelled, setCodeCancelled] = useState(false);
+  const closeStore = useCallback(() => {
+    setCodeCancelled(true);
+    setAccountOpen(false);
+    setCartOpen(false);
+    setFavoritesOpen(false);
+  }, []);
+  useEffect(() => {
+    if (!accountCode || codeCancelled) return;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      const { data } = await getSupabaseBrowserClient()!.rpc("my_code_status");
+      if (data === "cancelled" || data === "permanent") closeStore();
+    };
+    const timer = window.setInterval(() => void look(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [accountCode, closeStore, codeCancelled]);
   const loadStockAlerts = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_stock_alerts");
     if (error) console.error("No se pudieron cargar los avisos de disponibilidad.", error);
@@ -934,6 +968,8 @@ export default function Storefront() {
     t("En productos sin oferta"),
   ];
 
+  if (codeCancelled) return <CancelledGate onEnter={() => window.location.replace("/")} t={t} />;
+
   return (
     <main>
       <PromoBar texts={promoTexts} />
@@ -1312,7 +1348,7 @@ export default function Storefront() {
         </div>
       )}
 
-      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
+      <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onCancelled={closeStore} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} picks={picks} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
@@ -1332,7 +1368,7 @@ export default function Storefront() {
       />
       {hasSession && <NewYear hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onDone={endNewYear} t={t} />}
       {customerCode && newYearDone && <OfferNews key={`ofertas-${customerCode}`} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onSee={() => { chooseSection(storeSections.find((section) => section.name === "Ofertas")!); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} t={t} />}
-      <CartWinky waiting={hasSession && (customerCode ? cartLoaded : !pricesLoading) && itemCount === 0 && !justBought} filled={itemCount > 0 || justBought} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} firstAdds={firstAdds} language={language} t={t} onShop={() => { chooseSection(storeSections[0]); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} />
+      <CartWinky waiting={(customerCode ? cartLoaded : !pricesLoading) && itemCount === 0} filled={itemCount > 0} bought={justBought} firstAdds={firstAdds} language={language} t={t} onShop={() => { setFavoritesOpen(false); setCartOpen(false); setAccountOpen(false); setQuickViewProduct(null); chooseSection(storeSections[0]); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} />
       {placedOrder && <OrderSent key={placedOrder.number} order={placedOrder.number} total={formatPrice(placedOrder.total)} arrives={placedOrder.date ? longDay(placedOrder.date, language) : ""} inReview={placedOrder.inReview} language={language} onClose={closeCart} onOrders={() => { closeCart(); openAccount(); }} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">

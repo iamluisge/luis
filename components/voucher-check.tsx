@@ -5,7 +5,7 @@ import { money, shortDate } from "@/lib/orders";
 import { bankAccountColumns, voucherBucket, type BankAccount, type CheckedVoucher, type VoucherReading } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Match = { id: string; status: "submitted" | "approved" | "rejected"; amount: number; created_at: string; reference: string | null; same_photo?: boolean | null; order_number: number; customer: string; customer_code: string };
+type Match = { id: string; status: "submitted" | "approved" | "rejected"; amount: number; created_at: string; reference: string | null; same_photo?: boolean | null; /** Vacío: fue para activar un código. */ order_number: number | null; customer: string; customer_code: string };
 const matchStates = { submitted: "sin revisar", approved: "ya confirmado", rejected: "rechazado" };
 const digits = (value: string) => value.replace(/\D/g, "");
 
@@ -119,7 +119,7 @@ export default function VoucherCheck({ path, paymentId, expected, saved, readOnl
       {matches && matches.length > 0 && (
         <div className="voucher-alert" role="alert">
           <strong>{used ? "⚠ Posible estafa: este comprobante ya se confirmó" : "⚠ Este comprobante ya fue enviado antes"}</strong>
-          <ul>{matches.map((match) => <li key={match.id}>Lo envió <b>{match.customer}</b> ({match.customer_code}) en el pedido N.º {match.order_number}, el {shortDate(match.created_at)}, por {money(Number(match.amount))} · {matchStates[match.status]}</li>)}</ul>
+          <ul>{matches.map((match) => <li key={match.id}>Lo envió <b>{match.customer}</b> ({match.customer_code}) {match.order_number ? `en el pedido N.º ${match.order_number}` : "para activar su código"}, el {shortDate(match.created_at)}, por {money(Number(match.amount))} · {matchStates[match.status]}</li>)}</ul>
           {used && <p>No se puede confirmar dos veces el mismo depósito.</p>}
           {/* La lectura puede confundir la referencia con otro número que se repite. */}
           {used && !samePhoto && <button className="staff-button is-light" type="button" onClick={() => setReference("")}>Comparé las dos fotos: es otro depósito</button>}

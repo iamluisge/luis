@@ -29,7 +29,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import type { ServerCart } from "@/lib/use-cart";
 import { tierFor, wholesaleMinimum } from "@/lib/use-customer-prices";
 
-type Customer = { id: string; code: string; first_name: string; last_name: string | null; phone: string | null; province: string | null; municipality: string | null; sector: string | null; address: string | null; needs_data: boolean; is_active: boolean; permanently_cancelled: boolean; price_type: "wholesale" | "retail" | null };
+type Customer = { id: string; code: string; first_name: string; last_name: string | null; phone: string | null; province: string | null; municipality: string | null; sector: string | null; address: string | null; needs_data: boolean; is_active: boolean; cancel_reason: string | null; permanently_cancelled: boolean; price_type: "wholesale" | "retail" | null };
 type Variant = { id: string; color: string; design: string; size: string; stock: number };
 type Photo = { product_id: string; color: string; storage_path: string; sort_order: number };
 type Product = { id: string; name: string; retail_price: number; offer_price: number | null; offer_kind: OfferKind; offer_starts_at: string | null; offer_ends_at: string | null; inventory_variants: Variant[]; inventory_variant_images: Photo[] };
@@ -39,7 +39,7 @@ const optionOf = (variant: Variant) => [variant.color, variant.design, variant.s
 const priceTypes = { wholesale: "Mayorista", retail: "Detalle", none: "Por definir" };
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
-const customerColumns = "id, code, first_name, last_name, phone, province, municipality, sector, address, needs_data, is_active, permanently_cancelled, price_type";
+const customerColumns = "id, code, first_name, last_name, phone, province, municipality, sector, address, needs_data, is_active, cancel_reason, permanently_cancelled, price_type";
 const nameOf = (customer: Customer) => [customer.first_name, customer.last_name].filter(Boolean).join(" ");
 const spanish = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
 
@@ -435,7 +435,7 @@ export default function AdminNewOrder() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
-      {blocked && <CodeCancelled status={blocked.permanently_cancelled ? "permanent" : "cancelled"} customer={`${nameOf(blocked)} · ${blocked.code}`} t={spanish} onClose={() => setBlocked(null)} />}
+      {blocked && <CodeCancelled status={blocked.permanently_cancelled ? "permanent" : "cancelled"} customer={`${nameOf(blocked)} · ${blocked.code}`} reason={blocked.cancel_reason} onClose={() => setBlocked(null)} />}
       {!customer ? (
         <>
         <section className="staff-card">

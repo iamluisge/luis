@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { CodeDepositList, type CodeDeposit } from "@/components/code-deposits";
 import { DeliveryDepositList, type DeliveryDeposit } from "@/components/delivery-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
 import { askOrderNotices } from "@/lib/ask-notices";
@@ -49,6 +50,8 @@ export default function AdminPayments() {
   const [credits, setCredits] = useState<Credit[] | null>(null);
   /** Lo que los delivery depositaron del efectivo que cobraron. */
   const [deposits, setDeposits] = useState<DeliveryDeposit[]>([]);
+  /** Lo que depositaron los clientes para activar su código. */
+  const [codes, setCodes] = useState<CodeDeposit[]>([]);
   const [open, setOpen] = useState<Payment | null>(null);
   const [notice, setNotice] = useState("");
   const [rejected, setRejected] = useState<{ phone: string | null; text: string } | null>(null);
@@ -63,11 +66,12 @@ export default function AdminPayments() {
   const load = useCallback(async (isCurrent: () => boolean = () => true) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !isAdmin) return;
-    const [{ data, error }, slips] = await Promise.all([
+    const [{ data, error }, slips, paidCodes] = await Promise.all([
       tab === "credits"
         ? supabase.rpc("admin_credits", { p_search: search })
         : supabase.rpc("admin_payments", { p_state: tab, p_source: source || null, p_search: search, p_limit: limit }),
       tab === "credits" ? null : supabase.rpc("admin_delivery_deposits", { p_state: tab, p_search: search }),
+      tab === "credits" ? null : supabase.rpc("admin_code_deposits", { p_state: tab, p_search: search }),
     ]);
     if (!isCurrent()) return;
     if (error) {
@@ -80,6 +84,8 @@ export default function AdminPayments() {
       setPayments(data as typeof payments);
       if (slips?.error) console.error("No se pudieron cargar los depósitos de los delivery.", slips.error);
       setDeposits(!slips || slips.error ? [] : slips.data as DeliveryDeposit[]);
+      if (paidCodes?.error) console.error("No se pudieron cargar los depósitos para activar códigos.", paidCodes.error);
+      setCodes(!paidCodes || paidCodes.error ? [] : paidCodes.data as CodeDeposit[]);
     }
   }, [isAdmin, limit, search, source, tab]);
   useEffect(() => {
@@ -96,6 +102,7 @@ export default function AdminPayments() {
     setPayments(null);
     setCredits(null);
     setDeposits([]);
+    setCodes([]);
     setNotice("");
     setRejected(null);
   }
@@ -120,6 +127,13 @@ export default function AdminPayments() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {rejected && <p className="staff-card">El cliente verá el motivo en la página web y tiene 24 horas para enviar otro comprobante.{rejected.phone && <> <a href={`https://wa.me/1${rejected.phone}?text=${encodeURIComponent(rejected.text)}`} target="_blank" rel="noreferrer">Avisarle por WhatsApp</a></>}</p>}
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
+      {tab !== "credits" && codes.length > 0 && (
+        <section className="staff-card">
+          <h2>Depósitos para activar códigos ({codes.length})</h2>
+          <p>Es lo que pagan los clientes con el código cancelado. Al confirmarlo, el código se activa y se le avisa por WhatsApp.</p>
+          <CodeDepositList deposits={codes} onChanged={(message) => { setNotice(message); setRejected(null); window.dispatchEvent(new Event("winkel-orders")); void load(); }} />
+        </section>
+      )}
       {tab !== "credits" && deposits.length > 0 && (
         <section className="staff-card">
           <h2>Depósitos de los delivery ({deposits.length})</h2>
@@ -128,7 +142,7 @@ export default function AdminPayments() {
         </section>
       )}
       <section className="staff-card">
-        {tab !== "credits" && deposits.length > 0 && <h2>Pagos de los clientes</h2>}
+        {tab !== "credits" && deposits.length + codes.length > 0 && <h2>Pagos de los clientes</h2>}
         <div className="payment-filters">
           <label className="staff-field">Buscar<input type="search" autoComplete="off" placeholder={tab === "credits" ? "Nombre, código o teléfono" : "Cliente, código, pedido o referencia"} value={text} onChange={(event) => setText(event.target.value)} /></label>
           {tab !== "credits" && <label className="staff-field">Pedidos hechos en<select value={source} onChange={(event) => { setSource(event.target.value); setLimit(pageSize); }}><option value="">Todos</option><option value="web">Página web</option><option value="store">Sistema interno</option></select></label>}

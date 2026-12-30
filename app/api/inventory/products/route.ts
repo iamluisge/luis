@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { categories, type Category } from "@/app/data/products";
-import type { OfferKind } from "@/lib/offers";
+import { publicCatalog, readAll, readProducts } from "@/lib/public-catalog";
 import { checkUploaded, repeatedText } from "@/lib/product-prints";
 import { isSeason } from "@/lib/seasons";
 import { isGender } from "@/lib/store-sections";
@@ -20,126 +20,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function readAll<Row, Failure>(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: Failure | null }>) {
-  const rows: Row[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await page(from, from + 999);
-    if (error || !data) return { data: null, error };
-    rows.push(...data);
-    if (data.length < 1000) return { data: rows, error: null };
-  }
-}
-
 export async function GET(request: NextRequest) {
   const token = getAccessToken(request);
+  if (!token) {
+    const catalog = await publicCatalog();
+    return catalog ? NextResponse.json({ products: catalog.products }) : jsonError("No se pudo cargar el inventario.", 500);
+  }
   const client = getSupabaseClient(token);
   if (!client) return jsonError("Falta configurar Supabase.", 503);
 
-  let admin = false;
-  if (token) {
-    try {
-      admin = await isAdmin(client, token);
-    } catch {
-      return jsonError("No se pudo validar tu cuenta.", 500);
-    }
-    if (!admin) return jsonError("Solo una administradora puede ver el inventario.", 403);
-  }
-
-  // Todo a la vez: en fila tardaba el triple. Supabase entrega como máximo 1000 filas por consulta.
-  const [{ data, error }, { data: marks, error: marksError }, { data: genders, error: gendersError }, costsResult, seasonsResult] = await Promise.all([readAll((from, to) => client
-    .from("inventory_products")
-    .select("id, name, description, category, retail_price, is_listed, web_wanted, needs_data, created_at, inventory_variants(id, color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
-    .order("created_at", { ascending: false })
-    .order("name")
-    .order("id")
-    .order("sort_order", { foreignTable: "inventory_variant_images", ascending: true })
-    .range(from, to)),
-  client.rpc("product_marks"),
-  client.rpc("product_genders"),
-  admin ? readAll((from, to) => client
-    .from("inventory_product_costs")
-    .select("product_id, cost_price, supplier_id, suppliers(name)")
-    .order("product_id")
-    .range(from, to)
-    .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>()) : null,
-  admin ? client.rpc("product_seasons") : null]);
-  if (error) {
-    if (!token && error.code === "PGRST205") {
-      console.warn("El catálogo dinámico no está disponible; se mostrarán los productos de ejemplo.", error);
-      return NextResponse.json({ products: [] });
-    }
-    console.error("No se pudo cargar el inventario.", error);
+  // El permiso se comprueba a la vez que se carga, para no esperar dos veces. A quien no es administrador no se le entrega nada, y la base de datos tampoco le da los costos.
+  const [admin, { products, error, genders, offers }, { data: costs, error: costsError }, { data: seasons, error: seasonsError }] = await Promise.all([
+    isAdmin(client, token).catch(() => null),
+    readProducts(client),
+    readAll((from, to) => client
+      .from("inventory_product_costs")
+      .select("product_id, cost_price, supplier_id, suppliers(name)")
+      .order("product_id")
+      .range(from, to)
+      .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>()),
+    client.rpc("product_seasons"),
+  ]);
+  if (admin === null) return jsonError("No se pudo validar tu cuenta.", 500);
+  if (!admin) return jsonError("Solo una administradora puede ver el inventario.", 403);
+  if (error || costsError || !costs) {
+    console.error("No se pudo cargar el inventario.", error ?? costsError);
     return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
   }
-
-  const productsWithImages = (data ?? []).map((product) => ({
-    ...product,
-    photos: (product.inventory_variant_images ?? []).map((image) => ({
-      color: image.color,
-      url: client.storage.from("product-images").getPublicUrl(image.storage_path).data.publicUrl,
-      sort_order: image.sort_order,
-      // El color leído al subir la foto va al final de su nombre: ...-e3d5b8.jpg
-      swatch: image.storage_path.match(/-([0-9a-f]{6})\.\w+$/)?.[1].replace(/^/, "#"),
+  if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
+  const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
+  return NextResponse.json({
+    hiddenSeasons: seasons?.hidden ?? [],
+    products: products.map((product) => ({
+      ...product,
+      cost_price: costByProduct.get(product.id)?.cost_price ?? null,
+      gender: genders?.[product.id] ?? null,
+      season: seasons?.products?.[product.id] ?? null,
+      offer_price: offers[product.id]?.price ?? null,
+      supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
+      supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
     })),
-  }));
-
-  // Sin estas marcas la tienda funciona igual, solo que sin "Nuevo", "Reservado" ni ofertas.
-  if (marksError) console.error("No se pudo saber qué productos son nuevos, están reservados o en oferta.", marksError);
-  const offers: Record<string, { price: number; kind: OfferKind; ends_at: string | null }> = marks?.offers ?? {};
-
-  // Sin el género la tienda usa el de la categoría (Ropa de mujer, Ropa de hombre…).
-  if (gendersError) console.error("No se pudo cargar el género de los productos.", gendersError);
-
-  if (admin) {
-    const { data: costs, error: costsError } = costsResult!;
-    if (costsError || !costs) {
-      console.error("No se pudieron cargar los costos y suplidores.", costsError);
-      return jsonError("No se pudo cargar el inventario. Verifica que la migración esté aplicada.", 500);
-    }
-    const { data: seasons, error: seasonsError } = seasonsResult!;
-    if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
-    const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
-    return NextResponse.json({
-      hiddenSeasons: seasons?.hidden ?? [],
-      products: productsWithImages.map((product) => ({
-        ...product,
-        cost_price: costByProduct.get(product.id)?.cost_price ?? null,
-        gender: genders?.[product.id] ?? null,
-        season: seasons?.products?.[product.id] ?? null,
-        offer_price: offers[product.id]?.price ?? null,
-        supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
-        supplier: costByProduct.get(product.id)?.suppliers?.name ?? null,
-      })),
-    });
-  }
-
-  const newProducts = new Set<string>(marks?.new);
-  const hotProducts = new Set<string>(marks?.hot);
-  const lowProducts = new Set<string>(marks?.low);
-  const fastProducts = new Set<string>(marks?.fast);
-  const trendingProducts = new Set<string>(marks?.trending);
-  const reservedVariants = new Set<string>(marks?.reserved);
-  const publicProducts = productsWithImages
-    .filter((product) => product.is_listed)
-    .map((product) => ({
-      id: product.id,
-      name: product.name,
-      description: product.description,
-      category: product.category,
-      gender: genders?.[product.id],
-      price: Number(product.retail_price),
-      offerPrice: offers[product.id]?.price,
-      offerKind: offers[product.id]?.kind,
-      offerEndsAt: offers[product.id]?.ends_at ?? undefined,
-      isNew: newProducts.has(product.id),
-      isHot: hotProducts.has(product.id),
-      isLow: lowProducts.has(product.id),
-      isFast: fastProducts.has(product.id),
-      isTrending: trendingProducts.has(product.id),
-      variants: product.inventory_variants.map((variant) => ({ ...variant, reserved: reservedVariants.has(variant.id) })),
-      photos: product.photos,
-    }));
-  return NextResponse.json({ products: publicProducts });
+  });
 }
 
 export async function POST(request: NextRequest) {
