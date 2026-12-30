@@ -251,6 +251,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Eliminar": ["Remove", "Retire"],
   "Un artículo de tu carrito se agotó. Elimínalo para poder seguir.": ["An item in your cart sold out. Remove it to continue.", "Yon atik nan panye w la fini. Retire l pou w ka kontinye."],
   "Algunos artículos de tu carrito se agotaron. Elimínalos para poder seguir.": ["Some items in your cart sold out. Remove them to continue.", "Gen atik nan panye w la ki fini. Retire yo pou w ka kontinye."],
+  "Se nos agotó {name}: te retiramos {count} y te quedan {kept} en tu apartado. Disculpa el inconveniente.": ["We ran short of {name}: we removed {count} and you still have {kept} on hold. Sorry for the inconvenience.", "{name} fini nan men nou: nou retire {count}, epi ou gen {kept} toujou nan rezèvasyon w la. Eskize nou pou sa."],
   "Elimina lo agotado para seguir": ["Remove the sold out items to continue", "Retire sa ki fini yo pou w kontinye"],
   "Disponible para pedido": ["Available to order", "Disponib pou kòmande"],
   "Cantidad": ["Quantity", "Kantite"],

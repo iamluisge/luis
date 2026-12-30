@@ -271,7 +271,7 @@ export default function Storefront() {
   const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>(noOffers);
   // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
   const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
-  const { cart, reserved, loaded: cartLoaded, firstAdds, soldOut, removeSoldOut, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
+  const { cart, reserved, loaded: cartLoaded, firstAdds, soldOut, reduced, removeSoldOut, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
     customerCode,
     signedIn,
     ready: publishedProducts !== null,
@@ -1462,6 +1462,12 @@ export default function Storefront() {
                 ))}
               </div>
             )}
+            {!placedOrder && reduced.map((item) => (
+              <div className="cart-price-note is-error cart-reduced" role="alert" key={item.variant_id}>
+                <span>{t("Se nos agotó {name}: te retiramos {count} y te quedan {kept} en tu apartado. Disculpa el inconveniente.", { name: [item.product_name, ...item.option_name.split(" · ")].filter(Boolean).map((text) => t(text)).join(" · "), count: item.quantity, kept: item.kept! })}</span>
+                <button className="sold-out-remove" type="button" disabled={savingCart} onClick={() => removeSoldOut(item.variant_id)}>{t("Entendido")}</button>
+              </div>
+            ))}
             {cartLines.length > 0 ? (
               <>
                 <div className={`cart-items${cartLines.length > 4 ? " is-compact" : ""}`}>{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {

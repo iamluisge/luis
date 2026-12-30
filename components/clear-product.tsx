@@ -163,7 +163,7 @@ export default function ClearProduct({ product, scanned, reasons, onClose, onCha
 
       {holders && !cleared && !isEmpty && <>
         <ul className="clear-options">{chosen.filter(({ stock }) => stock > 0).map((variant) => <li key={variant.id}>{variant.option || "Única opción"}: <strong>{variant.stock}</strong></li>)}</ul>
-        {carts.length > 0 && <><h3>{carts.length === 1 ? "1 cliente lo tiene apartado" : `${carts.length} clientes lo tienen apartado`}</h3><p>Al sacarlo se les quita del apartado. En su carrito les sale agotado, y tienen que eliminarlo para poder seguir.</p><ul className="staff-list">{carts.map((order) => row(order))}</ul></>}
+        {carts.length > 0 && <><h3>{carts.length === 1 ? "1 cliente lo tiene apartado" : `${carts.length} clientes lo tienen apartado`}</h3><p>Al sacarlo se les quita del apartado. En su carrito les sale agotado, y tienen que eliminarlo para poder seguir. También les llega un WhatsApp.</p><ul className="staff-list">{carts.map((order) => row(order))}</ul></>}
         <h3>¿Por qué lo sacas?</h3>
         <div className="option-choices" role="group" aria-label="Motivo">{reasons.map((name) => <button key={name} type="button" aria-pressed={reason === name} onClick={() => setReason(name)}>{name}</button>)}</div>
         {reason === "Otro" && <label className="staff-field">¿Cuál es el motivo?<input maxLength={180} value={other} onChange={(event) => setOther(event.target.value)} /></label>}

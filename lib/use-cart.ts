@@ -52,7 +52,7 @@ export type ServerCart = {
 };
 type Cart = Record<string, number>;
 /** Lo que tenía apartado y la tienda sacó del inventario: sigue en su carrito, agotado, hasta que lo elimine. */
-export type SoldOutItem = { variant_id: string; product_name: string; option_name: string; quantity: number; photo: string | null };
+export type SoldOutItem = { variant_id: string; product_name: string; option_name: string; quantity: number; /** Cuántas le quedan. Con cero no puede seguir hasta eliminarlo. */ kept?: number; photo: string | null };
 
 const storageKey = "winkel-cart";
 
@@ -247,7 +247,9 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     /** Ya se sabe lo que el cliente tiene apartado. */
     loaded: isReserved,
     firstAdds,
-    soldOut: isReserved ? soldOut : [],
+    soldOut: isReserved ? soldOut.filter((item) => !item.kept) : [],
+    /** Le retiraron algunas y todavía no ha dicho que lo vio. */
+    reduced: isReserved ? soldOut.filter((item) => item.kept) : [],
     removeSoldOut,
     available,
     errorCode,

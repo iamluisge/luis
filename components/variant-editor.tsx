@@ -95,6 +95,7 @@ export default function VariantEditor({ product, onClose, onSaved }: { product: 
         </ul>
         <button className="staff-button is-light" type="button" onClick={() => setRows((current) => [...current, { key: newId(), color: "", design: "", size: "", stock: "0" }])}>+ Agregar otra</button>
         <p className={total === before ? undefined : "voucher-warning"} role="status">Total: {total} {total === 1 ? "unidad" : "unidades"}{total !== before && ` · antes había ${before}`}</p>
+        <p>La cantidad es lo que hay para vender. Si un cliente lo tiene apartado, corrígela en Ajustes de inventario.</p>
         <p>Cada talla nueva lleva su propio código de barra: imprime sus etiquetas en Códigos de barra.</p>
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar cambios"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={onClose}>Volver</button></div>
