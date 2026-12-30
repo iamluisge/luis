@@ -541,8 +541,16 @@ export default function Storefront() {
       const { data } = await getSupabaseBrowserClient()!.rpc("my_code_status");
       if (data === "cancelled" || data === "permanent") closeStore();
     };
-    const timer = window.setInterval(() => void look(), 60_000);
-    return () => window.clearInterval(timer);
+    // En el teléfono la página se queda guardada: al volver a ella también se mira.
+    const back = () => void look();
+    const timer = window.setInterval(back, 30_000);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("pageshow", back);
+    };
   }, [accountCode, closeStore, codeCancelled]);
   const loadStockAlerts = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_stock_alerts");

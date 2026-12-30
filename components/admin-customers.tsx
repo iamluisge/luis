@@ -40,6 +40,17 @@ const columns = "id, code, first_name, last_name, phone, email, province, munici
 const pageSize = 50;
 const priceTypes: Record<PriceType | "", string> = { "": "Por definir", wholesale: "Mayorista", retail: "Detalle" };
 const fullName = (customer: { first_name: string; last_name: string | null }) => [customer.first_name, customer.last_name].filter(Boolean).join(" ");
+const icons = {
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l5 5",
+  phone: "M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3Z",
+  mail: "M4 6h16v12H4ZM4 7l8 6 8-6",
+  pin: "M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11ZM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z",
+  truck: "M3 6h11v10H3ZM14 9h4l3 4v3h-7ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  edit: "M4 20h4L19 9l-4-4L4 16ZM13 7l4 4",
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM5.700 5.700l12.600 12.600",
+  restore: "M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5",
+} as const;
+const Icon = ({ name }: { name: keyof typeof icons }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>;
 const spanish = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
 
 export default function AdminCustomers() {
@@ -272,35 +283,53 @@ export default function AdminCustomers() {
       )}
 
       <section className="staff-card">
-        <label className="staff-field">Buscar por nombre, código, teléfono, municipio o sector<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></label>
-        <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(pageSize); }} />Solo con datos por completar</label>
-        <p><strong>Por definir:</strong> su primera compra decide; con 6 artículos o más, iguales o distintos, sale al por mayor. <strong>Mayorista:</strong> precio al por mayor desde 1 artículo. <strong>Detalle:</strong> siempre precio al detalle.</p>
-        <ul className="staff-list staff-customers">
-          {customers.map((customer) => (
-            <li key={customer.id}>
-              <span><strong>{fullName(customer)}</strong><br />{customer.code} · {customer.phone ? formatPhone(customer.phone) : "Sin teléfono"}{(webEmails[customer.id] ?? customer.email) && <small>{webEmails[customer.id] ?? customer.email}</small>}{customer.legacy_code && <small>Código anterior: {customer.legacy_code}</small>}</span>
-              <span>{[customer.sector, customer.municipality, customer.province].filter(Boolean).join(", ") || "Sin zona"}<br />{customer.address}</span>
-              <span>
-                <span className="staff-pill is-route">{customer.delivery_routes?.name ?? "SIN RUTA"}</span>
-                {staff.role === "admin" ? (
-                  <select className="staff-price-type" aria-label={`Precios de ${customer.code}`} disabled={busy} value={customer.price_type ?? ""} onChange={(event) => void changePriceType(customer, event.target.value as PriceType | "")}>
-                    {Object.entries(priceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                ) : <span className="staff-pill is-route">{priceTypes[customer.price_type ?? ""]}</span>}
-                {customer.needs_data && <><CompleteData customerId={customer.id} name={fullName(customer)} onOpen={() => openForm(customer)} />{customer.import_note && <small>{customer.import_note}</small>}</>}
-                {!customer.is_active && <><span className="staff-pill is-out">{customer.permanently_cancelled ? "Cancelado permanente" : "Código cancelado"}</span><small>{customer.cancel_reason}</small>{paidCodes.includes(customer.id) && <span className="staff-pill">Depósito por confirmar</span>}</>}
-                {customer.is_active && customer.reactivated_at && <><span className="staff-pill">Reactivado</span><small>Una falta más lo cancela para siempre</small></>}
-              </span>
-              <span className="staff-row-buttons">
-                <button type="button" aria-label={`Editar ${customer.code}`} onClick={() => openForm(customer)}>Editar</button>
-                {(customer.is_active ? staff.role === "admin" : !customer.permanently_cancelled && !paidCodes.includes(customer.id)) && (
-                  <button type="button" disabled={busy} aria-label={`${customer.is_active ? "Cancelar" : "Reactivar"} ${customer.code}`} onClick={() => { setCancelReason(""); setChangingStatus(customer); }}>
-                    {customer.is_active ? "Cancelar código" : "Reactivar"}
-                  </button>
-                )}
-              </span>
-            </li>
-          ))}
+        <label className="staff-field customer-search">Buscar por nombre, código, teléfono, municipio o sector<span><Icon name="search" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></span></label>
+        <label className="customer-switch"><input type="checkbox" role="switch" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(pageSize); }} />Solo con datos por completar</label>
+        <ul className="customer-prices">
+          <li><strong>Por definir</strong>Su primera compra decide: con 6 artículos o más, iguales o distintos, sale al por mayor.</li>
+          <li className="is-wholesale"><strong>Mayorista</strong>Precio al por mayor desde 1 artículo.</li>
+          <li className="is-retail"><strong>Detalle</strong>Siempre precio al detalle.</li>
+        </ul>
+        <ul className="customer-cards">
+          {customers.map((customer) => {
+            const mail = webEmails[customer.id] ?? customer.email;
+            return (
+              <li key={customer.id} className={customer.is_active ? undefined : "is-cancelled"}>
+                <div className="customer-who">
+                  <i aria-hidden="true">{[customer.first_name, customer.last_name].map((name) => name?.trim()[0] ?? "").join("").toUpperCase()}</i>
+                  <div>
+                    <strong>{fullName(customer)}</strong>
+                    <span className="customer-code">{customer.code}</span>
+                    {customer.legacy_code && <small>Código anterior: {customer.legacy_code}</small>}
+                  </div>
+                </div>
+                <div className="customer-facts">
+                  <span><Icon name="phone" />{customer.phone ? formatPhone(customer.phone) : "Sin teléfono"}</span>
+                  {mail && <span><Icon name="mail" />{mail}</span>}
+                  <span><Icon name="pin" /><span>{[customer.sector, customer.municipality, customer.province].filter(Boolean).join(", ") || "Sin zona"}{customer.address && <small>{customer.address}</small>}</span></span>
+                </div>
+                <div className="customer-tags">
+                  <span className="customer-tag is-route"><Icon name="truck" />{customer.delivery_routes?.name ?? "SIN RUTA"}</span>
+                  {staff.role === "admin" ? (
+                    <select className={`customer-price is-${customer.price_type ?? "open"}`} aria-label={`Precios de ${customer.code}`} disabled={busy} value={customer.price_type ?? ""} onChange={(event) => void changePriceType(customer, event.target.value as PriceType | "")}>
+                      {Object.entries(priceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  ) : <span className={`customer-tag is-${customer.price_type ?? "open"}`}>{priceTypes[customer.price_type ?? ""]}</span>}
+                  {customer.needs_data && <><CompleteData customerId={customer.id} name={fullName(customer)} onOpen={() => openForm(customer)} />{customer.import_note && <small>{customer.import_note}</small>}</>}
+                  {!customer.is_active && <><span className="customer-tag is-out">{customer.permanently_cancelled ? "Cancelado permanente" : "Código cancelado"}</span>{paidCodes.includes(customer.id) && <span className="customer-tag is-waiting">Depósito por confirmar</span>}<small>{customer.cancel_reason}</small></>}
+                  {customer.is_active && customer.reactivated_at && <><span className="customer-tag is-back">Reactivado</span><small>Una falta más lo cancela para siempre</small></>}
+                </div>
+                <div className="customer-actions">
+                  <button className="is-edit" type="button" aria-label={`Editar ${customer.code}`} onClick={() => openForm(customer)}><Icon name="edit" />Editar</button>
+                  {(customer.is_active ? staff.role === "admin" : !customer.permanently_cancelled && !paidCodes.includes(customer.id)) && (
+                    <button className={customer.is_active ? "is-cancel" : "is-restore"} type="button" disabled={busy} aria-label={`${customer.is_active ? "Cancelar" : "Reactivar"} ${customer.code}`} onClick={() => { setCancelReason(""); setChangingStatus(customer); }}>
+                      <Icon name={customer.is_active ? "ban" : "restore"} />{customer.is_active ? "Cancelar código" : "Reactivar"}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
         {total === 0 && <p>{search.trim() || onlyIncomplete ? "No hay clientes con esa búsqueda." : "Todavía no hay clientes registrados."}</p>}
         {total !== null && total > customers.length && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}

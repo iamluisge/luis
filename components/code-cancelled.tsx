@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { soundAlarm } from "@/lib/notice-sound";
+import { soundAlarm } from "@/lib/alarm";
 
 export type CancelledCode = "cancelled" | "permanent";
 /** Lo que cuesta activar un código. Está también en la base de datos: code_deposits. */

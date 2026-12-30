@@ -31,36 +31,3 @@ export function playNotice() {
   }
   return true;
 }
-
-/** La sirena de una alerta, tres veces. Si el navegador no la deja sonar todavía, suena con el primer toque. Devuelve cómo callarla. */
-export function soundAlarm() {
-  let stopped = false;
-  let siren: OscillatorNode | null = null;
-  context ??= new AudioContext();
-  const forget = () => { for (const gesture of gestures) window.removeEventListener(gesture, wake); };
-  function play(on: AudioContext) {
-    if (stopped || siren || on.state !== "running") return;
-    forget();
-    const volume = on.createGain();
-    const start = on.currentTime + 0.05;
-    siren = on.createOscillator();
-    siren.type = "triangle";
-    for (let turn = 0; turn < 3; turn += 1) {
-      const at = start + turn * 0.8;
-      siren.frequency.setValueAtTime(620, at);
-      siren.frequency.linearRampToValueAtTime(1150, at + 0.4);
-      siren.frequency.linearRampToValueAtTime(620, at + 0.8);
-    }
-    volume.gain.setValueAtTime(0, start);
-    volume.gain.linearRampToValueAtTime(0.35, start + 0.05);
-    volume.gain.setValueAtTime(0.35, start + 2.2);
-    volume.gain.linearRampToValueAtTime(0, start + 2.4);
-    siren.connect(volume).connect(on.destination);
-    siren.start(start);
-    siren.stop(start + 2.45);
-  }
-  const wake = () => { const on = context!; void on.resume().then(() => play(on), () => {}); };
-  for (const gesture of gestures) window.addEventListener(gesture, wake, { passive: true });
-  wake();
-  return () => { stopped = true; forget(); if (siren) siren.stop(); };
-}

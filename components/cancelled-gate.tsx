@@ -7,15 +7,19 @@ import { reactivationDeposit } from "@/components/code-cancelled";
 import { VoucherField } from "@/components/delivery-fields";
 import UsedPayment from "@/components/used-payment";
 import type { Translate } from "@/lib/i18n";
-import { playNotice, soundAlarm } from "@/lib/notice-sound";
+import { soundAlarm } from "@/lib/alarm";
+import { playNotice } from "@/lib/notice-sound";
 import { money } from "@/lib/orders";
 import { RepeatedReceipt, uploadNewVoucher, usedVoucher } from "@/lib/payments";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 
 type Notice = { status: "active" | "cancelled" | "permanent"; name: string; code: string; deposit: "submitted" | "approved" | "rejected" | null; reason: string | null };
 
-/** Las mismas razones que se le mandan por WhatsApp: tell_customer_about_code, en la base de datos. */
-const reasons = ["Pedidos que se envían y no se reciben.", "Apartados que se hacen y luego se dejan perder.", "Pedidos cancelados a última hora.", "Compromisos con la tienda que quedan mal."];
+const reasons = [
+  { text: "Pedidos no recibidos", icon: "M4 8l8-4 8 4v8l-8 4-8-4ZM4 8l8 4 8-4M12 12v8" },
+  { text: "Apartados perdidos", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.500 2" },
+  { text: "Compromisos incumplidos", icon: "M7 3h10v18l-5-3-5 3ZM10 8l4 4M14 8l-4 4" },
+];
 
 /** Con el código cancelado la tienda no se ve: solo este cuadro, que no se cierra. Se reactiva o se sale de la cuenta. */
 export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: Translate }) {
@@ -84,7 +88,7 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
       <Image src="/winkel-logo.svg" alt="winkel" width={680} height={220} priority />
       <section role="alertdialog" aria-modal="true" aria-labelledby="code-gate-title">
         <header>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={activated ? "M5 12.500l4.500 4.500L19 7.500" : "M12 3 2.500 20h19ZM12 10v4.500M12 17.300h.01"} /></svg>
+          <span className="code-gate-siren" aria-hidden="true"><i /><i /><i /><svg viewBox="0 0 24 24"><path d={activated ? "M5 12.500l4.500 4.500L19 7.500" : "M12 3 2.500 20h19ZM12 10v4.500M12 17.300h.01"} /></svg></span>
           <h1 id="code-gate-title" ref={title} tabIndex={-1}>{t(activated ? "¡Tu código está activo otra vez!" : "¡ALERTA!")}</h1>
           {!activated && <p>{t("Tu código de cliente fue cancelado")}</p>}
           {notice && <strong>{notice.name} · {notice.code}</strong>}
@@ -97,7 +101,7 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
           </> : paying ? (
             <form className="order-form" onSubmit={(event) => void send(event)}>
               <h2>{t("Reactivar el código")}</h2>
-              <p>{t("Deposita o transfiere RD{amount} a una de estas cuentas y sube la foto del comprobante. Es el precio de activar el código: no es el costo de envío.", { amount: `$${reactivationDeposit}` })}</p>
+              <p>{t("Deposita o transfiere RD{amount} a una de estas cuentas y sube la foto del comprobante. Cuando confirmemos el pago, tu código se activa.", { amount: `$${reactivationDeposit}` })}</p>
               <BankAccounts amount={money(reactivationDeposit)} t={t} />
               <VoucherField onChange={setVoucher} t={t} />
               <p>{t("Cuida tu código: si otro pedido no se recibe, se cancelará para siempre y el depósito no se devuelve.")}</p>
@@ -107,14 +111,13 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
               {exit}
             </form>
           ) : <>
-            <p>{t("Cada pedido lo separamos, lo preparamos y lo enviamos confiando en la palabra del cliente. Cancelamos un código cuando esa palabra no se cumple:")}</p>
-            <ul>{reasons.map((reason) => <li key={reason}>{t(reason)}</li>)}</ul>
-            <p>{t("Mientras tu código esté cancelado, no podrás comprar ni hacer apartados en la página web ni con nuestras representantes.")}</p>
+            {/* Lo mismo que se le manda por WhatsApp: tell_customer_about_code, en la base de datos. */}
+            <ul>{reasons.map(({ text, icon }) => <li key={text}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{t(text)}</li>)}</ul>
             {notice?.status === "permanent" ? <p><strong>{t("Tu código ya se había reactivado antes, por eso esta cancelación es definitiva y no se puede reactivar.")}</strong></p>
               : waiting ? <p className="code-gate-wait" role="status"><strong>⏳ {t("Recibimos tu depósito y lo estamos revisando.")}</strong>{t("En cuanto confirmemos el pago, tu código se activa y podrás entrar a la tienda.")}</p>
               : <>
                 {notice?.deposit === "rejected" && <p className="cart-price-note is-error" role="alert"><strong>{t("No pudimos confirmar tu depósito.")}</strong> {notice.reason && <>{t("Motivo:")} {notice.reason}. </>}{t("Sube un comprobante nuevo.")}</p>}
-                <p className="code-gate-price">{t("La única forma de activarlo es con un depósito de RD{amount}. Ese es el precio de activar el código: no es el costo de envío.", { amount: `$${reactivationDeposit}` })}</p>
+                <p className="code-gate-price">{t("Para volver a comprar, reactiva tu código con un depósito de")} <strong>RD&#36;{reactivationDeposit}</strong></p>
               </>}
             {errorMessage && <p className="cart-price-note is-error" role="alert">{t(errorMessage)}</p>}
             {notice?.status === "cancelled" && !waiting && <button className="staff-button" type="button" disabled={busy} onClick={() => { setErrorMessage(""); setPaying(true); }}>{t("Reactivar el código")}</button>}
