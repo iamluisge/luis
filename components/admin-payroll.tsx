@@ -12,7 +12,8 @@ import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { payReceiptBucket, uploadPayReceipt } from "@/lib/payments";
-import { payReport } from "@/lib/pay-report";
+import { draftPayment, payReport } from "@/lib/pay-report";
+import { newId } from "@/lib/new-id";
 import ProofPhoto from "@/components/proof-photo";
 
 const errors: Record<string, string> = {
@@ -90,6 +91,12 @@ export default function AdminPayroll() {
     setStarts(movePeriod(starts, step));
   }
 
+  function explain(error: { message: string; code?: string }) {
+    const known = Object.keys(errors).find((code) => error.message.includes(code));
+    if (!known) console.error("No se pudo guardar el cambio de nómina.", error);
+    return known ? errors[known] : needsDatabase(error) ? "Falta un paso: ejecuta en Supabase el código de pagos guardados." : "No se pudo guardar. Inténtalo otra vez.";
+  }
+
   async function send(name: string, values: Record<string, unknown>, done: string) {
     if (!supabase) return false;
     setBusy(true);
@@ -98,9 +105,7 @@ export default function AdminPayroll() {
     const { error } = await supabase.rpc(name, values);
     setBusy(false);
     if (error) {
-      const known = Object.keys(errors).find((code) => error.message.includes(code));
-      if (!known) console.error("No se pudo guardar el cambio de nómina.", error);
-      setErrorMessage(known ? errors[known] : needsDatabase(error) ? "Falta un paso: ejecuta en Supabase el código de reportes de pago." : "No se pudo guardar. Inténtalo otra vez.");
+      setErrorMessage(explain(error));
       return false;
     }
     setNotice(done);
@@ -117,15 +122,20 @@ export default function AdminPayroll() {
     await send("admin_undo_pay", { p_account: employee.id, p_starts: starts }, "Pago deshecho.");
   }
 
-  async function savePay(employee: PayrollEmployee, order: PayOrder) {
+  /** "later": lo deja listo, sin confirmarlo ni enviarle nada. */
+  async function savePay(employee: PayrollEmployee, order: PayOrder, later = false) {
     setBusy(true);
     setErrorMessage("");
-    let receipt: string | null = null;
+    let receipt = order.saved;
     try {
       if (order.receipt) receipt = await uploadPayReceipt(order.receipt);
     } catch (cause) {
       setBusy(false);
       return setErrorMessage(cause instanceof Error ? cause.message : "No se pudo subir la foto. Inténtalo otra vez.");
+    }
+    if (later) {
+      if (await send("admin_save_pay", { p_account: employee.id, p_starts: starts, p_method: order.method, p_cash: order.exact ? null : order.cash, p_receipt: receipt, p_debt: order.debt, p_net: order.net }, `✓ El pago de ${employee.name} quedó guardado. Cuando termines con todos, pulsa «Confirmar y enviar todos juntos».`)) setPayingId("");
+      return;
     }
     const saved = await send("admin_pay_staff", { p_account: employee.id, p_starts: starts, p_method: order.method, p_cash: order.cash, p_receipt: receipt, p_debt: order.debt, p_debt_id: order.debtId }, `Pago de ${employee.name} guardado.`);
     if (!saved) return;
@@ -133,6 +143,60 @@ export default function AdminPayroll() {
     // Al pagarle, le llega solo el desglose de lo que cobró y lo que se le descontó.
     if (record(employee.id)?.phone) await deliver([employee], true);
     else setErrorMessage(`A ${employee.name} no le llegó el desglose: no tiene un WhatsApp confirmado. Confírmalo en su cuadro y pulsa «Enviar por WhatsApp».`);
+  }
+
+  /** Lo que cobra con el abono guardado descontado. */
+  const draftNet = (employee: PayrollEmployee) => Math.round((net(employee) - (record(employee.id)?.draft?.debt ?? 0)) * 100) / 100;
+
+  /** Confirma los pagos guardados, uno por uno, y les manda su desglose. Al que le cambió la cuenta lo deja para revisarlo. */
+  async function settle(people: PayrollEmployee[]) {
+    if (!supabase || sending || busy || !payroll) return;
+    const ready = people.filter((employee) => { const draft = record(employee.id)?.draft; return draft && draftNet(employee) === draft.net; });
+    const review = people.filter((employee) => !ready.includes(employee));
+    if (ready.length === 0) return setErrorMessage(`Su cuenta cambió desde que lo guardaste: ${review.map(({ name }) => name).join(", ")}. Pulsa Cambiar, revísalo y guárdalo otra vez.`);
+    const silent = ready.filter(({ id }) => !record(id)?.phone);
+    const unproved = ready.filter(({ id }) => { const draft = record(id)!.draft!; return draft.method !== "cash" && !draft.receipt; });
+    const names = (list: PayrollEmployee[]) => list.map(({ name }) => name).join(", ");
+    if (!await askConfirm({
+      kind: "send", title: ready.length === 1 ? `¿Confirmar el pago de ${ready[0].name} y enviarlo?` : `¿Confirmar ${ready.length} pagos y enviarlos juntos?`, confirm: "Confirmar y enviar",
+      amount: money(ready.reduce((sum, employee) => sum + draftNet(employee), 0)), rows: ready.length > 1 ? ready.map((employee) => ({ label: employee.name, value: money(draftNet(employee)) })) : undefined,
+      notes: [
+        ...(payroll.today < payroll.ends ? ["La quincena todavía no termina: los días que faltan contarán como trabajados."] : []),
+        ...(unproved.length ? [`Sin foto del comprobante: ${names(unproved)}.`] : []),
+        ...(silent.length ? [`Sin WhatsApp confirmado, no les llegará el desglose: ${names(silent)}.`] : []),
+        ...(review.length ? [`Quedan fuera porque su cuenta cambió: ${names(review)}.`] : []),
+      ],
+    })) return;
+    setNotice("");
+    setErrorMessage("");
+    setBusy(true);
+    const failed: string[] = [];
+    let paid = 0;
+    let sent = 0;
+    for (const [index, employee] of ready.entries()) {
+      const draft = record(employee.id)!.draft!;
+      const payment = draftPayment(draft);
+      setSending(employee.id);
+      setProgress(`Enviando ${index + 1} de ${ready.length}…`);
+      const { error } = await supabase.rpc("admin_pay_staff", { p_account: employee.id, p_starts: starts, p_method: payment.method, p_cash: payment.cash, p_receipt: payment.receipt, p_debt: draft.debt, p_debt_id: newId() });
+      if (error) { failed.push(`${employee.name}: ${explain(error)}`); continue; }
+      paid += 1;
+      if (!record(employee.id)?.phone) continue;
+      const problem = await report(employee);
+      if (problem) failed.push(`${employee.name}: el pago quedó confirmado, pero el desglose no salió. ${problem}`);
+      else sent += 1;
+    }
+    setSending("");
+    setProgress("");
+    setBusy(false);
+    await load();
+    if (paid) setNotice(`✓ ${paid === 1 ? "1 pago confirmado" : `${paid} pagos confirmados`} y ${sent === 1 ? "1 desglose enviado" : `${sent} desgloses enviados`} por WhatsApp.`);
+    if (failed.length) setErrorMessage(failed.join(" · "));
+  }
+
+  async function drop(employee: PayrollEmployee) {
+    if (!await askConfirm({ kind: "undo", title: `¿Quitar el pago guardado de ${employee.name}?`, amount: money(draftNet(employee)), text: "Se borra lo que preparaste, y vuelve a quedar por pagar. A la persona no se le ha enviado nada.", confirm: "Quitar" })) return;
+    await send("admin_drop_pay", { p_account: employee.id, p_starts: starts }, `Se quitó el pago guardado de ${employee.name}.`);
   }
 
   /** Le manda a cada uno su reporte de pago por WhatsApp, de uno en uno. */
@@ -147,6 +211,18 @@ export default function AdminPayroll() {
     await deliver(people);
   }
 
+  /** Manda uno. Devuelve qué falló, o vacío si salió. */
+  async function report(employee: PayrollEmployee) {
+    try {
+      const { data } = await supabase!.auth.getSession();
+      const response = await fetch("/api/pay-report", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify({ account: employee.id, starts }) });
+      return response.ok ? "" : (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "No se pudo enviar.";
+    } catch (cause) {
+      console.error("No se pudo enviar el reporte de pago.", cause);
+      return "No se pudo enviar. Revisa tu internet.";
+    }
+  }
+
   async function deliver(people: PayrollEmployee[], paid = false) {
     if (!supabase) return;
     setNotice("");
@@ -155,14 +231,8 @@ export default function AdminPayroll() {
     for (const [index, employee] of people.entries()) {
       setSending(employee.id);
       if (people.length > 1) setProgress(`Enviando ${index + 1} de ${people.length}…`);
-      try {
-        const { data } = await supabase.auth.getSession();
-        const response = await fetch("/api/pay-report", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify({ account: employee.id, starts }) });
-        if (!response.ok) failed.push(`${employee.name}: ${(await response.json().catch(() => null) as { error?: string } | null)?.error ?? "No se pudo enviar."}`);
-      } catch (cause) {
-        console.error("No se pudo enviar el reporte de pago.", cause);
-        failed.push(`${employee.name}: No se pudo enviar. Revisa tu internet.`);
-      }
+      const problem = await report(employee);
+      if (problem) failed.push(`${employee.name}: ${problem}`);
     }
     setSending("");
     setProgress("");
@@ -212,14 +282,14 @@ export default function AdminPayroll() {
       {notice && !person && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && !person && !paying && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <PayrollBoard payroll={payroll} title={title} isCurrent={starts >= current} debts={debts?.starts === starts ? debts.list : []} contacts={contacts?.starts === starts ? contacts.list : null} busy={busy} sending={sending} progress={progress}
-        onConfirmed={load} onMove={move} onPay={(employee) => void pay(employee)} onSend={(people) => void sendReports(people)} onOpen={(id) => { setOpenId(id); setDay(null); setNotice(""); setErrorMessage(""); }} />
+        onConfirmed={load} onMove={move} onPay={(employee) => void pay(employee)} onSend={(people) => void sendReports(people)} onSettle={(people) => void settle(people)} onDrop={(employee) => void drop(employee)} onOpen={(id) => { setOpenId(id); setDay(null); setNotice(""); setErrorMessage(""); }} />
       {debts && payroll && debts.starts === starts && <StaffDebts debts={debts.list} employees={payroll.employees} starts={starts} title={title} onChange={load} />}
       <section className="staff-card">
         <h2>Cómo se calcula</h2>
         <p>Cuentan como faltantes las faltas, llegar más de {payroll?.settings.grace ?? 10} minutos tarde, pasarse del almuerzo y salir antes. A los remotos, lo que no completen de su día. Los delivery no marcan: cobran la quincena completa, menos los días en que pongas que faltaron. Las horas extra de la misma quincena las reponen; las que sobran se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
       </section>
 
-      {paying && payroll && <PayDialog key={paying.id} person={paying} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === paying.id) : undefined} early={payroll.today < payroll.ends} reaches={contacts?.starts === starts ? Boolean(record(paying.id)?.phone) : undefined} busy={busy} errorMessage={errorMessage} onPay={(order) => void savePay(paying, order)} onClose={() => { setPayingId(""); setErrorMessage(""); }} onConfirmed={load} />}
+      {paying && payroll && <PayDialog key={paying.id} draft={record(paying.id)?.draft} onSave={(order) => void savePay(paying, order, true)} person={paying} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === paying.id) : undefined} early={payroll.today < payroll.ends} reaches={contacts?.starts === starts ? Boolean(record(paying.id)?.phone) : undefined} busy={busy} errorMessage={errorMessage} onPay={(order) => void savePay(paying, order)} onClose={() => { setPayingId(""); setErrorMessage(""); }} onConfirmed={load} />}
       {person && payroll && (
         <div className="staff-dialog">
           <div className="payroll-detail" role="dialog" aria-modal="true" aria-labelledby="payroll-person">

@@ -133,7 +133,7 @@ export default function WinkyNews({ customerCode, guest, alerts, hidden, languag
   if (!mode) return null;
   if (mode === "back") return (
     <WinkyStage key={subject} arrival={arrival} talking={talking} done={heard} title={t("¡Ya está disponible!")} text={t("Volvió lo que estabas esperando. Añádelo a tu carrito antes de que se agote.")}
-      list={<ul>{alerts.map((alert) => <li key={alert.id}><span><strong>{t(alert.product_name)}</strong>{[alert.color, alert.design, alert.size].filter(Boolean).map((text) => t(text)).join(" · ")}</span>{heard && <button type="button" onClick={() => onSee(alert)}>{t("Ver producto")}</button>}</li>)}</ul>}>
+      list={<ul>{alerts.map((alert) => <li key={alert.id}><span><strong>{t(alert.product_name)}</strong>{[alert.color, alert.design, alert.size].filter(Boolean).map((text) => t(text)).join(" · ")}</span><button type="button" onClick={() => onSee(alert)}>{t("Ver producto")}</button></li>)}</ul>}>
       <button type="button" onClick={onCloseAlerts}>{t("Entendido")}</button>
     </WinkyStage>
   );

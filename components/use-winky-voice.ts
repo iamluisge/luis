@@ -76,7 +76,9 @@ export function useWinkyVoice(canMute = false) {
     if (!greeting) window.dispatchEvent(new Event(winkyTalks));
     try {
       for (const { bark, sound, source } of parts) {
-        const blob = typeof source === "string" ? null : await source;
+        // Mientras espera su voz no está hablando: ni mueve la boca ni retiene los botones.
+        const quiet = window.setTimeout(() => { if (turn === voiceTurn.current) setTalking(false); }, 200);
+        const blob = await Promise.resolve(typeof source === "string" ? null : source).finally(() => window.clearTimeout(quiet));
         if (turn !== voiceTurn.current) return false;
         const url = bark ? barkUrl() : blob ? URL.createObjectURL(sound ? blob : new Blob([blob], { type: "audio/mpeg" })) : source as string;
         try {

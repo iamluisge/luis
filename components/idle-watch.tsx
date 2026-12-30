@@ -188,7 +188,7 @@ export default function IdleWatch({ onAsking, onExpire, onToday }: { onAsking: (
     return owed && <IdleSign key={owed.id} owed={owed} onSigned={() => setOwed(null)} />;
   }
   return (
-    <WinkyStage key={turn} arrival="policia" talking={talking} done={heard && question !== null} title="🚨 ¿Qué está pasando?" text={policeText(turn, language)} color="#12338f"
+    <WinkyStage key={turn} arrival="policia" talking={talking} patient done={heard && question !== null} title="🚨 ¿Qué está pasando?" text={policeText(turn, language)} color="#12338f"
       list={question && <p className={`idle-clock${waited > graceSeconds / 2 ? " is-late" : ""}`} role="timer">{late ? "Cerrando tu sesión…" : <>Tienes <strong>{clockText(graceSeconds - waited)}</strong> para contestar. {remote ? "Si no, se cierra tu sesión y ese tiempo no cuenta para completar tu horario, hasta que vuelvas a entrar." : "Si no, se cierra tu sesión y se descuenta de tu sueldo todo el tiempo sin trabajar, hasta que vuelvas a entrar."}</>}</p>}>
       <form className="idle-answer" onSubmit={(event) => void send(event)}>
         <div>{reasons.map((reason) => <button type="button" key={reason} aria-pressed={answer === reason} onClick={() => setAnswer(reason)}>{reason}</button>)}</div>

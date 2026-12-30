@@ -419,6 +419,11 @@
 .ask-dialog footer button:hover { background: #ffffff2e; }
 .ask-dialog footer .is-main { border-color: var(--lit); background: linear-gradient(115deg, var(--tone), color-mix(in srgb, var(--tone) 78%, #000)); box-shadow: 0 14px 30px -12px var(--lit); }
 .ask-dialog footer .is-main:hover { background: var(--tone); }
+.ask-dialog .pay-choices { grid-template-columns: 1fr; gap: 10px; }
+.ask-dialog .pay-choices .is-later { border-color: #33e1ff; background: linear-gradient(115deg, #0a7086, #07485a); }
+.ask-dialog .pay-choices .is-later:hover { background: #0a7086; }
+.ask-dialog .pay-choices button:disabled { opacity: .5; cursor: default; }
+.pay-form .proof-photo img { width: 100%; max-height: 260px; border-radius: 14px; object-fit: contain; background: #0000004d; }
 .ask-dialog footer button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @keyframes ask-in { from { opacity: 0; transform: translateY(22px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .ask-dialog { animation: none; } }

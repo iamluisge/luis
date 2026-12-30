@@ -99,6 +99,10 @@ export function cutsOf(person: PayrollEmployee, settings: Payroll["settings"], {
 
 /** Cómo se le pagó. "cash" es lo que se le entregó en efectivo. */
 export type Payment = { method: "cash" | "transfer" | "both" | null; cash: number | null; receipt: string | null };
+/** Un pago preparado que todavía no se ha confirmado. En efectivo, sin "cash" es lo exacto. "net": lo que iba a cobrar al guardarlo, ya con "debt" descontado. */
+export type PayDraft = { method: "cash" | "transfer" | "both"; cash: number | null; receipt: string | null; debt: number; net: number; saved_at: string };
+/** Lo guardado como quedaría al pagarle. */
+export const draftPayment = ({ method, cash, receipt, net }: PayDraft): Payment => ({ method, cash: method === "cash" ? cash ?? Math.max(0, net) : cash, receipt });
 /** Lo que se le entregó, en renglones. "gap" es lo entregado de más, o de menos si es negativo. */
 export function paidParts(payment: Payment, net: number) {
   const cash = payment.cash ?? 0;

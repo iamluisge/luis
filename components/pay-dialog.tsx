@@ -6,9 +6,13 @@ import { ConfirmStaffWhatsapp } from "@/components/staff-whatsapp";
 import type { PayrollEmployee } from "@/lib/attendance";
 import { newId } from "@/lib/new-id";
 import { money } from "@/lib/orders";
+import type { PayDraft } from "@/lib/pay-report";
+import { payReceiptBucket } from "@/lib/payments";
+import ProofPhoto from "@/components/proof-photo";
 
 type Way = "cash" | "transfer" | "both";
-export type PayOrder = { method: Way; cash: number | null; receipt: File | null; debt: number; debtId: string };
+/** "exact": en efectivo, lo que salga la cuenta. "saved": el comprobante que ya estaba guardado. "net": lo que cobra con todo descontado. */
+export type PayOrder = { method: Way; cash: number | null; exact: boolean; receipt: File | null; saved: string | null; debt: number; debtId: string; net: number };
 const ways: { way: Way; name: string; icon: string }[] = [
   { way: "cash", name: "Efectivo", icon: "M3 6h18v12H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 9v.1M18 15v.1" },
   { way: "transfer", name: "Transferencia", icon: "M3 10 12 4l9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" },
@@ -17,13 +21,13 @@ const ways: { way: Way; name: string; icon: string }[] = [
 const cents = (amount: number) => Math.round(amount * 100) / 100;
 
 /** Pagarle a alguien: cuánto se le descuenta de su cuenta pendiente, cómo se le paga y el comprobante. */
-export default function PayDialog({ person, debt, early, reaches, busy, errorMessage, onPay, onClose, onConfirmed }: { /** Se confirmó aquí su WhatsApp. */ onConfirmed: () => Promise<void>; person: PayrollEmployee; debt?: StaffDebt; early: boolean; /** Si tiene WhatsApp confirmado. Sin dato, falta instalar el código en Supabase. */ reaches?: boolean; busy: boolean; errorMessage: string; onPay: (order: PayOrder) => void; onClose: () => void }) {
+export default function PayDialog({ draft, onSave, person, debt, early, reaches, busy, errorMessage, onPay, onClose, onConfirmed }: { /** Se confirmó aquí su WhatsApp. */ onConfirmed: () => Promise<void>; person: PayrollEmployee; debt?: StaffDebt; early: boolean; /** Si tiene WhatsApp confirmado. Sin dato, falta instalar el código en Supabase. */ reaches?: boolean; busy: boolean; errorMessage: string; /** Lo que ya se había guardado sin confirmar. */ draft?: PayDraft | null; /** Lo deja listo, sin pagarle ni enviarle nada. */ onSave: (order: PayOrder) => void; onPay: (order: PayOrder) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [debtId] = useState(newId);
-  const [typedDebt, setTypedDebt] = useState("");
-  const [method, setMethod] = useState<Way>("cash");
+  const [typedDebt, setTypedDebt] = useState(draft?.debt ? String(draft.debt) : "");
+  const [method, setMethod] = useState<Way>(draft?.method ?? "cash");
   /** Vacío: lo exacto. */
-  const [typedCash, setTypedCash] = useState("");
+  const [typedCash, setTypedCash] = useState(draft?.cash != null ? String(draft.cash) : "");
   const [receipt, setReceipt] = useState<{ file: File; url: string } | null>(null);
   useEffect(() => dialog.current?.showModal(), []);
   useEffect(() => () => { if (receipt) URL.revokeObjectURL(receipt.url); }, [receipt]);
@@ -39,9 +43,13 @@ export default function PayDialog({ person, debt, early, reaches, busy, errorMes
   const problem = less > most ? `Lo más que se le puede descontar es ${money(most)}.` : method === "both" && typedCash !== "" && (cash! <= 0 || cash! >= net) ? "En efectivo pon menos que el total: el resto va por transferencia." : "";
   const ready = reaches !== undefined && !problem && !(method === "both" && typedCash === "");
 
+  const saved = method === "cash" ? null : draft?.receipt ?? null;
+  const changed = draft && cents(pay - draft.debt) !== draft.net;
+  const order: PayOrder = { method, cash, exact: method === "cash" && typedCash === "", receipt: method === "cash" ? null : receipt?.file ?? null, saved, debt: less, debtId, net };
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && !busy) onPay({ method, cash, receipt: method === "cash" ? null : receipt?.file ?? null, debt: less, debtId });
+    if (ready && !busy) onPay(order);
   }
 
   return (
@@ -81,10 +89,12 @@ export default function PayDialog({ person, debt, early, reaches, busy, errorMes
               {/* Foto que todavía está solo en este equipo. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {receipt ? <img src={receipt.url} alt="" /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7" /></svg>}
-              <span>{receipt ? "Comprobante listo. Toca para cambiarlo" : "Subir la foto del comprobante"}</span>
+              <span>{receipt || saved ? "Comprobante listo. Toca para cambiarlo" : "Subir la foto del comprobante"}</span>
             </label>
           )}
+          {saved && !receipt && <ProofPhoto bucket={payReceiptBucket} path={saved} alt="Comprobante guardado" />}
         </fieldset>
+        {changed && <p className="pay-alert">Su cuenta cambió desde que lo guardaste: antes cobraba {money(draft.net)}. Revísalo antes de confirmar.</p>}
         {early && <p className="pay-alert">La quincena todavía no termina: los días que faltan contarán como trabajados.</p>}
         {reaches === undefined ? <p className="pay-alert is-bad" role="alert">Falta un paso: ejecuta en Supabase el código de reportes de pago para poder pagar y enviar el desglose.</p> : reaches ? <p className="pay-alert is-good">✓ WhatsApp confirmado: le llegará el desglose completo de su pago.</p> : (
           <fieldset>
@@ -94,7 +104,11 @@ export default function PayDialog({ person, debt, early, reaches, busy, errorMes
           </fieldset>
         )}
         {(problem || errorMessage) && <p className="pay-alert is-bad" role="alert">{problem || errorMessage}</p>}
-        <footer><button type="button" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="is-main" disabled={busy || !ready}>{busy ? "Guardando…" : "Confirmar pago"}</button></footer>
+        <footer className="pay-choices">
+          <button type="submit" className="is-main" disabled={busy || !ready}>{busy ? "Guardando…" : reaches ? "Confirmar pago y enviar ahora" : "Confirmar pago"}</button>
+          <button type="button" className="is-later" disabled={busy || !ready} onClick={() => onSave(order)}>Guardar y enviar más tarde</button>
+          <button type="button" disabled={busy} onClick={onClose}>Cancelar</button>
+        </footer>
       </form>
     </dialog>
   );
