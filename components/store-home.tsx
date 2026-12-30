@@ -125,7 +125,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
         {homeTiles.filter((tile) => !tile.onlyMonth || tile.onlyMonth === month).map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className="tile-glass"><Image src={`/circulos/${photo}.webp`} alt="" fill sizes="190px" loading="lazy" /></span>
+              <span className="tile-glass"><Image src={`/fotos-menu/${photo}.webp`} alt="" fill sizes="190px" loading="lazy" /></span>
               <span className={`tile-name${t(section.name).length > 11 ? " is-long" : ""}`}>{t(section.name)}</span>
             </button>
           </li>

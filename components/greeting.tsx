@@ -7,7 +7,7 @@ import { bark, useWinkyVoice, winkyTalks } from "@/components/use-winky-voice";
 import { currentDayPart, firstNameOf, greetingOf, takeWelcome, type DayPart } from "@/lib/greeting";
 import { translate, type Language } from "@/lib/i18n";
 import { chosenLanguage } from "@/lib/language";
-import { isStaffRole, isStorePreview } from "@/lib/staff";
+import { isStaffRole } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { lockVoice } from "@/lib/winky-audio";
 import { drawingReady, greetingTurn, wait, whenVisible } from "@/lib/winky-turn";
@@ -17,26 +17,25 @@ const greetedKey = "winkel-saludo";
 const writtenMs = 7000;
 /** Si con el permiso de sonar la voz no arranca en este tiempo, no sale: un saludo mudo o tardío estorba. */
 const startMs = 10_000;
-/** A quien llega sin cuenta se le saluda una sola vez por visita, aunque recargue o pase a otra página. */
-const visitKey = "winkel-visita";
-const visitMs = 4 * 60 * 60_000;
-const greetedVisitor = () => Date.now() - Number(window.sessionStorage.getItem(visitKey)) < visitMs;
 /** A quién ya se está saludando en esta página: el aviso de Supabase puede llegar dos veces. */
 const greeting = new Set<string>();
 /** Por si el audio se queda trabado a la mitad. */
 const longestVoiceMs = 40_000;
-const storeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(Date.now());
+/** Ya se le saludó por esta entrada a su cuenta. Los saludos guardados antes llevan el día en el medio. */
+function greetedFor(id: string, entry: string) {
+  const saved = (window.localStorage.getItem(greetedKey) ?? "").split("|");
+  return saved[0] === id && saved.at(-1) === entry;
+}
 const dayParts: DayPart[] = ["morning", "afternoon", "night"];
 
 /** loading: todavía no se ve. El teléfono no deja sonar nada antes del primer toque, así que sale con él, ya hablando. */
 type Phase = "loading" | "written" | "speaking" | "leaving";
-type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; next: number; token?: string; /** Con cuenta: quién y qué día. */ visit?: string };
+type Shown = { name: string; hello: string; welcome: string; part: DayPart; language: Language; turn: number; next: number; token: string; /** Quién y cuándo inició sesión. */ visit: string };
 
 type Line = { piece: "hello" | "welcome"; text: string; part: DayPart; language: Language; turn: number; token?: string };
 
 function markGreeted({ visit }: Shown) {
-  if (visit) window.localStorage.setItem(greetedKey, visit);
-  else window.sessionStorage.setItem(visitKey, String(Date.now()));
+  window.localStorage.setItem(greetedKey, visit);
 }
 
 /** Pide una frase y la guarda en el dispositivo. */
@@ -69,7 +68,7 @@ async function prepare(lines: Line[]) {
 }
 
 /**
- * Winky da la bienvenida, por escrito y con voz, al iniciar sesión y en la primera visita de cada día.
+ * Winky da la bienvenida, por escrito y con voz, solo al iniciar sesión: a quien entra sin cuenta, o ya la tenía abierta, no le sale.
  * Se va solo al terminar. Con `staff` saluda al personal en el sistema; sin él, a los clientes en la tienda.
  */
 export default function Greeting({ staff }: { staff?: { id: string; name: string } }) {
@@ -89,26 +88,24 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     async function greet(session: Session | null) {
       // En una pestaña que nadie mira se oiría sin verse: espera a que la abran.
       await whenVisible();
-      if (!active || (staffId && !session)) return;
-      // La vista previa de la tienda es del personal, que ya tiene su saludo.
-      if (!staffId && !session && isStorePreview()) return;
-      const visit = `${session?.user.id}|${storeDay()}|${session?.user.last_sign_in_at ?? ""}`;
-      if (session ? window.localStorage.getItem(greetedKey) === visit : greetedVisitor()) return;
+      if (!active || !session) return;
+      const entry = session.user.last_sign_in_at ?? "";
+      const visit = `${session.user.id}|${entry}`;
+      if (greetedFor(session.user.id, entry)) return;
       let name = staffName;
-      if (!staffId && session) {
+      if (!staffId) {
         const { data, error } = await supabase!.from("profiles").select("full_name, role").eq("id", session.user.id).maybeSingle();
         if (error) console.warn("No se pudo leer el nombre para el saludo.", error);
         if (!active || isStaffRole(data?.role)) return;
         name = data?.full_name ?? "";
       }
-      const who = session ? visit : "visita";
-      if (!active || greeting.has(who)) return;
-      greeting.add(who);
+      if (!active || greeting.has(visit)) return;
+      greeting.add(visit);
       const language = chosenLanguage();
       const part = currentDayPart();
       setPhase("loading");
       const { turn, next } = takeWelcome(language);
-      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, next, token: session?.access_token, visit: session ? visit : undefined });
+      setShown({ name: firstNameOf(name), ...greetingOf(part, firstNameOf(name), language, turn), part, language, turn, next, token: session.access_token, visit });
     }
 
     // Supabase no permite pedirle datos dentro de su propio aviso: se saluda justo después.
@@ -157,11 +154,6 @@ export default function Greeting({ staff }: { staff?: { id: string; name: string
     async function attempt() {
       while (active) {
         await audible();
-        // Si el toque fue para entrar a su cuenta, recibirá el suyo, con su nombre, al terminar.
-        if (!current.token && document.querySelector(".account-drawer")) {
-          do await new Promise((next) => window.setTimeout(next, 350));
-          while (active && document.querySelector(".account-submit:disabled"));
-        }
         if (!active) return;
         window.clearTimeout(late);
         late = window.setTimeout(() => { if (active && !begun.current) setShown(null); }, startMs);

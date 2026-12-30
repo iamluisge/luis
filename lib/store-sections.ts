@@ -59,7 +59,7 @@ const fashion = ofCategories("Moda", [...department("Ropa y calzado"), ...depart
 const named = (name: string) => storeSections.find((section) => section.name === name)!;
 /** Las pestañas de arriba. Lo demás está en «Categorías». */
 export const navSections = [storeSections[0], named("Hogar"), named("Cocina"), fashion, ...["Electrodomésticos", "Electrónica", "Juguetes", "Ofertas"].map(named)];
-/** «Explora por categoría», en la portada. Cada una con su foto de public/circulos. onlyMonth: solo sale en ese mes. */
+/** «Explora por categoría», en la portada. Cada una con su foto de public/fotos-menu. onlyMonth: solo sale en ese mes. */
 export const homeTiles: { section: StoreSection; photo: string; onlyMonth?: number }[] = [
   { section: named("Hogar"), photo: "hogar" },
   { section: named("Cocina"), photo: "cocina" },
