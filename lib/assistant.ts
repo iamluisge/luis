@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { winBackMark } from "@/lib/win-back";
-import { asksCancelAll, asksChange, asksMore, assistantTexts, creoleGreeting, dataFields, dataMark, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
+import { asksCancelAll, asksChange, asksMore, assistantTexts, creoleGreeting, dataFields, dataMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
@@ -599,7 +599,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const texts = assistantTexts(language);
     const known = buyer.name && (buyer.state === "incomplete" || !introduced) ? texts.known(buyer.name) : "";
     // A quien está registrado a medias se le pide enseguida lo que falta: sin eso no se le puede apartar.
-    const ask = buyer.state === "new" ? texts.helpNew : [known, buyer.state === "incomplete" ? texts.askData(false, missingFields(buyer), false) : anyOf(texts.help)].filter(Boolean).join("\n\n");
+    const ask = buyer.state === "new" ? texts.helpNew : [known, buyer.state === "incomplete" ? texts.askData(false, missingFields(buyer), false) : anyOf(texts.help)].filter(Boolean).join(" ");
     return send([{ body: introduced ? `${called ? anyOf(texts.back) : texts.greet} ${ask}` : `${language === "ht" ? creoleGreeting : greeting}\n\n${ask}\n\n${texts.offerPerson}`, exact: true }]);
   };
   const lines = messages.slice(-40).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) }));
@@ -1229,7 +1229,7 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
       // El aviso puede llegar antes que el mensaje: si todavía no aparece, se vuelve a mirar.
       for (const wait of [0, 0.4, 1.2]) {
         if (wait > 0) await pause(wait);
-        result = await answer({ client, apiKey, ticketId, phone, greeting: arrived.greeting, chat, buyerLoad, isTest: Boolean(arrived.test_phone), loaded: wait === 0 && !waited ? page : undefined });
+        result = await answer({ client, apiKey, ticketId, phone, greeting: greetingOrShort(arrived.greeting), chat, buyerLoad, isTest: Boolean(arrived.test_phone), loaded: wait === 0 && !waited ? page : undefined });
         if (result.handled) break;
       }
     } catch (error) {

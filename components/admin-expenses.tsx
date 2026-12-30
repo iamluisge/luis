@@ -267,7 +267,7 @@ export default function AdminExpenses() {
           <section className="staff-card report-notes">
             <h2>Para que la cuenta salga bien</h2>
             <p><strong>No anotes aquí la mercancía que compras para vender.</strong> Su costo ya se resta solo cuando se vende.</p>
-            <p><strong>Tampoco anotes los sueldos.</strong> Salen de Pagos de nómina: cada quincena se reparte entre sus días. Lo que no pasa por la nómina, como el pago de un delivery, sí se anota.</p>
+            <p><strong>Tampoco anotes los sueldos.</strong> Salen de Pagos de nómina: cada quincena se reparte entre sus días. Los delivery también: no anotes su sueldo aquí.</p>
             <p>Las ventas cuentan cuando el pedido se entrega, y las devoluciones se restan.</p>
           </section>
         </>

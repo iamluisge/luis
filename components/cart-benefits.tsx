@@ -56,7 +56,7 @@ export default function CartBenefits({ cart, staff = false, disabled, earning, o
       )}
       <p>
         <span>⭐ {t(staff ? "Tiene {count} Winky puntos" : "Tienes {count} Winky puntos", { count: count(points) })}
-          <small>{cart.points_used > 0 ? t("Usando {count}: {amount} menos", { count: count(cart.points_used), amount: money(cart.points_used) }) : enough ? t("Valen {amount} de descuento", { amount: money(points) }) : t("Se pueden usar desde {minimum}. Faltan {missing}.", { minimum: count(minimum), missing: count(minimum - points) })}</small>
+          <small className={cart.points_used > 0 ? "is-off" : undefined}>{cart.points_used > 0 ? t("Usando {count}: {amount} menos", { count: count(cart.points_used), amount: money(cart.points_used) }) : enough ? t("Valen {amount} de descuento", { amount: money(points) }) : t("Se pueden usar desde {minimum}. Faltan {missing}.", { minimum: count(minimum), missing: count(minimum - points) })}</small>
         </span>
         {(enough || cart.use_points) && <button type="button" disabled={locked} onClick={() => void change(!cart.use_points, null)}>{t(cart.use_points ? "No usarlos" : "Usar Winky puntos")}</button>}
       </p>

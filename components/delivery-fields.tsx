@@ -48,18 +48,18 @@ export default function DeliveryFields({ savedAddress, total, formatPrice, value
     <>
       <fieldset className="order-duration">
         <legend>{t("¿Cómo quieres recibirlo?")}</legend>
-        <label className="order-check"><input required type="radio" name="delivery-method" checked={value.method === "delivery"} onChange={() => set({ method: "delivery", voucher: null })} /><span><strong>{t("Delivery")}</strong>{t("Te lo llevamos y pagas al recibir.")}</span></label>
-        <label className="order-check"><input required type="radio" name="delivery-method" checked={agency} onChange={() => set({ method: "agency" })} /><span><strong>{t("Envío por agencia")}</strong>{t("Pagas antes por transferencia y lo enviamos por una agencia de transporte.")}</span></label>
+        <label className="order-check is-option is-delivery"><input required type="radio" name="delivery-method" checked={value.method === "delivery"} onChange={() => set({ method: "delivery", voucher: null })} /><span><strong>{t("Delivery")}</strong>{t("Te lo llevamos y pagas al recibir.")}</span></label>
+        <label className="order-check is-option is-agency"><input required type="radio" name="delivery-method" checked={agency} onChange={() => set({ method: "agency" })} /><span><strong>{t("Envío por agencia")}</strong>{t("Pagas antes por transferencia y lo enviamos por una agencia de transporte.")}</span></label>
       </fieldset>
-      {savedAddress && !value.other && <p className="cart-address">{t("Entrega en:")} <strong>{savedAddress}</strong></p>}
+      {savedAddress && !value.other && <p className="cart-address is-place">{t("Entrega en:")} <strong>{savedAddress}</strong></p>}
       <label className="order-check"><input type="checkbox" checked={value.other} onChange={(event) => set({ other: event.target.checked })} />{t("Recibir en otra dirección")}</label>
       {value.other && (
         <>
           <AddressFields value={value.address} onChange={(change) => set({ address: { ...value.address, ...change } })} t={t} />
           <fieldset className="order-duration">
             <legend>{t("¿Por cuánto tiempo?")}</legend>
-            <label className="order-check"><input required type="radio" name="address-duration" checked={value.duration === "temporary"} onChange={() => set({ duration: "temporary" })} /><span><strong>{t("Temporal")}</strong>{t("Solo para este pedido. Después vuelve tu dirección de siempre.")}</span></label>
-            <label className="order-check"><input required type="radio" name="address-duration" checked={value.duration === "permanent"} onChange={() => set({ duration: "permanent" })} /><span><strong>{t("Permanente")}</strong>{t("Será tu dirección desde ahora.")}</span></label>
+            <label className="order-check is-option is-temporary"><input required type="radio" name="address-duration" checked={value.duration === "temporary"} onChange={() => set({ duration: "temporary" })} /><span><strong>{t("Temporal")}</strong>{t("Solo para este pedido. Después vuelve tu dirección de siempre.")}</span></label>
+            <label className="order-check is-option is-permanent"><input required type="radio" name="address-duration" checked={value.duration === "permanent"} onChange={() => set({ duration: "permanent" })} /><span><strong>{t("Permanente")}</strong>{t("Será tu dirección desde ahora.")}</span></label>
           </fieldset>
         </>
       )}
@@ -68,7 +68,7 @@ export default function DeliveryFields({ savedAddress, total, formatPrice, value
         <fieldset className="order-duration">
           <legend>{t("Forma de pago")}</legend>
           {payments.map((payment) => (
-            <label className="order-check" key={payment.id}><input required type="radio" name="payment-method" checked={value.payment === payment.id} onChange={() => set({ payment: payment.id })} /><span><strong>{t(payment.name)}</strong>{t(payment.text)}</span></label>
+            <label className={`order-check is-option is-${payment.id}`} key={payment.id}><input required type="radio" name="payment-method" checked={value.payment === payment.id} onChange={() => set({ payment: payment.id })} /><span><strong>{t(payment.name)}</strong>{t(payment.text)}</span></label>
           ))}
         </fieldset>
       )}

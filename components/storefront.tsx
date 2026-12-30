@@ -1430,7 +1430,7 @@ export default function Storefront() {
                       <div className="cart-item-details">
                         <strong>{t(product.name)}</strong>
                         {optionText && <span>{optionText}</span>}
-                        <span>{price < product.price && <del>{formatPrice(product.price)}</del>} {formatPrice(price)}</span>
+                        <span>{price < product.price ? <><del>{formatPrice(product.price)}</del> <b className="price-off">{formatPrice(price)}</b></> : formatPrice(price)}</span>
                         <div className="quantity-control">
                           <button type="button" aria-label={t("Quitar una unidad de {name}", { name: t(product.name) })} onClick={() => changeSelectedQuantity(product, -1, normalizedSelection)}>−</button>
                           <span>{quantity}</span>
@@ -1449,8 +1449,8 @@ export default function Storefront() {
                   {cartError && <p className="cart-price-note is-error" role="alert">{t(orderErrorText(cartError))}</p>}
                   {pricesFailed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus precios. Recarga la página.")}</p>}
                   {customer?.wholesale && <p className="cart-price-note is-active" role="status">✓ {t("Tienes precios al por mayor en todos los productos.")}</p>}
-                  {itemCount < wholesaleMinimum && (!signedIn || (customer && !customer.price_type && !customer.wholesale)) && <p className="cart-price-note" role="status">{t(wholesaleMinimum - itemCount === 1 ? "Añade 1 artículo más, igual o distinto, y todo te sale al por mayor." : "Añade {count} artículos más, iguales o distintos, y todo te sale al por mayor.", { count: wholesaleMinimum - itemCount })}</p>}
-                  <p className={`cart-price-note${charges.promotion ? " is-active" : ""}`} role="status">
+                  {itemCount < wholesaleMinimum && (!signedIn || (customer && !customer.price_type && !customer.wholesale)) && <p className="cart-price-note is-goal is-wholesale" role="status">{t(wholesaleMinimum - itemCount === 1 ? "Añade 1 artículo más, igual o distinto, y todo te sale al por mayor." : "Añade {count} artículos más, iguales o distintos, y todo te sale al por mayor.", { count: wholesaleMinimum - itemCount })}</p>}
+                  <p className={`cart-price-note${charges.promotion ? " is-active" : " is-goal is-promo"}`} role="status">
                     {charges.promotion
                       ? <>✓ {t("Tienes {percent}% de descuento y envío gratis.", { percent: promotionPercent })}</>
                       : t("Añade {missing} más en productos sin oferta y recibe {percent}% de descuento y envío gratis. Es desde {minimum}.", { missing: formatPrice(charges.missing), percent: promotionPercent, minimum: formatPrice(promotionMinimum) })}
@@ -1466,17 +1466,19 @@ export default function Storefront() {
                     </div>
                   ))}
                   {reserved?.points !== undefined && <CartBenefits cart={reserved} disabled={savingCart || sendingOrder} earning={charges.total - charges.shipping} onChange={setBenefits} t={t} />}
+                  <div className="cart-bill">
                   <div className="subtotal-row"><span>{t("Subtotal")}</span><strong>{formatPrice(charges.subtotal)}</strong></div>
-                  {reserved?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div className="subtotal-row" key={promotion.id}><span>🎁 {t(promotion.name)}</span><strong>−{formatPrice(promotion.amount)}</strong></div>)}
-                  {charges.discount > 0 && <div className="subtotal-row"><span>{t("Descuento")}</span><strong>−{formatPrice(charges.discount)}</strong></div>}
-                  {charges.coupon > 0 && <div className="subtotal-row"><span>{t("Cupón {code}", { code: reserved?.coupon?.code ?? "" })}</span><strong>−{formatPrice(charges.coupon)}</strong></div>}
-                  {charges.points > 0 && <div className="subtotal-row"><span>{t("Tus Winky puntos")}</span><strong>−{formatPrice(charges.points)}</strong></div>}
-                  <div className="subtotal-row"><span>{t("Envío")}</span><strong>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : signedIn ? "Completa tus datos para verlo" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
+                  {reserved?.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => <div className="subtotal-row is-off" key={promotion.id}><span>🎁 {t(promotion.name)}</span><strong>−{formatPrice(promotion.amount)}</strong></div>)}
+                  {charges.discount > 0 && <div className="subtotal-row is-off"><span>{t("Descuento")}</span><strong>−{formatPrice(charges.discount)}</strong></div>}
+                  {charges.coupon > 0 && <div className="subtotal-row is-off"><span>{t("Cupón {code}", { code: reserved?.coupon?.code ?? "" })}</span><strong>−{formatPrice(charges.coupon)}</strong></div>}
+                  {charges.points > 0 && <div className="subtotal-row is-off"><span>{t("Tus Winky puntos")}</span><strong>−{formatPrice(charges.points)}</strong></div>}
+                  <div className="subtotal-row"><span>{t("Envío")}</span><strong className={charges.promotion ? "is-free" : undefined}>{!charges.promotion && shippingRate === null && reserved?.shipping_override == null ? t(accountCode ? "Por confirmar" : signedIn ? "Completa tus datos para verlo" : "Entra a tu cuenta para verlo") : charges.shipping > 0 ? formatPrice(charges.shipping) : t("Gratis")}</strong></div>
                   {deliveryDate && delivery.method === "delivery" && <p className="cart-price-note is-active">🚚 {t("Si finalizas tu pedido hoy, te llega aproximadamente el {date}.", { date: longDay(deliveryDate, language) })}</p>}
-                  {(charges.promotion || shippingRate !== null || reserved?.shipping_override != null) && <div className="subtotal-row is-total"><span>{t("Total")}</span><strong>{formatPrice(charges.total)}</strong></div>}
-                  {deposit > 0 && <div className="subtotal-row"><span>{t("Abonado")}</span><strong>−{formatPrice(deposit)}</strong></div>}
-                  {credit > 0 && <div className="subtotal-row"><span>{t("Tu saldo a favor")}</span><strong>−{formatPrice(credit)}</strong></div>}
-                  {deposit + credit > 0 && <div className="subtotal-row is-total"><span>{t("Por pagar")}</span><strong>{formatPrice(toPay)}</strong></div>}
+                  {(charges.promotion || shippingRate !== null || reserved?.shipping_override != null) && <div className={`subtotal-row is-total${deposit + credit > 0 ? "" : " is-due"}`}><span>{t("Total")}</span><strong>{formatPrice(charges.total)}</strong></div>}
+                  {deposit > 0 && <div className="subtotal-row is-off"><span>{t("Abonado")}</span><strong>−{formatPrice(deposit)}</strong></div>}
+                  {credit > 0 && <div className="subtotal-row is-off"><span>{t("Tu saldo a favor")}</span><strong>−{formatPrice(credit)}</strong></div>}
+                  {deposit + credit > 0 && <div className="subtotal-row is-total is-due"><span>{t("Por pagar")}</span><strong>{formatPrice(toPay)}</strong></div>}
+                  </div>
                   {!signedIn ? (
                     <button className="primary-button checkout-button" type="button" onClick={openAccount}>{t("Inicia sesión para hacer tu pedido")}</button>
                   ) : customer && !customer.code ? (

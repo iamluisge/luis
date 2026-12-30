@@ -1,7 +1,12 @@
 import type { Language } from "@/lib/i18n";
 
 /** Con lo que empieza cada conversación en creol. El saludo en español se cambia en Configuración > Winky. */
-export const creoleGreeting = "Bonjou 🤗\n\nSe Winky, asistan dijital Winkel la, k ap ede w 🏬";
+export const creoleGreeting = "Bonjou! 🤗 Mwen se Winky, asistan dijital Winkel.";
+const shortGreeting = "¡Saludos! 🤗 Soy Winky, su asistente digital de Winkel.";
+/** El saludo largo del comienzo cansaba al cliente: quien todavía lo tenga guardado usa el corto. Uno escrito por la tienda no se toca. */
+export const greetingOrShort = (saved: string) => /Le asiste Winky, su representante digital[^]*sin hora de almuerzo/.test(saved) ? shortGreeting : saved;
+/** "LUIS" → "Luis": en mayúsculas parece que se le grita. */
+const softName = (name: string) => name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (letter) => letter.toUpperCase()) : name;
 
 type DataField = "Nombre" | "Apellido" | "Provincia" | "Municipio" | "Sector" | "Dirección";
 export const dataFields: DataField[] = ["Nombre", "Apellido", "Provincia", "Municipio", "Sector", "Dirección"];
@@ -25,15 +30,11 @@ const esKinds = { color: "el color", design: "el diseño", size: "la talla" };
 const htKinds = { color: "koulè a", design: "desen an", size: "gwosè a" };
 
 const es = {
-  offerPerson: "Si prefiere hablar con una persona, escriba «representante».",
+  offerPerson: "¿Prefiere una persona? Escriba «representante».",
   person: "¡Entendido! Le paso con una representante de carne y hueso 🙋‍♀️. Le atenderá por aquí en cuanto esté disponible.\n\nSi me extraña, escriba «Winky» y vuelvo corriendo 🏃",
   back: ["¡Aquí estoy, presente y peinada! 😎", "¡Llegó Winky, que no cunda el pánico! 🦸", "¿Me llamó? ¡Vine volando! 🚀"],
   greet: "¡Hola, hola! 🤗 Qué alegría verle por aquí.",
-  help: [
-    "¿En qué puedo servirle? 😊\n\nSi le interesa algún artículo, me lo puede mandar por aquí o decirme qué busca, y con mucho gusto le ayudo.",
-    "Cuénteme, ¿en qué le puedo ayudar? 😊\n\nSi vio algo que le gustó, me lo puede enviar con toda confianza y se lo busco.",
-    "¿Cómo le puedo servir? 😊\n\nEstoy para lo que necesite. Y si le interesa algún artículo, me lo puede mandar y le digo si lo tenemos.",
-  ],
+  help: ["¿En qué le puedo servir? 😊", "Dígame, ¿en qué le ayudo? 😊", "¿Qué necesita hoy? 😊"],
   answerLater: "Eso se lo contesta mejor una representante 🙋‍♀️. Ya le avisé y le atiende por aquí en cuanto esté disponible.",
   voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbame lo que necesita, o mándeme la foto del artículo y la cantidad. Si lo prefiere, una representante la escuchará por aquí.",
   registering: "¡Aquí estoy! 🙌 Para apartarle, una representante tiene que terminar de registrarle. Ya le avisé y le atenderá por aquí.",
@@ -116,10 +117,10 @@ const es = {
   kept: "¡Todo tranquilo! 👌 Su apartado sigue igualito.",
   same: "Así mismo está su apartado ahora, no hubo que tocarle nada 😉.",
   deposit: "Usted ya abonó a ese apartado, así que ese cambio lo hace una representante. Ya le avisé 👍.",
-  helpNew: `¿En qué puedo servirle? 😊\n\nVeo que todavía no está registrado con nosotros. Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
+  helpNew: `Dígame: ¿es vendedor o compra para uso personal? ${kindMark}`,
   /** Lo reconoce desde el saludo. */
-  known: (name: string) => `¡Qué bueno saber de usted, ${name}! Ya le tengo en nuestro sistema 😊`,
-  askKind: `Para atenderle mejor, cuénteme: ¿usted es vendedor o le interesa para uso personal? ${kindMark}`,
+  known: (name: string) => `¡Qué bueno verle, ${softName(name)}!`,
+  askKind: `¿Es vendedor o compra para uso personal? ${kindMark}`,
   forSale: `¡Perfecto! 🙌 Para que la mercancía le salga al por mayor, su primera compra tiene que ser de 6 artículos: pueden ser variados o del mismo. ${wholesaleMark}\n\nDespués de esa primera compra, hasta un solo artículo le sale al por mayor.`,
   forSelf: "¡Perfecto! 🙌 Con mucho gusto le atiendo.",
   askData: (isNew: boolean, fields: DataField[], again: boolean) => again
@@ -135,11 +136,11 @@ const es = {
 
 const creoleFields: Record<DataField, string> = { Nombre: "Non", Apellido: "Siyati", Provincia: "Pwovens", Municipio: "Minisipalite", Sector: "Sektè", Dirección: "Adrès (lari, nimewo ak yon referans)" };
 const ht: typeof es = {
-  offerPerson: "Si ou pito pale ak yon moun, ekri «reprezantan».",
+  offerPerson: "Ou pito yon moun? Ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
   back: ["Men mwen! 😎"],
   greet: "Bonjou, bonjou! 🤗 Mwen kontan wè ou.",
-  help: ["Kijan m ka ede ou? 😊\n\nSi gen yon atik ki enterese ou, ou ka voye l ban mwen isit la oswa di m sa w ap chèche, m ap ede ou ak anpil plezi."],
+  help: ["Kijan m ka ede ou? 😊"],
 
   answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
   voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
@@ -206,9 +207,9 @@ const ht: typeof es = {
   kept: "Dakò! 👌 Rezèvasyon ou rete jan l te ye a.",
   same: "Se konsa rezèvasyon ou ye deja 😉.",
   deposit: "Ou te deja peye yon avans, kidonk se yon reprezantan k ap fè chanjman sa a. Mwen deja avize l 👍.",
-  helpNew: `Kijan m ka ede ou? 😊\n\nMwen wè ou poko anrejistre avèk nou. Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
-  known: (name) => `Kontan pale avèk ou, ${name}! Ou deja nan sistèm nou an 😊`,
-  askKind: `Pou m ka sèvi ou pi byen, di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
+  helpNew: `Di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
+  known: (name) => `Kontan wè ou, ${softName(name)}!`,
+  askKind: `Èske ou se machann oswa se pou tèt ou? ${kindMark}`,
   forSale: `Pafè! 🙌 Pou ou jwenn pri an gwo, premye acha ou dwe gen 6 atik: yo ka diferan oswa menm bagay. ${wholesaleMark}\n\nApre premye acha sa a, menm yon sèl atik ap soti nan pri an gwo pou ou.`,
   forSelf: "Pafè! 🙌 M ap ede ou ak anpil plezi.",
   askData: (isNew, fields, again) => again

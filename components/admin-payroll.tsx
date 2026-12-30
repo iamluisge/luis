@@ -107,12 +107,14 @@ export default function AdminPayroll() {
     if (!person || !day) return;
     const form = new FormData(event.currentTarget);
     const saved = await send("admin_set_attendance", {
-      p_account: person.id, p_day: day.day, p_came: form.get("came") || null, p_lunch_out: form.get("lunch_out") || null, p_lunch_in: form.get("lunch_in") || null, p_left: form.get("left") || null, p_excused: form.get("excused") === "on", p_note: form.get("note"),
+      p_account: person.id, p_day: day.day, p_came: form.get("came") || null, p_lunch_out: form.get("lunch_out") || null, p_lunch_in: form.get("lunch_in") || null, p_left: form.get("left") || null, p_excused: noMarks ? form.get("missed") !== "on" : form.get("excused") === "on", p_note: form.get("note"),
     }, "Día corregido.");
     if (saved) setDay(null);
   }
 
   const fromHome = Boolean(day && person?.remote_days?.includes(day.day));
+  /** El delivery no marca: solo se le pone si faltó. */
+  const noMarks = person?.role === "delivery" && !day?.came_at;
   const total = (payroll?.employees ?? []).reduce((sum, employee) => sum + (employee.pay ?? 0), 0);
   const lastDay = payroll ? Number(payroll.ends.slice(8)) : "";
   const title = `${Number(starts.slice(8))} al ${lastDay || (starts.endsWith("01") ? 15 : "fin")} de ${new Intl.DateTimeFormat("es", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${starts}T00:00:00Z`))}`;
@@ -129,7 +131,7 @@ export default function AdminPayroll() {
           <button className="staff-button is-light" type="button" disabled={starts >= current} onClick={() => move(1)}>Siguiente</button>
         </div>
         {!payroll && !errorMessage && <p>Cargando…</p>}
-        {payroll && payroll.employees.length === 0 && <p>No hay empleados de la tienda.</p>}
+        {payroll && payroll.employees.length === 0 && <p>No hay empleados.</p>}
         {payroll && payroll.employees.length > 0 && (
           <div className="settlement-table payroll-table">
             <table>
@@ -153,7 +155,7 @@ export default function AdminPayroll() {
             </table>
           </div>
         )}
-        <p>Cuentan como faltantes las faltas, llegar más de {payroll?.settings.grace ?? 10} minutos tarde, pasarse del almuerzo y salir antes. A los remotos, lo que no completen de su día. Las horas extra de la misma quincena las reponen; las que sobran se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
+        <p>Cuentan como faltantes las faltas, llegar más de {payroll?.settings.grace ?? 10} minutos tarde, pasarse del almuerzo y salir antes. A los remotos, lo que no completen de su día. Los delivery no marcan: cobran la quincena completa, menos los días en que pongas que faltaron. Las horas extra de la misma quincena las reponen; las que sobran se muestran, pero no se pagan solas. No incluye TSS ni otras deducciones.</p>
       </section>
 
       {person && payroll && (
@@ -173,10 +175,12 @@ export default function AdminPayroll() {
                     {(Object.keys(dayMarks) as DayMark[]).map((mark) => photos?.[mark] && <figure key={mark}><Image src={photos[mark]} alt="" width={110} height={110} unoptimized /><figcaption>{dayMarks[mark]}</figcaption></figure>)}
                   </div>
                 )}
-                {!fromHome && <div className="payroll-times">
+                {!fromHome && !noMarks && <div className="payroll-times">
                   {(Object.keys(dayMarks) as DayMark[]).map((mark) => <label className="staff-field" key={mark}>{dayMarks[mark]}<input type="time" name={mark} defaultValue={clockField(day[`${mark}_at`])} /></label>)}
                 </div>}
-                <label className="payroll-check"><input type="checkbox" name="excused" defaultChecked={day.state === "excused"} /> Justificado: se le paga el día completo</label>
+                {noMarks
+                  ? <label className="payroll-check"><input type="checkbox" name="missed" defaultChecked={day.state === "absent"} /> Faltó: se le descuenta el día</label>
+                  : <label className="payroll-check"><input type="checkbox" name="excused" defaultChecked={day.state === "excused"} /> Justificado: se le paga el día completo</label>}
                 <label className="staff-field">Nota (opcional)<input name="note" maxLength={200} defaultValue={day.state === "closed" ? "" : day.note ?? ""} /></label>
                 <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button><button className="staff-button is-light" type="button" onClick={() => { setDay(null); setErrorMessage(""); }}>Volver</button></div>
               </form>
@@ -188,7 +192,7 @@ export default function AdminPayroll() {
                 <ul className="staff-list">
                   {person.days.filter((item) => item.state !== "not_hired" && item.day <= payroll.today).map((item) => (
                     <li key={item.day}>
-                      <span><strong>{longDay(item.day)}</strong><small>{person.remote_days?.includes(item.day) ? "Remoto · " : item.came_at ? `${marksText(item)} · ` : ""}{dayStates[item.state]}{item.worked > 0 && ` · ${hoursText(item.worked)}`}{item.edited && " · Corregido"}{item.note && ` · ${item.note}`}</small>{item.missing > 0 && <small className="order-due">Le faltaron {hoursText(item.missing)}{faultsText(item) && `: ${faultsText(item).toLocaleLowerCase("es")}`}</small>}{item.extra > 0 && item.state !== "extra" && <small className="is-extra">Hizo {hoursText(item.extra)} extra</small>}</span>
+                      <span><strong>{longDay(item.day)}</strong><small>{person.remote_days?.includes(item.day) ? "Remoto · " : item.came_at ? `${marksText(item)} · ` : ""}{person.role === "delivery" && item.state === "untracked" ? "Día pagado" : dayStates[item.state]}{item.worked > 0 && ` · ${hoursText(item.worked)}`}{item.edited && " · Corregido"}{item.note && ` · ${item.note}`}</small>{item.missing > 0 && <small className="order-due">Le faltaron {hoursText(item.missing)}{faultsText(item) && `: ${faultsText(item).toLocaleLowerCase("es")}`}</small>}{item.extra > 0 && item.state !== "extra" && <small className="is-extra">Hizo {hoursText(item.extra)} extra</small>}</span>
                       {!person.paid_at && person.id !== staff.id && item.day <= payroll.today && <span className="staff-row-buttons"><button type="button" onClick={() => void openDay(item)}>Corregir</button></span>}
                     </li>
                   ))}

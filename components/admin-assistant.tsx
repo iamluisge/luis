@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useStaff } from "@/components/admin-shell";
 import AiBalance from "@/components/ai-balance";
 import { reportBackground } from "@/lib/background-error";
-import { creoleGreeting } from "@/lib/assistant-texts";
+import { creoleGreeting, greetingOrShort } from "@/lib/assistant-texts";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -43,7 +43,7 @@ export default function AdminAssistant() {
       setErrorMessage("");
       setMode(current.mode);
       setPhone(current.test_phone ?? "");
-      setGreeting(current.greeting);
+      setGreeting(greetingOrShort(current.greeting));
     }
   }, [supabase]);
 
@@ -72,7 +72,7 @@ export default function AdminAssistant() {
     await load();
   }
 
-  const unsaved = status !== null && !busy && (mode !== status.mode || mode === "test" && phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") !== (status.test_phone ?? "") || greeting.trim() !== status.greeting.trim());
+  const unsaved = status !== null && !busy && (mode !== status.mode || mode === "test" && phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") !== (status.test_phone ?? "") || greeting.trim() !== greetingOrShort(status.greeting).trim());
   if (!canUse) return <p>Esta pantalla es para administración y vendedoras.</p>;
   return (
     <>

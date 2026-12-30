@@ -19,7 +19,7 @@ type Account = { id: string; full_name: string; email: string; document: string 
 const halfOf = (monthly: string) => Math.round(Number(monthly) * 50) / 100;
 type StaffFile = { id: string; biweekly: number | null; hired_on: string | null; has_face: boolean; face_photo: string | null; /** Minutos al día desde casa. */ remote?: number | null };
 type Files = { full_day: number; employees: StaffFile[] };
-/** Los que marcan asistencia y cobran por nómina. */
+/** Los que marcan asistencia. El delivery cobra por nómina, pero no marca. */
 const worksInStore = (role: string) => role === "admin" || role === "seller" || role === "packer";
 
 const roles = Object.keys(staffRoleNames) as StaffRole[];
@@ -129,7 +129,7 @@ export default function AdminStaff() {
     const { error: phoneError } = clocksIn ? await supabase.rpc("admin_set_staff_whatsapp", { p_account: created, p_whatsapp: form.whatsapp }) : { error: null };
     if (phoneError) showError(phoneError, "El empleado se creó, pero su WhatsApp no se guardó. Ponlo en Editar.");
     const inStore = files !== null && worksInStore(form.role);
-    const { error: payError } = inStore ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
+    const { error: payError } = files ? await supabase.rpc("admin_set_staff_pay", { p_account: created, p_biweekly: halfOf(form.salary), p_hired: form.hired || storeToday() }) : { error: null };
     const { error: remoteError } = inStore && staff.isOwner && form.remote ? await supabase.rpc("owner_set_remote", { p_account: created, p_minutes: minutesOf(form.remote) }) : { error: null };
     if (remoteError) showError(remoteError, needsDatabase(remoteError) ? missingRemote : "El empleado se creó, pero no quedó como remoto. Ponlo en Editar.");
     setBusy(false);
@@ -146,7 +146,7 @@ export default function AdminStaff() {
     return files?.employees.find((file) => file.id === account.id);
   }
   /** En «Editar» cuenta lo que se acaba de elegir. */
-  const clocksInNow = (account: Account) => Boolean(fileOf(account) && !remote);
+  const clocksInNow = (account: Account) => Boolean(fileOf(account) && worksInStore(account.role) && !remote);
   const codeFirst = "Falta confirmar el WhatsApp: envía el código y escríbelo.";
   const needsCode = (phone: string) => !atEntry && passed !== tenDigits(phone);
   function forgetCode() {
@@ -239,7 +239,7 @@ export default function AdminStaff() {
         return showError(payError, "Los datos se guardaron, pero el sueldo no. Inténtalo otra vez.");
       }
     }
-    if (staff.isOwner && fileOf(editing) && minutesOf(remote) !== (fileOf(editing)!.remote ?? null)) {
+    if (staff.isOwner && fileOf(editing) && worksInStore(editing.role) && minutesOf(remote) !== (fileOf(editing)!.remote ?? null)) {
       const { error: remoteError } = await supabase.rpc("owner_set_remote", { p_account: editing.id, p_minutes: minutesOf(remote) });
       if (remoteError) {
         setBusy(false);
@@ -271,7 +271,7 @@ export default function AdminStaff() {
     account.role === "customer" && `${account.full_name} ${account.email}`.toLocaleLowerCase("es").includes(query)).slice(0, 20);
 
   /** Marca asistencia en la tienda: solo a ellos se les pide el WhatsApp, para el aviso del almuerzo. */
-  const clocksIn = (account: Account) => Boolean(fileOf(account) && !fileOf(account)!.remote);
+  const clocksIn = (account: Account) => Boolean(fileOf(account) && worksInStore(account.role) && !fileOf(account)!.remote);
   const ratesText = (monthly: string, hours: string) => {
     if (!files || !(Number(monthly) > 0)) return null;
     const rates = payRates(halfOf(monthly), minutesOf(hours) ?? files.full_day);
@@ -314,7 +314,7 @@ export default function AdminStaff() {
           <h2>Crear empleado</h2>
           <label>Nombre completo<input {...fullName} autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
           <label>Puesto
-            <select required value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as StaffRole })}>
+            <select required value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as StaffRole, remote: worksInStore(event.target.value) ? form.remote : "" })}>
               <option value="" disabled>Elige el puesto</option>
               {roles.map((role) => <option key={role} value={role}>{staffRoleNames[role]}</option>)}
             </select>
@@ -322,12 +322,12 @@ export default function AdminStaff() {
           <label>Cédula (opcional)<input maxLength={30} value={form.document} onChange={(event) => setForm({ ...form, document: event.target.value })} /></label>
           <label>Usuario para entrar<input required {...usernameField} autoComplete="off" title="Letras y números, sin espacios, acentos ni ñ." placeholder="por ejemplo: karla.gamez" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
           <label>Contraseña (mínimo 8 caracteres)<input required minLength={8} maxLength={72} autoComplete="new-password" spellCheck={false} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-          {files && worksInStore(form.role) && (
+          {files && form.role && (
             <>
               <label>Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={form.salary} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></label>
               <label>Empezó a trabajar<input required type="date" value={form.hired || storeToday()} onChange={(event) => setForm({ ...form, hired: event.target.value })} /></label>
               {ratesText(form.salary, form.remote)}
-              {staff.isOwner && workplace(form.remote, (hours) => setForm({ ...form, remote: hours }))}
+              {staff.isOwner && worksInStore(form.role) && workplace(form.remote, (hours) => setForm({ ...form, remote: hours }))}
             </>
           )}
           {worksInStore(form.role) && !form.remote && (
@@ -350,10 +350,10 @@ export default function AdminStaff() {
         <ul className="staff-list">
           {employees.map((account) => (
             <li key={account.id}>
-              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{clocksIn(account) && whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{clocksIn(account) && unconfirmed.includes(account.id) && " (sin confirmar)"}{clocksIn(account) && !whatsapps[account.id] && " · Sin WhatsApp"}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"} · {fileOf(account)!.remote ? `Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? "Rostro registrado" : "Sin rostro"}</small>}</span>
+              <span><strong>{account.full_name || "Sin nombre"}</strong><br />{usernameOf(account.email) ? <>Usuario: {usernameOf(account.email)}</> : <>{account.email}{!account.is_owner && " · Ponle un usuario en Editar"}</>}{account.document && ` · ${account.document}`}{clocksIn(account) && whatsapps[account.id] && ` · WhatsApp ${formatPhone(whatsapps[account.id])}`}{clocksIn(account) && unconfirmed.includes(account.id) && " (sin confirmar)"}{clocksIn(account) && !whatsapps[account.id] && " · Sin WhatsApp"}{fileOf(account) && <small>{fileOf(account)!.biweekly ? `${money(fileOf(account)!.biweekly! * 2)} al mes · ${money(fileOf(account)!.biweekly!)} cada quincena` : "Sin sueldo"}{!worksInStore(account.role) ? "" : fileOf(account)!.remote ? ` · Remoto, ${hoursText(fileOf(account)!.remote!)} al día` : fileOf(account)!.has_face ? " · Rostro registrado" : " · Sin rostro"}</small>}</span>
               <span className="staff-row-buttons">
                 {account.is_owner ? <span>Administrador principal{account.id === staff.id && " (tú)"}</span> : account.id === staff.id ? <span>{staffRoleNames[staff.role]} (tú)</span> : roleSelect(account)}
-                {staff.isOwner && fileOf(account) && !fileOf(account)!.remote && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
+                {staff.isOwner && clocksIn(account) && <button type="button" disabled={busy} onClick={() => openFace({ id: account.id, name: account.full_name })}>{fileOf(account)!.has_face ? "Cambiar rostro" : "Registrar rostro"}</button>}
                 {staff.isOwner && fileOf(account)?.has_face && <button type="button" disabled={busy} onClick={() => void removeFace(account)}>Borrar rostro</button>}
                 {(!account.is_owner || account.id === staff.id) && <button type="button" disabled={busy} onClick={() => { setEditing(account); forgetCode(); setWhatsapp(whatsapps[account.id] ?? ""); setLogin(account.is_owner ? account.email : usernameOf(account.email)); setPassword(""); setSalary(fileOf(account)?.biweekly ? String(fileOf(account)!.biweekly! * 2) : ""); setHired(fileOf(account)?.hired_on ?? ""); setRemote(fileOf(account)?.remote ? String(fileOf(account)!.remote! / 60) : ""); setNotice(""); setErrorMessage(""); }}>Editar</button>}
               </span>
@@ -386,7 +386,7 @@ export default function AdminStaff() {
                 <label className="staff-field">Sueldo mensual (RD$)<input required type="number" inputMode="decimal" min={1000} max={2000000} step="0.01" placeholder="Por ejemplo: 20000" value={salary} onChange={(event) => setSalary(event.target.value)} /></label>
                 <label className="staff-field">Empezó a trabajar<input required type="date" value={hired} onChange={(event) => setHired(event.target.value)} /></label>
                 {ratesText(salary, remote)}
-                {staff.isOwner && workplace(remote, setRemote)}
+                {staff.isOwner && worksInStore(editing.role) && workplace(remote, setRemote)}
               </>
             )}
             {clocksInNow(editing) && (
