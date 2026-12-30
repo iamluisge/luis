@@ -29,6 +29,7 @@ import NewYear from "@/components/new-year";
 import OfferNews from "@/components/offer-news";
 import OrderSent from "@/components/order-sent";
 import WinkyNews from "@/components/winky-news";
+import WinkyStroll from "@/components/winky-stroll";
 import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, sortFor, type CatalogView } from "@/components/catalog-tools";
 import CardSlides from "@/components/card-slides";
@@ -1377,6 +1378,7 @@ export default function Storefront() {
       {hasSession && <NewYear hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onDone={endNewYear} t={t} />}
       {customerCode && newYearDone && <OfferNews key={`ofertas-${customerCode}`} hidden={favoritesOpen || cartOpen || accountOpen || quickViewProduct !== null || placedOrder !== null} onSee={() => { chooseSection(storeSections.find((section) => section.name === "Ofertas")!); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} t={t} />}
       <CartWinky waiting={(customerCode ? cartLoaded : !pricesLoading) && itemCount === 0} filled={itemCount > 0} bought={justBought} firstAdds={firstAdds} language={language} t={t} onShop={() => { setFavoritesOpen(false); setCartOpen(false); setAccountOpen(false); setQuickViewProduct(null); chooseSection(storeSections[0]); window.setTimeout(() => document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth" }), 50); }} />
+      <WinkyStroll firstAdds={firstAdds} />
       {placedOrder && <OrderSent key={placedOrder.number} order={placedOrder.number} total={formatPrice(placedOrder.total)} arrives={placedOrder.date ? longDay(placedOrder.date, language) : ""} inReview={placedOrder.inReview} language={language} onClose={closeCart} onOrders={() => { closeCart(); openAccount(); }} t={t} />}
       {reserved && !reminderSeen && !cartOpen && !accountOpen && reserved.paid === 0 && daysSince(reserved.created_at) >= reminderDays && (
         <div className="staff-dialog">

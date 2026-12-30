@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chosenLanguage } from "@/lib/language";
-import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
+import { arrivalMs, isGag, type Arrival } from "@/lib/winky-arrivals";
 import { filmImage, hasFilm } from "@/lib/winky-films";
 import { followVoice } from "@/lib/winky-lips";
 import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
@@ -122,12 +122,12 @@ async function sung(arrival: Arrival, language: string, recorded: () => Promise<
 
 export const bark = { bark: true, source: barkFile };
 /** Lo que dice al llegar, en el idioma de quien la oye, y sus dibujos: se bajan antes para que empiecen juntos. */
-async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = []) {
+async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = [], recordedOnly = false) {
   const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
-  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
+  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" || isGag(arrival) ? "" : `-${language}`}.wav`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
-    arrival === "moto" || arrival === "hombro" ? sung(arrival, language, recorded) : recorded(),
+    !recordedOnly && (arrival === "moto" || arrival === "hombro") ? sung(arrival, language, recorded) : recorded(),
     ...drawings.map((name): Promise<unknown> => {
       if (hasFilm(name)) return filmImage(name); 
       const image = new Image();
@@ -172,13 +172,13 @@ async function sounding(before: string) {
  * Si al llegar al centro no ha terminado de hablar, se queda ahí hasta que termine, y solo entonces sale el cuadro. Si aún no se puede oír nada, llega callada.
  * "soon": responde a algo que el cliente acaba de hacer, y sale en el momento; debe estar preparada con `prepareArrival`. Si la conexión no dio tiempo, sale igual.
  */
-export async function arrive({ arrival, soon = false, patience, active, audible, say, show }: { arrival: Arrival; soon?: boolean; /** Cuánto espera como máximo a que termine la bienvenida. */ patience?: number; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
-  const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
+export async function arrive({ arrival, soon = false, recordedOnly = false, patience, active, audible, say, show }: { arrival: Arrival; soon?: boolean; /** Sale a menudo: canta la grabación, sin gastar créditos de voz. */ recordedOnly?: boolean; /** Cuánto espera como máximo a que termine la bienvenida. */ patience?: number; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
+  const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival, [], recordedOnly)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
   await Promise.all([afterGreeting(active, soon, patience), soon ? null : drawingReady()]);
   await whenVisible();
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(soon ? 700 : 5000).then(() => null)]), Promise.race([audible().then(() => true), wait(soon ? 150 : 600).then(() => false)])]);
   // Con una pregunta u otro aviso abierto espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.
-  while (arrival !== "policia" && active() && document.querySelector(".staff-dialog, .winky-stage")) await wait(400);
+  while (arrival !== "policia" && active() && document.querySelector(soon ? ".staff-dialog, .winky-stage" : ".staff-dialog, .winky-stage, .winky-stroll, .cart-ride")) await wait(400);
   if (!active()) return;
   let speaking = Boolean(sound && canHear);
   const before = winkyPlayer().src;

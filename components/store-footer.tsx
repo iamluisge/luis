@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import ProblemReport from "@/components/problem-report";
 import type { Translate } from "@/lib/i18n";
@@ -45,6 +46,7 @@ export default function StoreFooter({ t }: { t: Translate }) {
       )}
       <ProblemReport t={t} />
       <div className="footer-legal">
+        <p className="footer-links"><Link href="/privacidad">{t("Política de privacidad")}</Link></p>
         <p suppressHydrationWarning>© {year} Winkel<sup>®</sup>. {t("Todos los derechos reservados.")}</p>
         <p className="footer-winky"><Image src="/winky/carita.webp" alt="" width={480} height={483} /> Powered by <strong>Winky</strong> <span aria-hidden="true">✦</span> {t("Asistente virtual con inteligencia artificial")}</p>
       </div>

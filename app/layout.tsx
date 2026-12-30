@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import "./winky-gags.css";
 
 /**
  * El traductor del teléfono cambia los textos por su cuenta, y al actualizar la página React no encuentra lo que puso y

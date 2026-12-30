@@ -1968,7 +1968,7 @@ body:has(.spot) { background: #07070f; }
 .account-shop .account-icon:last-child { transition: transform .2s; }
 .account-shop:hover .account-icon:last-child { transform: translateX(4px); }
 .account-menu { overflow: hidden; border: 1px solid #e6e6ea; border-radius: 18px; background: #fff; }
-.account-menu > :is(button, .problem-button), .account-menu summary { width: 100%; min-height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: #1c1c21; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; list-style: none; }
+.account-menu > :is(button, .problem-button, .account-delete), .account-menu summary { width: 100%; min-height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: #1c1c21; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; list-style: none; }
 .account-menu > * + * { border-top: 1px solid #ececef !important; }
 .account-menu summary::-webkit-details-marker { display: none; }
 .account-menu summary::after, .account-menu > .problem-button::after { content: "›"; margin-left: auto; color: #85858f; font-size: 22px; transition: transform .2s; }
@@ -2762,7 +2762,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .winky-stage .is-main { border-color: #fff; background: #fff; color: #111; }
 @media (max-width: 600px) { .winky-stage section { padding: 18px 20px 24px; flex-direction: column; text-align: center; } .winky-stage .winky-figure { width: 210px; margin: 0; } .winky-stage h2 { font-size: 25px; } .winky-stage-buttons, .winky-stage .note-kinds { justify-content: center; } .winky-stage section > div { width: 100%; flex: none; } }
 @media (prefers-reduced-motion: reduce) { .winky-stage, .winky-stage section, .winky-stage::before, .winky-stage::after { animation: none !important; } .winky-runner { display: none; } }
-@media print { .winky-stage { display: none; } }
+@media print { .winky-stage, .winky-stroll { display: none; } }
 @media (max-width: 600px) { .staff-account-panel { width: auto; position: fixed; top: 72px; right: 12px; left: 12px; } }
 
 /* El banner de cada pestaña */
@@ -4099,3 +4099,18 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .drawer-body .bank-accounts { border-radius: 18px; background: #fff; }
 .drawer-body .checkout-button { min-height: 62px; background: linear-gradient(110deg, #8f0a1c, #d90f3c 60%, #ff3b5f); box-shadow: 0 20px 34px -18px #d90f3c, inset 0 1px #ffffff66; font-size: 18px; font-weight: 700; }
 .drawer-body .checkout-button:disabled { background: #6b6573; box-shadow: none; }
+
+/* Privacidad y eliminar cuenta */
+.legal-page { max-width: 760px; margin: 0 auto; padding: 36px 22px 70px; color: #222226; font-size: 17px; line-height: 1.6; }
+.legal-page h1 { margin: 26px 0 12px; font-size: clamp(28px, 6vw, 40px); line-height: 1.12; letter-spacing: -.02em; }
+.legal-page h2 { margin: 30px 0 8px; font-size: 21px; }
+.legal-page ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.legal-page a { color: #8f0a1c; font-weight: 600; }
+.legal-page form { margin: 28px 0; padding: 22px; display: grid; gap: 4px; border: 1px solid #e4e4ea; border-radius: 20px; background: #fafafc; }
+.legal-page .staff-field { max-width: none; }
+.legal-check { margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+.legal-check input { width: 22px; height: 22px; flex: none; }
+.legal-done { padding: 20px; border-radius: 16px; background: #ecf9f1; }
+.footer-legal .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
+.footer-legal .footer-links a { color: inherit; }
+.account-menu > .account-delete { box-sizing: border-box; text-decoration: none; }

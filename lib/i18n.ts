@@ -783,6 +783,8 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Registrar solicitud": ["Submit request", "Anrejistre demann lan"],
   "Elige hasta 3 fotos o videos.": ["Choose up to 3 photos or videos.", "Chwazi jiska 3 foto oswa videyo."],
   "El video debe pesar menos de 50 MB. Graba uno más corto.": ["The video must be under 50 MB. Record a shorter one.", "Videyo a dwe peze mwens pase 50 MB. Anrejistre yon pi kout."],
+  "Política de privacidad": ["Privacy policy", "Règleman sou enfòmasyon prive"],
+  "Eliminar mi cuenta": ["Delete my account", "Efase kont mwen"],
   "Ya enviaste varios reportes hoy. Escríbenos por WhatsApp.": ["You already sent several reports today. Message us on WhatsApp.", "Ou deja voye plizyè rapò jodi a. Ekri nou sou WhatsApp."],
   "Subiendo archivo {current} de {total}…": ["Uploading file {current} of {total}…", "N ap voye fichye {current} sou {total}…"],
   "¿Algo no funciona? Repórtalo aquí": ["Something not working? Report it here", "Yon bagay pa mache? Siyale l isit la"],

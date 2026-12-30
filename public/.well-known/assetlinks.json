@@ -1,0 +1,1 @@
+[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "com.winkel.tienda", "sha256_cert_fingerprints": ["5C:C6:6E:1D:26:55:2B:73:3F:0B:5B:D3:B5:EE:73:EB:2C:8B:C1:BC:1A:56:52:CB:5C:1D:D6:BC:73:03:5B:2D"] } }]

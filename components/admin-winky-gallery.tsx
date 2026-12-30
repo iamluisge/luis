@@ -15,7 +15,7 @@ const languages: [Language, string][] = [["es", "Español"], ["en", "Inglés"], 
 
 const whenShown: Partial<Record<Arrival, string>> = {
   policia: "Así sale cuando alguien lleva 5 minutos sin actividad.",
-  violin: "Así sale cuando un cliente lleva 5 minutos con el carrito vacío.",
+  violin: "Así sale cuando un cliente lleva 1 minuto con el carrito vacío, y después cada 5 minutos si sigue vacío.",
   anonuevo: "Así les sale a cada cliente y a cada persona del equipo, una sola vez, del 1 al 10 de enero.",
   megafono: "Así le sale a cada cliente, una sola vez, cuando hay ofertas nuevas.",
   fiesta: "Así sale cuando un cliente finaliza su pedido.",
@@ -100,12 +100,12 @@ export default function AdminWinkyGallery() {
       </section>
       <section className="staff-card winky-hellos">
         <h2>Mensajes para el carrito vacío: {emptyCartLines[language].length}</h2>
-        <p>Después del violín, Winky le dice uno al cliente que lleva 5 minutos sin poner nada. Van en este orden, sin repetirse hasta dar la vuelta.</p>
+        <p>Después del violín, Winky le dice uno al cliente que lleva 1 minuto sin poner nada, y después cada 5. Van en este orden, sin repetirse hasta dar la vuelta.</p>
         {languageButtons}
         {messages(emptyCartLines[language], emptyCart)}
       </section>
       {playing?.seen && (
-        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={whenShown[playing.arrival] ?? "Así sale cuando hay un aviso o un cliente hace un pedido."}>
+        <WinkyStage key={playing.turn} arrival={playing.arrival} talking={talking} title={arrivalNames[playing.arrival]} text={whenShown[playing.arrival] ?? "Así pasa por la tienda cada 3 minutos, y también sale con un aviso."}>
           <button className="is-main" type="button" onClick={() => watch(playing.arrival)}>Repetir</button>
           <button type="button" onClick={() => watch(allArrivals[(allArrivals.indexOf(playing.arrival) + 1) % allArrivals.length])}>Ver la próxima</button>
           <button type="button" onClick={stop}>Cerrar</button>

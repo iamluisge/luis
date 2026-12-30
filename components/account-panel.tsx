@@ -842,6 +842,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
               )}
               {user.email && <FaceAccess email={user.email} t={t} />}
               <ProblemReport t={t} />
+              <a className="account-delete" href="/eliminar-cuenta">{t("Eliminar mi cuenta")}</a>
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
           </div>
