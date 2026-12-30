@@ -215,9 +215,15 @@ export default function AdminStaff() {
   async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !editing) return;
-    // Los remotos y los delivery lo usan solo para su reporte de pago: puede quedar vacío.
-    const newPhone = Boolean(fileOf(editing)) && tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") && (clocksInNow(editing) || whatsapp.trim() !== "");
+    const savedPhone = whatsapps[editing.id];
+    const newPhone = Boolean(fileOf(editing)) && whatsapp.trim() !== "" && tenDigits(whatsapp) !== (savedPhone ?? "");
     if (newPhone && needsCode(whatsapp)) return setErrorMessage(codeFirst);
+    // Si dejó el campo vacío, el número se borra, pero nunca sin preguntarle.
+    const removesPhone = Boolean(fileOf(editing) && savedPhone) && whatsapp.trim() === "";
+    if (removesPhone && !await askConfirm({
+      kind: "undo", title: `¿Borrar el WhatsApp de ${editing.full_name.trim()}?`, amount: formatPhone(savedPhone), confirm: "Sí, borrar",
+      notes: ["Ya no le llegará su reporte de pago por WhatsApp.", ...(clocksInNow(editing) ? ["Tampoco el aviso de que se acaba su almuerzo.", "El sistema le pedirá un número cuando vuelva a entrar."] : [])],
+    })) return setWhatsapp(savedPhone);
     setBusy(true);
     setNotice("");
     setErrorMessage("");
@@ -228,11 +234,15 @@ export default function AdminStaff() {
       setBusy(false);
       return showError(error, "No se pudieron guardar los cambios. Inténtalo otra vez.");
     }
-    if (newPhone || (fileOf(editing) && passed && passed === tenDigits(whatsapp))) {
+    if (newPhone || removesPhone || (fileOf(editing) && passed && passed === tenDigits(whatsapp))) {
       const { error: phoneError } = await supabase.rpc("admin_set_staff_whatsapp", { p_account: editing.id, p_whatsapp: whatsapp });
       if (phoneError) {
         setBusy(false);
         void load();
+        if (removesPhone) {
+          console.error("No se pudo borrar el WhatsApp del empleado.", phoneError);
+          return setErrorMessage(phoneError.message.includes("INVALID_WHATSAPP") ? "El número todavía no se puede borrar: falta pegar en Supabase el archivo más reciente." : "Los datos se guardaron, pero el WhatsApp no se borró. Inténtalo otra vez.");
+        }
         return showError(phoneError, needsDatabase(phoneError) ? "Los datos se guardaron, pero falta pegar en Supabase el archivo de los WhatsApp." : "Los datos se guardaron, pero el WhatsApp no. Inténtalo otra vez.");
       }
     }
@@ -437,7 +447,7 @@ export default function AdminStaff() {
             )}
             {fileOf(editing) && (
               <>
-                <label className="staff-field">{clocksInNow(editing) ? "WhatsApp (para el aviso del almuerzo y su reporte de pago)" : "WhatsApp (para su reporte de pago)"}<input required={clocksInNow(editing)} type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
+                <label className="staff-field">{clocksInNow(editing) ? "WhatsApp (para el aviso del almuerzo y su reporte de pago)" : "WhatsApp (para su reporte de pago)"}<input type="tel" maxLength={20} placeholder="809-555-0000" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
                 {tenDigits(whatsapp) !== (whatsapps[editing.id] ?? "") || unconfirmed.includes(editing.id) ? whatsappCode(whatsapp, editing.id) : whatsapp && <p className="phone-check is-done" role="status">✓ WhatsApp confirmado</p>}
               </>
             )}

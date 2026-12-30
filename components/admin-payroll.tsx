@@ -252,10 +252,10 @@ export default function AdminPayroll() {
                 {person.salary !== null && (
                   <section className="att-board pay-detail">
                     <div className="pay-net" data-tone={person.paid_at ? "green" : "violet"}><span>{person.paid_at ? "Se le pagó" : "A pagar"}</span><strong>{money(net(person))}</strong><small>Se le descuentan {money((person.discount ?? 0) + abono(person))} de {money(person.salary)}</small></div>
-                    <PayCuts person={person} settings={payroll.settings} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined} days />
+                    <PayCuts person={person} settings={payroll.settings} debt={debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined} idles={record(person.id)?.idles} days />
                     {person.paid_at && <PaidWith payment={record(person.id)} net={net(person)} />}
                     {person.paid_at && record(person.id)?.receipt && <ProofPhoto bucket={payReceiptBucket} path={record(person.id)!.receipt!} alt="Comprobante de la transferencia" />}
-                    <details><summary>Ver el mensaje que recibe por WhatsApp</summary><p className="pay-message">{payReport(person, payroll, starts, debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined, record(person.id)).replaceAll("*", "")}</p></details>
+                    <details><summary>Ver el mensaje que recibe por WhatsApp</summary><p className="pay-message">{payReport(person, payroll, starts, debts?.starts === starts ? debts.list.find(({ id }) => id === person.id) : undefined, record(person.id), record(person.id)?.idles).replaceAll("*", "")}</p></details>
                     {person.id !== staff.id && record(person.id)?.phone && <button type="button" className="pay-whatsapp" disabled={busy || Boolean(sending)} onClick={() => void sendReports([person])}>{sending === person.id ? "Enviando…" : "Enviar por WhatsApp"}</button>}
                   </section>
                 )}

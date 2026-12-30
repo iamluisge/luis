@@ -298,6 +298,8 @@
 .pay-cuts small { margin-top: 3px; display: block; color: #dcd8ec; font-size: 13px; font-weight: 500; }
 .pay-cuts :is(strong, b) { flex: none; font-variant-numeric: tabular-nums; }
 .pay-cuts strong { color: color-mix(in srgb, var(--lit) 55%, #fff); font-size: 16px; }
+.att-board .pay-cuts p { margin: 8px 0 0; color: #f0edfa; font-size: 13.5px; line-height: 1.4; }
+.pay-cuts ol small { line-height: 1.45; }
 .pay-cuts ol { margin: 10px 0 0; padding: 0; display: grid; list-style: none; }
 .pay-cuts ol li { padding: 9px 0; border-top: 1px solid #ffffff24; }
 .pay-cuts ol span::first-letter { text-transform: uppercase; }
@@ -311,6 +313,43 @@
 .pay-detail summary { min-height: 44px; display: flex; align-items: center; color: #7fe9ff; font-weight: 700; cursor: pointer; }
 .pay-detail .pay-message { margin: 6px 0 0; padding: 16px; border-radius: 4px 18px 18px 18px; background: #dcf8c6; color: #102015; font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 @container (max-width: 620px) { .pay-board > header > div { order: -1; flex-basis: 100%; } .pay-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Clientes esperando respuesta */
+.wait-board h1 { margin: 0; color: #fff; font-size: clamp(24px, 2.9vw, 36px); line-height: 1.12; }
+.wait-board > header button { min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; gap: 10px; border: 1px solid #ffffff4d; border-radius: 15px; background: #ffffff1f; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.wait-board > header button:hover { background: #ffffff38; }
+.wait-board > header button:disabled { cursor: default; }
+.wait-board > header svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.wait-board > header .is-turning { animation: wait-turn 1s linear infinite; }
+@keyframes wait-turn { to { transform: rotate(1turn); } }
+.wait-board > header .wait-oldest { margin: 0; display: grid; gap: 3px; font-weight: 600; }
+.wait-oldest strong { font-size: clamp(22px, 2.6vw, 32px); line-height: 1.1; font-variant-numeric: tabular-nums; background: linear-gradient(100deg, #fff, #ff9db0); background-clip: text; color: transparent; }
+.wait-board > header + .att-note { margin-top: 22px; }
+.wait-board > .is-problem { border: 1px solid #ff5a72; background: #c40d2e59; color: #fff; }
+.wait-filters { margin-bottom: 18px; padding: 16px; display: flex; flex-wrap: wrap; gap: 14px; border: 1px solid #ffffff2e; border-radius: 22px; background: #ffffff12; }
+.wait-filters label { min-width: 0; flex: 1 1 200px; display: grid; gap: 7px; color: #e6e3f3; font-size: 14px; font-weight: 700; }
+.wait-filters label:first-child { flex: 2.2 1 260px; }
+.staff-content .att-board.wait-board .wait-filters :is(input, select):not(#x) { width: 100%; min-height: 50px; margin: 0; padding: 0 16px; border: 1px solid #5e9bff80; border-radius: 15px; background-color: #0d0b18; color: #fff; font: inherit; font-size: 16px; font-weight: 500; color-scheme: dark; }
+.staff-content .att-board.wait-board .wait-filters :is(input, select):not(#x):focus-visible { outline: 3px solid #5e9bff; outline-offset: 2px; }
+.wait-filters input::placeholder { color: #b9b6d0; opacity: 1; }
+.wait-board .att-report { margin-bottom: 18px; }
+.wait-board .att-people { margin-bottom: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); align-items: stretch; }
+.wait-board article { content-visibility: auto; contain-intrinsic-size: auto 250px; grid-template-rows: auto 1fr auto; }
+.wait-board article > header { flex-wrap: nowrap; }
+.wait-board article h2 { flex: 1 1 0; min-width: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+.wait-board article h2 small { margin-top: 4px; display: block; color: #dcd8ec; font-size: 14px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.wait-time { max-width: 46%; margin: 0; padding: 10px 15px; flex: none; border-radius: 16px; background: linear-gradient(130deg, var(--tone), color-mix(in srgb, var(--tone) 70%, #000)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--lit) 70%, transparent), 0 0 24px -8px var(--lit); text-align: center; }
+.wait-time :is(strong, small) { display: block; }
+.wait-time strong { font-size: 18px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wait-time small { margin-top: 2px; font-size: 12.5px; font-weight: 600; }
+.wait-board blockquote { margin: 0; padding: 14px 16px; align-self: start; border-radius: 5px 18px 18px 18px; background: #ffffff1c; box-shadow: inset 0 0 0 1px #ffffff1f; }
+.wait-board blockquote p { margin: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; color: #fff; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.wait-board blockquote small { margin-top: 8px; display: block; color: #d3cfe5; font-size: 13px; }
+.wait-board footer { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.wait-board footer span { padding: 7px 12px; border-radius: 99px; background: #ffffff1c; font-size: 13px; font-weight: 700; }
+.wait-board footer .is-missing { background: #a8540080; box-shadow: inset 0 0 0 1px #ffb52e99; }
+.wait-board footer .pay-whatsapp { margin-left: auto; flex: 0 1 150px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.wait-board .pay-whatsapp:hover { background: linear-gradient(115deg, #0c8a44, #12803f); }
+@media (max-width: 640px) { .wait-board .att-face { width: 46px; height: 46px; font-size: 16px; } .wait-board article > header { gap: 10px; } .wait-board article h2 { font-size: 16px; } .wait-board .wait-time { padding: 9px 11px; } .wait-time strong { font-size: 16px; } .wait-board > header button { flex: 1 1 130px; justify-content: center; } .wait-board footer .pay-whatsapp { flex: 1 1 100%; } }
 @keyframes att-pulse { 50% { opacity: .35; } }
 @keyframes att-alert { 50% { box-shadow: 0 0 0 5px #ff5a7233, 0 0 44px -4px #ff5a72; } }
 @media (max-width: 640px) { .att-board { padding: 18px 14px; border-radius: 24px; } .att-people article { padding: 14px; } }

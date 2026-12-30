@@ -1903,18 +1903,6 @@ body:has(.spot) { background: #07070f; }
 .news-form .staff-form-buttons { align-items: center; }
 
 /* Clientes esperando respuesta */
-.waiting-list { margin: 0; padding: 0; list-style: none; }
-.waiting-list li { padding: 16px 0; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid #ececef; }
-.waiting-list li:last-child { border: 0; }
-.waiting-time { width: 116px; padding: 12px 8px; flex: none; border-radius: 14px; background: #fff4e0; color: #7a4a00; text-align: center; }
-.waiting-time :is(strong, small) { display: block; }
-.waiting-time strong { font-size: 17px; line-height: 1.2; }
-.waiting-list .is-late .waiting-time { background: #fbe4e7; color: #8f0a1c; }
-.waiting-who { min-width: 0; flex: 1; display: grid; gap: 3px; }
-.waiting-who > strong { font-size: 16px; }
-.waiting-who small { color: #63636b; font-size: 13px; }
-.waiting-text { overflow-wrap: anywhere; }
-@media (max-width: 760px) { .waiting-list li { flex-wrap: wrap; gap: 12px; } .waiting-time { width: 96px; } .waiting-list .staff-button { width: 100%; justify-content: center; } }
 
 /* Mi cuenta: entrar, crear cuenta y perfil */
 .account-drawer { padding: 0; background: #fafafb; }

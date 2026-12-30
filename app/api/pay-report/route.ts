@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import type { Payroll } from "@/lib/attendance";
 import { payReceiptBucket } from "@/lib/payments";
-import { payReport, type Payment } from "@/lib/pay-report";
+import { payReport, type IdleSpell, type Payment } from "@/lib/pay-report";
+import { payReportPhoto } from "@/lib/pay-report-photo";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket, sendFailures, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+const captionLimit = 1000;
 const answer = (body: Record<string, unknown>, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const errors: Record<string, string> = {
   NO_WHATSAPP: "No tiene un WhatsApp confirmado. Confírmalo en su cuadro de la nómina.",
@@ -42,24 +44,37 @@ export async function POST(request: Request) {
     return answer({ error: known ? errors[known] : "No se pudo enviar. Inténtalo otra vez." }, known ? 400 : 500);
   }
   const { phone, before } = data as { phone: string; before: string | null };
-  let payment = person.paid_at ? (payments.data as (Payment & { id: string })[]).find(({ id }) => id === account) : undefined;
-  let photo: string | undefined;
-  if (payment?.receipt) {
-    try {
-      const receipt = await client.storage.from(payReceiptBucket).download(payment.receipt);
-      if (receipt.error) throw receipt.error;
-      photo = await uploadPhoto(await receipt.data.arrayBuffer(), "comprobante.jpg", "image/jpeg");
-    } catch (cause) {
-      // El desglose sale igual, sin decir que lleva el comprobante.
-      console.error("No se pudo adjuntar el comprobante del pago.", cause);
-      payment = { ...payment, receipt: null };
-    }
+  const debt = (debts.data as { id: string; from_payroll: number; balance: number }[]).find(({ id }) => id === account);
+  const record = (payments.data as (Payment & { id: string; idles?: IdleSpell[] })[]).find(({ id }) => id === account);
+  const payment = person.paid_at ? record : undefined;
+  const reportPhoto = payReportPhoto(person, payroll.data as Payroll, starts, debt, payment, record?.idles).then((image) => uploadPhoto(image, "reporte-de-pago.png"))
+    .catch((cause) => { console.error("No se pudo hacer la imagen del reporte de pago.", cause); return undefined; });
+  const receiptPhoto = !payment?.receipt ? undefined : client.storage.from(payReceiptBucket).download(payment.receipt).then(async ({ data: receipt, error: missing }) => {
+    if (missing) throw missing;
+    return uploadPhoto(await receipt.arrayBuffer(), "comprobante.jpg", "image/jpeg");
+  }).catch((cause) => { console.error("No se pudo adjuntar el comprobante del pago.", cause); return undefined; });
+  const [photo, receipt] = await Promise.all([reportPhoto, receiptPhoto]);
+
+  // Si no se pudo adjuntar el comprobante, el reporte sale igual, sin decir que lo lleva.
+  const body = payReport(person, payroll.data as Payroll, starts, debt, payment && { ...payment, receipt: receipt ? payment.receipt : null }, record?.idles);
+  const send = (text: string, image?: string) => sendWhatsApp([{ phone, name: person.name, variables: [person.name, text], body: text, photo: image }], { campaign: "Reporte de pago", template: "system", urgent: true });
+  // Debajo de una foto WhatsApp solo deja escribir unas mil letras: el detalle largo va en el mensaje que sigue.
+  const fits = !photo || body.length <= captionLimit;
+  const failure = await send(fits ? body : "*Winkel · Reporte de pago*\nAbajo te lo dejamos también por escrito. 👇", photo);
+  if (failure) {
+    console.error(`No salió el reporte de pago: ${failure}`);
+    const { error: undoError } = await client.rpc("admin_undo_pay_report", { p_account: account, p_starts: starts, p_before: before });
+    if (undoError) console.error("El reporte quedó como enviado, pero no salió.", undoError);
+    return answer({ error: sendFailures[failure].message }, sendFailures[failure].status);
   }
-  const body = payReport(person, payroll.data as Payroll, starts, (debts.data as { id: string; from_payroll: number; balance: number }[]).find(({ id }) => id === account), payment);
-  const failure = await sendWhatsApp([{ phone, name: person.name, variables: [person.name, body], body, photo }], { campaign: "Reporte de pago", template: "system", urgent: true });
-  if (!failure) return answer({ sent: true });
-  console.error(`No salió el reporte de pago: ${failure}`);
-  const { error: undoError } = await client.rpc("admin_undo_pay_report", { p_account: account, p_starts: starts, p_before: before });
-  if (undoError) console.error("El reporte quedó como enviado, pero no salió.", undoError);
-  return answer({ error: sendFailures[failure].message }, sendFailures[failure].status);
+  const rest: [string, string?][] = [...(fits ? [] : [[body]] as [string][]), ...(receipt ? [["*Winkel* · Comprobante de tu transferencia", receipt]] as [string, string][] : [])];
+  for (const [text, image] of rest) {
+    // Un respiro para que lleguen en orden.
+    await new Promise((done) => setTimeout(done, 3000));
+    const problem = await send(text, image);
+    if (!problem) continue;
+    console.error(`El reporte de pago salió incompleto: ${problem}`);
+    return answer({ error: `Le llegó la imagen, pero no ${image ? "el comprobante" : "el detalle por escrito"}. Envíalo otra vez en un minuto.` }, 502);
+  }
+  return answer({ sent: true });
 }

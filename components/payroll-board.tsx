@@ -6,22 +6,21 @@ import { useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import type { StaffDebt } from "@/components/staff-debts";
 import { ConfirmStaffWhatsapp } from "@/components/staff-whatsapp";
-import { clock, hoursText, type Payroll, type PayrollEmployee } from "@/lib/attendance";
+import { hoursText, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
-import { cutNames, cutsOf, paidParts, signed, type CutKind, type Payment } from "@/lib/pay-report";
+import { cutNames, cutNote, cutsOf, paidParts, signed, type CutKind, type IdleSpell, type Payment } from "@/lib/pay-report";
 import { isStaffRole, staffRoleNames } from "@/lib/staff";
 
 /** A quién se le puede enviar su reporte, y a quién ya se le envió. */
-export type PayContact = Payment & { id: string; phone: string | null; sent_at: string | null };
+export type PayContact = Payment & { /** Falta hasta instalar 20261230200000_pay_report_idles.sql. */ idles?: IdleSpell[]; id: string; phone: string | null; sent_at: string | null };
 
 const tones: Record<CutKind, string> = { absent: "red", late: "red", lunch: "pink", early: "amber", no_return: "pink", no_exit: "amber", remote: "blue", short: "amber", idle: "violet", before: "gray", extra: "green", adjust: "gray" };
-const markedAt: Partial<Record<CutKind, string>> = { late: "Llegó a las", lunch: "Volvió a las", early: "Salió a las" };
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 
 /** De dónde sale lo que se le descuenta. Con "days", también qué día fue cada cosa. */
-export function PayCuts({ person, settings, debt, days }: { person: PayrollEmployee; settings: Payroll["settings"]; debt?: StaffDebt; days?: boolean }) {
-  const cuts = cutsOf(person, settings);
+export function PayCuts({ person, settings, debt, days, idles }: { idles?: IdleSpell[]; person: PayrollEmployee; settings: Payroll["settings"]; debt?: StaffDebt; days?: boolean }) {
+  const cuts = cutsOf(person, settings, { idles });
   const abono = debt?.from_payroll ?? 0;
   if (cuts.length === 0 && abono <= 0) return <p className="att-note">Sin descuentos en esta quincena ✓</p>;
   return (
@@ -29,7 +28,8 @@ export function PayCuts({ person, settings, debt, days }: { person: PayrollEmplo
       {cuts.map((cut) => (
         <li key={cut.kind} data-tone={tones[cut.kind]}>
           <div><span>{cutNames[cut.kind]}{cut.minutes > 0 && <small>{cut.kind === "before" || cut.kind === "absent" ? cut.days.length === 1 ? "1 día" : `${cut.days.length} días` : hoursText(cut.minutes)}</small>}</span><strong>{signed(cut.amount)}</strong></div>
-          {days && cut.kind !== "before" && cut.days.length > 0 && <ol>{cut.days.map(({ day, minutes, amount, at }) => <li key={day}><span>{longDay(day)}<small>{at && markedAt[cut.kind] ? `${markedAt[cut.kind]} ${clock(at)} · ` : ""}{hoursText(minutes)}</small></span><b>{signed(amount)}</b></li>)}</ol>}
+          {days && cutNote(cut, person) && <p>{cutNote(cut, person)}</p>}
+          {days && cut.kind !== "before" && cut.days.length > 0 && <ol>{cut.days.map(({ day, amount, why }, index) => <li key={index}><span>{longDay(day)}<small>{why}</small></span>{amount > 0 && <b>{signed(amount)}</b>}</li>)}</ol>}
         </li>
       ))}
       {abono > 0 && <li data-tone="cyan"><div><span>Abono a su deuda<small>{debt!.balance > 0 ? `Le queda ${money(debt!.balance)}` : "Queda saldada"}</small></span><strong>{signed(abono)}</strong></div></li>}
@@ -82,7 +82,7 @@ export default function PayrollBoard({ payroll, title, isCurrent, debts, contact
           <ul className="pay-totals">{totals.map(({ label, value, tone }) => <li key={label} data-tone={tone}><span>{label}</span><strong>{value}</strong></li>)}</ul>
           {contacts && reachable.length > 0 && (
             <div className="pay-send-all">
-              <p><strong>Reportes por WhatsApp</strong><span>Cada empleado recibe el suyo, con todos sus descuentos en detalle.</span></p>
+              <p><strong>Reportes por WhatsApp</strong><span>Cada empleado recibe el suyo en una imagen y por escrito, con todos sus descuentos en detalle.</span></p>
               <button type="button" className="pay-whatsapp" disabled={busy || Boolean(sending)} onClick={() => onSend(reachable)}>{progress || "Enviar a todos por WhatsApp"}</button>
             </div>
           )}
