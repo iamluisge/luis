@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
-import { defaultEmojis, groupName, postPhotos, postProblem, postText, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { defaultEmojis, groupName, postPhotos, postProblem, postText, unitsLeft, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
-import { catalogScreen, keep, recall } from "@/lib/panel-memory";
+import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = PostProduct & { category: string | null; needs_data: boolean; photos: { color: string; url: string }[] };
@@ -39,7 +39,8 @@ const savedEmojis = (): PostEmojis => {
 export default function AdminGroupPosts() {
   const staff = useStaff();
   const isAdmin = staff.role === "admin";
-  const [products, setProducts] = useState<Product[] | null>(() => recall<Product[]>(staff.id, catalogScreen) ?? null);
+  // Sin copia guardada: con existencias viejas se podría elegir algo que ya no queda.
+  const [products, setProducts] = useState<Product[] | null>(null);
   const [state, setState] = useState<State | null>(null);
   /** undefined: buscándolo. null: no está. */
   const [group, setGroup] = useState<Group | null | undefined>(undefined);
@@ -47,11 +48,13 @@ export default function AdminGroupPosts() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [onlyReady, setOnlyReady] = useState(true);
+  const [onlyReady, setOnlyReady] = useState(false);
   const [limit, setLimit] = useState(pageSize);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  /** El producto que se tocó y no se puede publicar. */
+  const [refused, setRefused] = useState("");
   const running = useRef(false);
 
   const loadState = useCallback(async () => {
@@ -105,7 +108,9 @@ export default function AdminGroupPosts() {
     return { product, photos, problem: postProblem(product, photos.length > 0) };
   });
   const words = plain(search).split(/\s+/).filter(Boolean);
-  const shown = ready.filter(({ product, problem }) => (!onlyReady || !problem) && (!category || product.category === category) && words.every((word) => plain(product.name).includes(word)));
+  const shown = ready.filter(({ product, problem }) => (!onlyReady || !problem) && (!category || product.category === category) && words.every((word) => plain(product.name).includes(word)))
+    // Los que se pueden publicar, primero.
+    .sort((one, other) => Number(Boolean(one.problem)) - Number(Boolean(other.problem)));
   const selectable = shown.filter(({ problem }) => !problem);
   const picked = chosen.flatMap((id) => ready.find(({ product, problem }) => product.id === id && !problem) ?? []);
   const example = picked.at(-1);
@@ -206,12 +211,15 @@ export default function AdminGroupPosts() {
               const place = picked.findIndex((one) => one.product.id === product.id);
               return (
                 <li key={product.id}>
-                  <button type="button" aria-pressed={place >= 0} disabled={Boolean(problem)} onClick={() => setChosen(place >= 0 ? chosen.filter((id) => id !== product.id) : [...chosen, product.id])}>
+                  <button type="button" aria-pressed={place >= 0} aria-disabled={Boolean(problem)} onClick={() => problem ? setRefused(product.id) : setChosen(place >= 0 ? chosen.filter((id) => id !== product.id) : [...chosen, product.id])}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {product.photos[0] && <img src={(photos[0] ?? product.photos[0]).url} alt="" loading="lazy" decoding="async" />}
                     {place >= 0 && <span className="post-place">{place + 1}</span>}
                     <strong translate="no">{product.name}</strong>
-                    <small>{problem || (photos.length === 1 ? "1 foto" : `${photos.length} fotos`)}</small>
+                    {problem ? <small className="post-refused" role={refused === product.id ? "alert" : undefined}>{problem}{refused === product.id && <>. <span>No se puede publicar.</span></>}</small> : <>
+                      <small>{unitsLeft(product) === 1 ? "Queda 1" : `Quedan ${unitsLeft(product)}`}</small>
+                      <small>{photos.length === 1 ? "1 foto" : `${photos.length} fotos`}</small>
+                    </>}
                     {state?.posted[product.id] && <small className="post-before">Publicado: {shortDate(state.posted[product.id])}</small>}
                   </button>
                 </li>

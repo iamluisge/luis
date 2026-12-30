@@ -19,9 +19,12 @@ const pricesOf = (product: PostProduct) => quantities.map((from) => product.inve
 /** Lo que se puede apartar ahora mismo: lo apartado ya está descontado de las existencias. */
 const available = (product: PostProduct) => product.inventory_variants.filter((variant) => variant.stock > 0);
 
+/** Cuántos quedan, contando todos sus colores y tallas. */
+export const unitsLeft = (product: PostProduct) => available(product).reduce((total, variant) => total + variant.stock, 0);
+
 /** Por qué un producto no se puede publicar, o "" si está listo. */
 export function postProblem(product: PostProduct, hasPhotos: boolean) {
-  if (available(product).length === 0) return "Agotado";
+  if (available(product).length === 0) return "No tiene existencia";
   if (product.retail_price === null || pricesOf(product).some((price) => price === undefined)) return "Le faltan precios";
   return hasPhotos ? "" : "Sin fotos disponibles";
 }
