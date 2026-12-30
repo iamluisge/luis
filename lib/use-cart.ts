@@ -51,6 +51,8 @@ export type ServerCart = {
   }[];
 };
 type Cart = Record<string, number>;
+/** Lo que tenía apartado y la tienda sacó del inventario: sigue en su carrito, agotado, hasta que lo elimine. */
+export type SoldOutItem = { variant_id: string; product_name: string; option_name: string; quantity: number; photo: string | null };
 
 const storageKey = "winkel-cart";
 
@@ -67,6 +69,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
 }) {
   const [cart, setCartState] = useState<Cart>({});
   const [reserved, setReserved] = useState<ServerCart | null>(null);
+  const [soldOut, setSoldOut] = useState<SoldOutItem[]>([]);
   const [available, setAvailable] = useState<Record<string, number>>({});
   const [errorCode, setErrorCode] = useState("");
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -123,8 +126,11 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
   }, []);
 
   const reload = useCallback(async () => {
-    const { data, error } = await getSupabaseBrowserClient()!.rpc("get_cart");
+    const supabase = getSupabaseBrowserClient()!;
+    const [{ data, error }, gone] = await Promise.all([supabase.rpc("get_cart"), supabase.rpc("my_sold_out")]);
     if (error) throw error;
+    if (gone.error) console.error("No se pudo saber si algo de su apartado se agotó.", gone.error);
+    else setSoldOut(gone.data as SoldOutItem[]);
     return data as ServerCart | null;
   }, []);
 
@@ -132,6 +138,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     if (!signedIn) {
       setReserved(null);
       setAvailable({});
+      setSoldOut([]);
       setLoadedFor(null);
       show(readStored());
     }
@@ -155,6 +162,8 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
           const { message = "", details } = error as { message?: string; details?: string };
           console.warn("Un artículo del carrito no se pudo apartar.", error);
           setErrorCode(message);
+          // Se aparta cuando elimine lo agotado.
+          if (message.includes("SOLD_OUT_IN_CART")) window.localStorage.setItem(storageKey, JSON.stringify({ ...readStored(), [key]: quantity }));
           // Entre lo de antes y lo nuevo pasa del máximo: se aparta lo que cabe.
           if (message.includes("PRODUCT_LIMIT") && Number(details) > already) server = await save(variantId, Number(details));
         }
@@ -211,6 +220,16 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     });
   }
 
+  /** Elimina del carrito algo agotado. */
+  function removeSoldOut(variantId: string) {
+    setErrorCode("");
+    void enqueue(async () => {
+      const { error } = await getSupabaseBrowserClient()!.rpc("remove_my_sold_out", { p_variant: variantId });
+      if (error) throw error;
+      setSoldOut((current) => current.filter((item) => item.variant_id !== variantId));
+    });
+  }
+
   /** Pone o quita los puntos y el cupón: nulo deja lo que había. Si no se puede, falla con el motivo. */
   async function setBenefits(points: boolean | null, coupon: string | null) {
     let failure: unknown = null;
@@ -228,6 +247,8 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     /** Ya se sabe lo que el cliente tiene apartado. */
     loaded: isReserved,
     firstAdds,
+    soldOut: isReserved ? soldOut : [],
+    removeSoldOut,
     available,
     errorCode,
     saving: saving > 0,

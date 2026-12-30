@@ -2122,6 +2122,15 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .drawer-body .cart-item-details > span { margin: 0; color: #5c5c66; font-size: 14px; }
 .drawer-body .cart-item-details > span.favorite-price { color: #111; font-size: 20px; font-weight: 700; }
 .drawer-body .cart-item-end { align-content: space-between; }
+.drawer-body .cart-sold-out { margin-bottom: 14px; }
+.cart-sold-out .cart-price-note { margin: 0; }
+.drawer-body .cart-sold-out .cart-item { background: #f7f7f8; }
+.cart-sold-out .cart-item-art { background: #ececef; filter: grayscale(1); opacity: .6; }
+.cart-sold-out .cart-item-details > strong { color: #5c5c66; text-decoration: line-through; }
+.sold-out-mark { padding: 5px 12px; border-radius: 999px; background: #111; color: #fff; font-size: 13px; }
+.drawer-body .cart-sold-out .cart-item-end { align-content: center; }
+.sold-out-remove { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #a30d20; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.sold-out-remove:disabled { opacity: .5; cursor: default; }
 .drawer-body .line-total { padding: 6px 4px 0 0; font-size: 16px; }
 .drawer-body .remove-button { border-radius: 50%; transition: background .2s, color .2s; }
 .drawer-body .remove-button:hover { background: #fdecee; color: #a30d22; }

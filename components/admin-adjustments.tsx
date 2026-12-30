@@ -87,7 +87,7 @@ export default function AdminAdjustments() {
   const [products, setProducts] = useState<Product[]>([]);
   const [items, setItems] = useState<Item[] | null>(null);
   /** El producto que se va a sacar entero. */
-  const [clearing, setClearing] = useState<string | null>(null);
+  const [clearing, setClearing] = useState<{ id: string; scanned?: string } | null>(null);
   const [scanned, setScanned] = useState<PhotoMatches | null>(null);
   const [lookupKey, setLookupKey] = useState(0);
   const [past, setPast] = useState<Adjustment[] | null>(null);
@@ -123,12 +123,12 @@ export default function AdminAdjustments() {
 
   const words = plain(search.trim()).split(/\s+/);
   const visible = (items ?? []).filter((item) => item.barcode === search.trim() || words.every((word) => plain(`${item.name} ${item.option}`).includes(word)));
-  const chosen = products.find(({ id }) => id === clearing);
-  const clearable: ClearableProduct | undefined = chosen && { id: chosen.id, name: chosen.name, photo: chosen.photos[0]?.url ?? null, variants: chosen.inventory_variants.map((variant) => ({ id: variant.id, option: optionOf(variant), stock: variant.stock })) };
+  const chosen = products.find(({ id }) => id === clearing?.id);
+  const clearable: ClearableProduct | undefined = chosen && { id: chosen.id, name: chosen.name, photo: chosen.photos[0]?.url ?? null, variants: chosen.inventory_variants.map((variant) => ({ id: variant.id, color: variant.color, design: variant.design, size: variant.size, option: optionOf(variant), stock: variant.stock })) };
   // Los de la foto, del más al menos parecido.
   const matches = (scanned?.ids ?? []).flatMap((id) => products.find((product) => product.id === id) ?? []).slice(0, 8);
   function startClearing(id: string) {
-    setClearing(id);
+    setClearing({ id, scanned: scanned?.photo?.id === id ? scanned.photo.color : undefined });
     setScanned(null);
     setLookupKey((current) => current + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -139,10 +139,10 @@ export default function AdminAdjustments() {
     <>
       <div className="staff-heading"><div><h1>Ajustes de inventario</h1><p className="staff-lead">Corrige la cantidad cuando no es la que hay en la tienda.</p></div></div>
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
-      {clearable ? <ClearProduct key={clearable.id} product={clearable} reasons={reasons} onClose={() => setClearing(null)} onChanged={() => { void loadItems(); void loadPast(); }} /> : (
+      {clearable ? <ClearProduct key={clearable.id} product={clearable} scanned={clearing?.scanned} reasons={reasons} onClose={() => setClearing(null)} onChanged={() => { void loadItems(); void loadPast(); }} /> : (
         <section className="staff-card">
           <h2>Sacar toda la existencia de un producto</h2>
-          <p>Sube o toma su foto para encontrarlo, o búscalo abajo por su nombre y pulsa «Sacar todo». Siempre te pregunta antes de sacarlo.</p>
+          <p>Sube o toma su foto para encontrarlo, o búscalo abajo por su nombre y pulsa «Sacar todo». Si tiene varios colores, diseños o tallas, puedes sacar solo una parte. Siempre te pregunta antes de sacarlo.</p>
           <PhotoLookup key={lookupKey} disabled={!items} onFound={setScanned} />
           {scanned && matches.length === 0 && <p className="voucher-warning" role="status">No encontramos ese producto ni uno parecido.</p>}
           {scanned && matches.length > 0 && <p className="voucher-good" role="status">{matches.some(({ id }) => scanned.exactIds.includes(id)) ? "Es este producto. Compruébalo antes de seguir." : "No encontramos el mismo, pero estos se parecen."}</p>}

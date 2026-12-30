@@ -168,6 +168,7 @@ function isStoredCart(value: unknown): value is Record<string, number> {
 const orderErrors: Record<string, string> = {
   VOUCHER_USED: usedVoucher,
   PRODUCT_LIMIT: "El máximo es de 24 unidades de un mismo producto por pedido.",
+  SOLD_OUT_IN_CART: "Un artículo de tu carrito se agotó. Elimínalo para poder seguir.",
   OUT_OF_STOCK: "Ya no quedan tantas unidades de ese artículo. Revisa las cantidades de tu carrito.",
   PRODUCT_NOT_AVAILABLE: "Un artículo ya no está disponible. Lo quitamos de tu carrito.",
   BELOW_DEPOSIT: "Tu pedido no puede quedar por debajo de lo que ya abonaste. Comunícate con Winkel.",
@@ -270,7 +271,7 @@ export default function Storefront() {
   const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>(noOffers);
   // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
   const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
-  const { cart, reserved, loaded: cartLoaded, firstAdds, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
+  const { cart, reserved, loaded: cartLoaded, firstAdds, soldOut, removeSoldOut, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
     customerCode,
     signedIn,
     ready: publishedProducts !== null,
@@ -892,6 +893,17 @@ export default function Storefront() {
     setCatalogVersion((version) => version + 1);
   }
 
+  // Quiso apartar más y tiene algo agotado: se le enseña qué debe eliminar.
+  useEffect(() => { if (cartError.includes("SOLD_OUT_IN_CART")) { setQuickViewProduct(null); setCartOpen(true); } }, [cartError]);
+  // Al abrir el carrito se mira otra vez, por si algo se agotó mientras tanto.
+  useEffect(() => { if (cartOpen && accountCode) refreshCatalog(); }, [accountCode, cartOpen, refreshCatalog]);
+  // Eliminado lo último agotado, se aparta lo que quedó esperando.
+  const hadSoldOut = useRef(false);
+  useEffect(() => {
+    if (hadSoldOut.current && soldOut.length === 0) refreshCatalog();
+    hadSoldOut.current = soldOut.length > 0;
+  }, [refreshCatalog, soldOut.length]);
+
   function closeCart() {
     setCartOpen(false);
     setPlacedOrder(null);
@@ -1434,6 +1446,22 @@ export default function Storefront() {
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
             <DrawerHero id="cart-title" title={t("Mi carrito")} count={itemCount} text={cartLines.length > 0 ? t("Lo que elegiste, listo para ti.") : undefined} onClose={closeCart} t={t} />
             <div className="drawer-body">
+            {soldOut.length > 0 && !placedOrder && (
+              <div className="cart-items cart-sold-out">
+                <p className="cart-price-note is-error" role="alert">{t(soldOut.length === 1 ? "Un artículo de tu carrito se agotó. Elimínalo para poder seguir." : "Algunos artículos de tu carrito se agotaron. Elimínalos para poder seguir.")}</p>
+                {soldOut.map((item) => (
+                  <div className="cart-item" key={item.variant_id}>
+                    <div className="cart-item-art">{item.photo ? <Image src={getSupabaseBrowserClient()!.storage.from("product-images").getPublicUrl(item.photo).data.publicUrl} alt="" width={240} height={280} /> : "📦"}</div>
+                    <div className="cart-item-details">
+                      <strong>{t(item.product_name)}</strong>
+                      {item.option_name && <span>{item.option_name.split(" · ").map((text) => t(text)).join(" · ")}</span>}
+                      <b className="sold-out-mark">{t("Agotado")}</b>
+                    </div>
+                    <div className="cart-item-end"><button className="sold-out-remove" type="button" disabled={savingCart} aria-label={t("Quitar {name} del carrito", { name: t(item.product_name) })} onClick={() => removeSoldOut(item.variant_id)}>{t("Eliminar")}</button></div>
+                  </div>
+                ))}
+              </div>
+            )}
             {cartLines.length > 0 ? (
               <>
                 <div className={`cart-items${cartLines.length > 4 ? " is-compact" : ""}`}>{cartLines.map(({ key, product, quantity, selection, price = cartPrice(product) }) => {
@@ -1459,7 +1487,7 @@ export default function Storefront() {
                         <div className="quantity-control">
                           <button type="button" aria-label={t("Quitar una unidad de {name}", { name: t(product.name) })} onClick={() => changeSelectedQuantity(product, -1, normalizedSelection)}>−</button>
                           <span>{quantity}</span>
-                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={(stockVariant !== undefined && quantity >= stockVariant.stock) || unitsInCart(product.id) >= productLimit} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
+                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={soldOut.length > 0 || (stockVariant !== undefined && quantity >= stockVariant.stock) || unitsInCart(product.id) >= productLimit} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
                         </div>
                       </div>
                       <div className="cart-item-end">
@@ -1471,7 +1499,7 @@ export default function Storefront() {
                 })}</div>
                 <div className="cart-summary">
                   {!signedIn && !customer?.wholesale && <p className="cart-price-note">{t("¿Ya eres cliente mayorista?")} <button type="button" onClick={openAccount}>{t("Iniciar sesión")}</button></p>}
-                  {cartError && <p className="cart-price-note is-error" role="alert">{t(orderErrorText(cartError))}</p>}
+                  {cartError && !cartError.includes("SOLD_OUT_IN_CART") && <p className="cart-price-note is-error" role="alert">{t(orderErrorText(cartError))}</p>}
                   {pricesFailed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus precios. Recarga la página.")}</p>}
                   {customer?.wholesale && <p className="cart-price-note is-active" role="status">✓ {t("Tienes precios al por mayor en todos los productos.")}</p>}
                   {itemCount < wholesaleMinimum && (!signedIn || (customer && !customer.price_type && !customer.wholesale)) && <p className="cart-price-note is-goal is-wholesale" role="status">{t(wholesaleMinimum - itemCount === 1 ? "Añade 1 artículo más, igual o distinto, y todo te sale al por mayor." : "Añade {count} artículos más, iguales o distintos, y todo te sale al por mayor.", { count: wholesaleMinimum - itemCount })}</p>}
@@ -1520,7 +1548,7 @@ export default function Storefront() {
                       {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}
                       <DeliveryFields total={toPay} formatPrice={formatPrice} value={delivery} onChange={setDelivery} t={t} savedAddress={customer?.address} />
                       {orderError === usedVoucher ? <UsedPayment t={t} /> : orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
-                      <button className="primary-button checkout-button" type="submit" disabled={!reserved || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : "Finalizar pedido")}</button>
+                      <button className="primary-button checkout-button" type="submit" disabled={!reserved || soldOut.length > 0 || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : soldOut.length > 0 ? "Elimina lo agotado para seguir" : "Finalizar pedido")}</button>
                     </form>
                   )}
                 </div>
@@ -1533,7 +1561,7 @@ export default function Storefront() {
                 {placedOrder.inReview && <p>{t("Tu pago está en revisión. Puedes ver el estado en Mi cuenta.")}</p>}
                 <button className="primary-button" type="button" onClick={closeCart}>{t("Seguir comprando")}</button>
               </div>
-            ) : (
+            ) : soldOut.length > 0 ? null : (
               <div className="empty-cart"><strong>{t("Tu carrito está vacío")}</strong><button className="primary-button" type="button" onClick={closeCart}>{t("Ir a la tienda")}</button></div>
             )}
             <DrawerPicks picks={picks} onSee={(product) => { closeCart(); showProduct(product); }} t={t} />
