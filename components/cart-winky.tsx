@@ -5,13 +5,17 @@ import WinkyRunner from "@/components/winky-runner";
 import WinkyStage from "@/components/winky-stage";
 import { arrive, arriveAndTalk, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
-import { arrivalMs } from "@/lib/winky-arrivals";
+import { arrivalMs, isOff } from "@/lib/winky-arrivals";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { emptyCartLine, nextTurn } from "@/lib/winky-cart";
 
 /** Cuánto espera con el carrito vacío para llorar la primera vez, y cada cuánto después. */
 const firstMs = 60_000;
 const againMs = 5 * 60_000;
+/** Con los botones ya a la vista, si nadie toca nada el cuadro se va solo: abierto, no dejaría pasar a Winky por la tienda. */
+const closeMs = 20_000;
+/** Sin haber tocado la página, el navegador no la deja hablar y nunca termina de decirlo: los botones salen a los 20 segundos de estar callada, y de ahí los mismos 20. */
+const silentCloseMs = 40_000;
 /** Desde cuándo está sin poner nada, la última vez que se vio la página abierta y si Winky ya salió. Vive en la pestaña: volver a cargar la tienda, o tocar el logo, no empieza la cuenta de nuevo. */
 const sinceKey = "winkel-carrito-vacio";
 function isTime() {
@@ -61,7 +65,7 @@ export default function CartWinky({ waiting, filled, bought, firstAdds, language
   useEffect(() => {
     if (!waiting || sad) return;
     const timer = window.setInterval(() => {
-      if (!isTime() || document.visibilityState !== "visible" || document.querySelector(".winky-stage, .winky-stroll, .greeting, .staff-dialog, .account-drawer :is(input, select, textarea):focus")) return;
+      if (!isTime() || isOff("violin") || document.visibilityState !== "visible" || document.querySelector(".winky-stage, .winky-stroll, .greeting, .staff-dialog, .account-drawer :is(input, select, textarea):focus")) return;
       window.clearInterval(timer);
       restart(true);
       setSeen(false);
@@ -81,6 +85,12 @@ export default function CartWinky({ waiting, filled, bought, firstAdds, language
     return () => { active = false; hush(); };
   }, [audible, hush, language, sad, say]);
 
+  useEffect(() => {
+    if (!sad || !seen || talking) return;
+    const timer = window.setTimeout(() => setSad(0), told ? closeMs : silentCloseMs);
+    return () => window.clearTimeout(timer);
+  }, [sad, seen, talking, told]);
+
   // Puso algo mientras Winky venía o tocaba: ya no hace falta.
   useEffect(() => { if (filled) { setSad(0); setSeen(false); } }, [filled]);
 
@@ -90,7 +100,7 @@ export default function CartWinky({ waiting, filled, bought, firstAdds, language
   useEffect(() => {
     if (countedRef.current === firstAdds) return;
     countedRef.current = firstAdds;
-    setRide(firstAdds);
+    if (!isOff("carrito")) setRide(firstAdds);
   }, [firstAdds]);
   useEffect(() => {
     if (!ride) return;

@@ -9,7 +9,8 @@ import WinkyStage from "@/components/winky-stage";
 import { currentDayPart, firstNameOf, greetingOf, welcomesOf } from "@/lib/greeting";
 import type { Language } from "@/lib/i18n";
 import { emptyCartLines } from "@/lib/winky-cart";
-import { allArrivals, arrivalNames, type Arrival } from "@/lib/winky-arrivals";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { allArrivals, arrivalNames, saveOff, type Arrival } from "@/lib/winky-arrivals";
 
 const languages: [Language, string][] = [["es", "Español"], ["en", "Inglés"], ["ht", "Criollo"]];
 
@@ -22,6 +23,9 @@ const whenShown: Partial<Record<Arrival, string>> = {
   carrito: "Así sale cuando el carrito está vacío y el cliente pone algo.",
 };
 
+/** Son parte de un aviso que no puede faltar: el pedido enviado, el código cancelado y quien no está trabajando. */
+const fixed: Arrival[] = ["fiesta", "policia"];
+
 /** El dueño ve todas las llegadas de Winky y oye todas sus bienvenidas y sus mensajes por el carrito vacío, sin esperar a que salgan solas. */
 export default function AdminWinkyGallery() {
   const { isOwner, name } = useStaff();
@@ -30,7 +34,18 @@ export default function AdminWinkyGallery() {
   const [language, setLanguage] = useState<Language>("es");
   const [heard, setHeard] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  /** Las desactivadas; vacío mientras no se sepa. */
+  const [off, setOff] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState<Arrival | null>(null);
   const turnRef = useRef(0);
+  useEffect(() => {
+    if (!isOwner) return;
+    void getSupabaseBrowserClient()!.rpc("winky_off").then(({ data, error }) => {
+      if (error) { console.error("No se pudo saber qué animaciones están desactivadas.", error); return setErrorMessage("No se pudo saber qué animaciones están desactivadas. Recarga la página."); }
+      saveOff(data as string[]);
+      setOff(data as string[]);
+    });
+  }, [isOwner]);
   useEffect(() => () => { turnRef.current += 1; }, []);
   if (!isOwner) return <p>Solo el administrador principal puede ver esta página.</p>;
 
@@ -46,6 +61,16 @@ export default function AdminWinkyGallery() {
     const turn = turnRef.current;
     setPlaying({ arrival, turn, seen: false });
     void arrive({ arrival, active: () => turn === turnRef.current, audible, say, show: () => setPlaying({ arrival, turn, seen: true }) });
+  }
+
+  async function turnOff(arrival: Arrival, isOff: boolean) {
+    setSaving(arrival);
+    setErrorMessage("");
+    const { data, error } = await getSupabaseBrowserClient()!.rpc("set_winky_off", { p_arrival: arrival, p_off: isOff });
+    setSaving(null);
+    if (error) { console.error("No se pudo cambiar la animación.", error); return setErrorMessage("No se pudo guardar el cambio. Inténtalo otra vez."); }
+    saveOff(data as string[]);
+    setOff(data as string[]);
   }
 
   const welcome = (index: number) => fetch("/api/greeting", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ piece: "welcome", part: currentDayPart(), language, turn: index }) })
@@ -87,9 +112,10 @@ export default function AdminWinkyGallery() {
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       <section className="staff-card winky-gallery">
         <h2>Animaciones: {allArrivals.length}</h2>
-        <p>Pulsa una para verla en grande y con su sonido.</p>
+        <p>Pulsa una para verla en grande y con su sonido. Las que desactives dejan de salir para todos, y puedes volver a activarlas cuando quieras.</p>
+        {off && off.length > 0 && <p><b>Desactivadas: {off.length}</b></p>}
         <ul>
-          {allArrivals.map((arrival) => <li key={arrival}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><WinkyRunner arrival={arrival} /></span><strong>{arrivalNames[arrival]}</strong></button></li>)}
+          {allArrivals.map((arrival) => <li key={arrival} className={off?.includes(arrival) ? "is-off" : undefined}><button type="button" disabled={playing !== null && !playing.seen} onClick={() => watch(arrival)}><span aria-hidden="true"><WinkyRunner arrival={arrival} /></span><strong>{arrivalNames[arrival]}</strong></button>{fixed.includes(arrival) ? <small>Siempre activa: es parte de un aviso</small> : <button className="winky-switch" type="button" role="switch" aria-checked={!off?.includes(arrival)} aria-label={arrivalNames[arrival]} disabled={off === null || saving !== null} onClick={() => void turnOff(arrival, !off?.includes(arrival))}><i aria-hidden="true" />{off?.includes(arrival) ? "Desactivada" : "Activa"}</button>}</li>)}
         </ul>
       </section>
       <section className="staff-card winky-hellos">

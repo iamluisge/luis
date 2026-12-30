@@ -5,6 +5,7 @@ import { chosenLanguage } from "@/lib/language";
 import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
 import { filmImage, hasFilm } from "@/lib/winky-films";
 import { followVoice } from "@/lib/winky-lips";
+import { refreshOff } from "@/lib/winky-off";
 import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
 import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
@@ -38,6 +39,7 @@ export function useWinkyVoice(canMute = false) {
 
   useEffect(() => {
     openRef.current = true;
+    void refreshOff();
     listenForTouch();
     return () => { openRef.current = false; };
   }, []);

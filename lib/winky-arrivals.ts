@@ -15,14 +15,25 @@ export const arrivalNames: Record<Arrival, string> = {
 export const arrivalMs = (arrival: Arrival) => isGag(arrival) ? 6800 : arrival === "marchanta" ? 4000 : arrival === "policia" ? 4000 : arrival === "palito" ? 5000 : arrival === "chatarra" ? 6500 : arrival === "gato" ? 4100 : arrival === "chancla" ? 4600 : arrival === "luna" ? 7000 : arrival === "carrito" ? 3000 : arrival === "margaret" ? 8800 : arrival === "hombro" ? 4600 : arrival === "guineo" ? 5000 : arrival === "hormiga" ? 6400 : arrival === "guagua" ? 4700 : arrival === "violin" ? 6900 : arrival === "fiesta" ? 5900 : arrival === "anonuevo" ? 6200 : arrival === "megafono" ? 4800 : arrival === "tiempo" ? 4500 : arrival === "baila" ? 4300 : arrival === "paila" ? 3700 : 3000;
 const bagKey = "winkel-winky-llegadas-2";
 
+/** Las que el dueño desactivó, según lo último que supo este dispositivo (lib/winky-off.ts lo pregunta). */
+const offKey = "winkel-winky-apagadas";
+export const saveOff = (off: string[]) => window.localStorage.setItem(offKey, off.join());
+export const isOff = (arrival: Arrival) => (window.localStorage.getItem(offKey) ?? "").split(",").includes(arrival);
+/** Si queda alguna activa para pasar por la tienda. */
+export const someArrivals = () => arrivals.some((arrival) => !isOff(arrival));
+
 /** Sale de todas las maneras antes de repetir una. Lo recuerda cada dispositivo. */
 export function nextArrival(): Arrival {
   const saved = (window.localStorage.getItem(bagKey) ?? "").split(",");
-  const left = arrivals.filter((arrival) => saved.includes(arrival));
+  const active = arrivals.filter((arrival) => !isOff(arrival));
+  // Con todas desactivadas, sus avisos tienen que llegar igual.
+  if (active.length === 0) return "corre";
+  const left = active.filter((arrival) => saved.includes(arrival));
   const last = saved.find((item) => item.startsWith("="))?.slice(1);
-  const bag = left.length > 0 ? left : [...arrivals];
+  const bag = left.length > 0 ? left : active;
   // Al empezar otra vuelta no abre con la misma que cerró la anterior.
-  const choices = bag.filter((arrival) => arrival !== last);
+  const others = bag.filter((arrival) => arrival !== last);
+  const choices = others.length > 0 ? others : bag;
   const chosen = choices[Math.floor(Math.random() * choices.length)];
   window.localStorage.setItem(bagKey, [...bag.filter((arrival) => arrival !== chosen), `=${chosen}`].join(","));
   return chosen;

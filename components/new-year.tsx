@@ -5,6 +5,8 @@ import { arrive, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyStage from "@/components/winky-stage";
 import type { Translate } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { isOff } from "@/lib/winky-arrivals";
+import { refreshOff } from "@/lib/winky-off";
 
 /** Del 1 al 10 de enero de 2027, hora de aquí. Fuera de esos días ni se pregunta. */
 const first = Date.parse("2027-01-01T00:00:00-04:00");
@@ -25,10 +27,11 @@ export default function NewYear({ hidden = false, staff = false, onDone, t = asI
     const now = Date.now();
     if (now < first || now >= end) return done.current?.();
     let active = true;
-    void getSupabaseBrowserClient()!.rpc("new_year_pending").then(({ data, error }) => {
+    void getSupabaseBrowserClient()!.rpc("new_year_pending").then(async ({ data, error }) => {
       if (error) console.warn("No se pudo saber si ya vio el saludo de Año Nuevo.", error);
+      await refreshOff();
       if (!active) return;
-      if (data === true) setRound(1);
+      if (data === true && !isOff("anonuevo")) setRound(1);
       else done.current?.();
     });
     return () => { active = false; };

@@ -3,10 +3,14 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { arrive, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyRunner from "@/components/winky-runner";
-import { arrivalMs, nextArrival, type Arrival } from "@/lib/winky-arrivals";
+import { arrivalMs, nextArrival, someArrivals, type Arrival } from "@/lib/winky-arrivals";
+import { refreshOff } from "@/lib/winky-off";
+import { wait } from "@/lib/winky-turn";
 
 /** Cada cuánto pasa Winky por la tienda. */
 const everyMs = 3 * 60_000;
+/** Fuera más de esto, es otra visita. Menos, solo miró otra cosa en el teléfono: la cuenta sigue. */
+const awayMs = 30 * 60_000;
 /** Cuánto espera después de la última tecla: a quien está escribiendo no se le tapa lo que escribe. */
 const typingMs = 5_000;
 /** Cuándo pasó por última vez y cuándo se vio la página abierta. Vive en la pestaña: volver a cargar la tienda no empieza la cuenta de nuevo. */
@@ -17,7 +21,7 @@ function isTime() {
   const now = Date.now();
   const [since, seen] = (window.sessionStorage.getItem(lastKey) ?? "").split(",").map(Number);
   // Si cerró la página y volvió mucho después, es otra visita.
-  const start = since && seen && now - seen < everyMs ? since : now;
+  const start = since && seen && now - seen < awayMs ? since : now;
   window.sessionStorage.setItem(lastKey, `${start},${now}`);
   return now - start >= everyMs;
 }
@@ -40,6 +44,8 @@ export default function WinkyStroll({ firstAdds }: { firstAdds: number }) {
     document.addEventListener("input", type, true);
     async function pass() {
       out = true;
+      await Promise.race([refreshOff(), wait(3_000)]);
+      if (!active || !someArrivals()) return;
       const arrival = nextArrival();
       // La bienvenida puede quedarse esperando un toque: si no se está viendo, no se espera por ella.
       await arrive({ arrival, patience: 1_000, recordedOnly: true, active: () => active, audible, say, show: () => setShown(arrival) });

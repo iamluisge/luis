@@ -3006,6 +3006,15 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .winky-gallery i.winky-runner.is-salta { --beat: .9s; }
 .winky-gallery i.winky-runner.is-marchanta { --beat: 1.1s; }
 .winky-gallery .winky-rooster { display: none; }
+.winky-gallery li { display: grid; align-content: start; gap: 8px; justify-items: center; text-align: center; }
+.winky-gallery li.is-off > button:first-child { opacity: .45; filter: grayscale(1); }
+.winky-gallery .winky-switch { width: auto; min-height: 44px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; font-weight: 600; }
+.winky-gallery .winky-switch:hover:enabled { transform: none; box-shadow: none; }
+.winky-switch i { width: 46px; height: 26px; padding: 3px; border-radius: 99px; background: #8b8794; transition: background .15s; }
+.winky-switch i::before { content: ""; width: 20px; height: 20px; display: block; border-radius: 50%; background: #fff; transition: translate .15s; }
+.winky-switch[aria-checked="true"] i { background: #14854a; }
+.winky-switch[aria-checked="true"] i::before { translate: 20px; }
+.winky-switch:disabled { opacity: .6; }
 .winky-hellos ol { margin: 18px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: hello; list-style: none; }
 .winky-hellos li { min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 14px; border-radius: 16px; background: #f7f5fa; counter-increment: hello; }
 .winky-hellos li::before { content: counter(hello); min-width: 24px; color: #a30d22; font-weight: 700; }
