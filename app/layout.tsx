@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import AppGuard from "@/lib/app-guard";
 import "./globals.css";
 import "./winky-gags.css";
 
@@ -41,6 +42,7 @@ export default function RootLayout({
     <html lang="es" translate="no">
       <head><script dangerouslySetInnerHTML={{ __html: translatorGuard }} /></head>
       <body>
+        <AppGuard />
         {children}
         {isPractice && <p className="practice-mark">Copia de práctica · datos inventados · Demo data</p>}
       </body>

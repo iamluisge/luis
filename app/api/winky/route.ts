@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readBlocked } from "@/lib/app-blocked-list";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isLanguage } from "@/lib/greeting";
@@ -57,6 +58,9 @@ export async function POST(request: Request) {
     winkyFlowIsOn(),
     whoAsks(client, getAccessToken(request)),
   ]);
+  // En la aplicación hay productos que no pueden salir: Winky tampoco los menciona. Si no se sabe cuáles son, contesta sin nombrar artículos.
+  const blocked = request.headers.has("x-winkel-app") ? await readBlocked(client) : [];
+  const out = new Set(blocked?.map((product) => product.id));
   if (error) {
     console.error("Winky no pudo leer los datos de la tienda.", error);
     return jsonError("Winky no está disponible ahora.", 503);
@@ -64,7 +68,7 @@ export async function POST(request: Request) {
   if (productsError) console.error("Winky no pudo leer los artículos.", productsError);
   const facts = data as StoreFacts;
   if (!facts.allowed) return jsonError("Hiciste muchas preguntas por hoy.", 429);
-  const articles: Article[] = (products ?? []).map((product) => ({
+  const articles: Article[] = (blocked ? products ?? [] : []).filter((product) => !out.has(String(product.id))).map((product) => ({
     id: String(product.id), name: String(product.name), category: String(product.category), price: Number(product.retail_price),
     available: product.inventory_variants.some((variant) => Number(variant.stock) > 0),
     ...(prices[product.id]?.wholesale?.length === 4 ? { tiers: prices[product.id].wholesale!.map(Number) } : {}),

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { categories, type Category } from "@/app/data/products";
+import { readBlocked } from "@/lib/app-blocked-list";
 import { publicCatalog, readAll, readProducts } from "@/lib/public-catalog";
 import { checkUploaded, repeatedText } from "@/lib/product-prints";
 import { isSeason } from "@/lib/seasons";
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   if (!client) return jsonError("Falta configurar Supabase.", 503);
 
   // El permiso se comprueba a la vez que se carga, para no esperar dos veces. A quien no es administrador no se le entrega nada, y la base de datos tampoco le da los costos.
-  const [admin, { products, error, genders, offers }, { data: costs, error: costsError }, { data: seasons, error: seasonsError }, { data: wholesale, error: wholesaleError }] = await Promise.all([
+  const [admin, { products, error, genders, offers }, { data: costs, error: costsError }, { data: seasons, error: seasonsError }, { data: wholesale, error: wholesaleError }, blocked] = await Promise.all([
     isAdmin(client, token).catch(() => null),
     readProducts(client),
     readAll((from, to) => client
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
       .returns<{ product_id: string; cost_price: number; supplier_id: string | null; suppliers: { name: string } | null }[]>()),
     client.rpc("product_seasons"),
     client.rpc("customer_prices", { p_units: wholesaleMinimum }),
+    readBlocked(client),
   ]);
   if (admin === null) return jsonError("No se pudo validar tu cuenta.", 500);
   if (!admin) return jsonError("Solo una administradora puede ver el inventario.", 403);
@@ -51,6 +53,7 @@ export async function GET(request: NextRequest) {
   }
   if (wholesaleError) console.error("No se pudieron cargar las ofertas al por mayor.", wholesaleError);
   if (seasonsError) console.error("No se pudieron cargar las temporadas de los productos.", seasonsError);
+  const outOfApp = new Set(blocked?.map((product) => product.id));
   const costByProduct = new Map(costs.map((cost) => [cost.product_id, cost]));
   return NextResponse.json({
     hiddenSeasons: seasons?.hidden ?? [],
@@ -59,6 +62,7 @@ export async function GET(request: NextRequest) {
       cost_price: costByProduct.get(product.id)?.cost_price ?? null,
       gender: genders?.[product.id] ?? null,
       season: seasons?.products?.[product.id] ?? null,
+      app_blocked: outOfApp.has(product.id),
       offer_price: offers[product.id]?.price ?? null,
       wholesale_offer_price: wholesale?.offers?.[product.id]?.price ?? null,
       supplier_id: costByProduct.get(product.id)?.supplier_id ?? null,
@@ -89,7 +93,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Completa los datos del producto y sus opciones.", 400);
   }
 
-  const { id, name, description, category, supplierId, costPrice, showOnWeb, gender, season } = body.product;
+  const { id, name, description, category, supplierId, costPrice, showOnWeb, appBlocked, gender, season } = body.product;
   if (
     typeof id !== "string" || !uuidPattern.test(id) ||
     typeof name !== "string" || name.trim().length < 2 || name.trim().length > 160 ||
@@ -220,6 +224,15 @@ export async function POST(request: NextRequest) {
   if (season) {
     const { error: seasonError } = await client.rpc("admin_set_product_season", { p_product: id, p_season: season });
     if (seasonError) console.error("El producto se guardó, pero no su temporada.", seasonError);
+  }
+
+  // Va antes de publicarlo. Si no se pudo bloquear, tampoco se publica.
+  if (appBlocked === true) {
+    const { error: blockedError } = await client.rpc("admin_set_product_app_blocked", { p_product: id, p_blocked: true });
+    if (blockedError) {
+      console.error("El producto se guardó, pero no se pudo bloquear en la aplicación.", blockedError);
+      return NextResponse.json({ id: data, hidden: showOnWeb, notBlocked: true }, { status: 201 });
+    }
   }
 
   // El producto nace oculto; solo se muestra si se pidió.

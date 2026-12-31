@@ -34,6 +34,8 @@ type InventoryProduct = {
   category: Category | null;
   gender: Gender | null;
   season?: Season | null;
+  /** No sale en la aplicación de Google Play; en la página web, sí. */
+  app_blocked?: boolean;
   retail_price: number | null;
   needs_data: boolean;
   cost_price: number | null;
@@ -94,6 +96,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [costPrice, setCostPrice] = useState("");
   const [prices, setPrices] = useState(() => savedPrices(null));
   const [showOnWeb, setShowOnWeb] = useState(false);
+  const [appBlocked, setAppBlocked] = useState(false);
   const [missingPart, setMissingPart] = useState("");
   const [gender, setGender] = useState<Gender | "">("");
   const [season, setSeason] = useState<Season | "">("");
@@ -101,6 +104,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   useEffect(() => keep(staff.id, "temporadas", hiddenSeasons), [hiddenSeasons, staff.id]);
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
   const [onlyWithoutPrice, setOnlyWithoutPrice] = useState(false);
+  const [onlyBlocked, setOnlyBlocked] = useState(false);
   const [options, setOptions] = useState<ProductOptionsValue>(emptyOptions);
   const [warning, setWarning] = useState<PhotoWarning | null>(null);
   const [checkingPhotos, setCheckingPhotos] = useState(false);
@@ -208,6 +212,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setPrices(savedPrices(product));
     setOptions(emptyOptions);
     setShowOnWeb(false);
+    setAppBlocked(product?.app_blocked ?? false);
     setGender(product?.gender ?? "");
     setSeason(product?.season ?? "");
     setNotice("");
@@ -350,6 +355,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             supplierId,
             costPrice: cost,
             showOnWeb,
+            appBlocked,
             gender,
             season,
           },
@@ -396,6 +402,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         : season && hiddenSeasons.includes(season) ? "Saldrá en la página web cuando enciendas su temporada."
         : hasPrice ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
       setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice}${priced && !pricesFailed ? " Los precios de venta quedaron guardados." : ""} Las cantidades se ponen en Mercancía → Registrar compra.`);
+      if (isRecord(result) && result.notBlocked) setErrorMessage("El producto se guardó, pero no se pudo bloquear en la aplicación, y por eso no se publicó. Bloquéalo desde la lista y después muéstralo en la web.");
       if (pricesFailed) setErrorMessage("El producto se guardó, pero sus precios no. Ponlos en Lista de precios.");
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
@@ -492,6 +499,22 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
   const seasonOff = (product: InventoryProduct) => Boolean(product.season && hiddenSeasons.includes(product.season));
 
+  async function changeBlocked(product: InventoryProduct) {
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    const { error } = await supabase.rpc("admin_set_product_app_blocked", { p_product: product.id, p_blocked: !product.app_blocked });
+    setBusy(false);
+    if (error) {
+      console.error("No se pudo cambiar el bloqueo en la aplicación.", error);
+      setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261231040000_app_blocked.sql." : "No se pudo cambiar. Inténtalo otra vez.");
+      return;
+    }
+    setInventory((current) => current.map((item) => item.id === product.id ? { ...item, app_blocked: !product.app_blocked } : item));
+    setNotice(product.app_blocked ? `${product.name} vuelve a salir en la aplicación.` : `${product.name} ya no sale en la aplicación. En la página web sigue igual.`);
+  }
+
   async function changeListed(product: InventoryProduct) {
     if (!supabase) return;
     setBusy(true);
@@ -509,7 +532,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && (!onlyBlocked || product.app_blocked) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -597,6 +620,15 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                 : !noPrices(prices) ? "Los clientes lo verán en la página web al guardarlo." : "Los clientes lo verán en la página web cuando le pongas los precios."}</p>
             </fieldset>
 
+            <fieldset className="inventory-fieldset product-options">
+              <legend>¿Bloquearlo en la aplicación?</legend>
+              <div className="option-choices">
+                <button type="button" aria-pressed={!appBlocked} onClick={() => setAppBlocked(false)}>No</button>
+                <button type="button" aria-pressed={appBlocked} onClick={() => setAppBlocked(true)}>Sí, bloquearlo</button>
+              </div>
+              <p>{appBlocked ? "Nadie lo verá en la aplicación. En la página web y en la tienda se vende igual." : "Bloquéalo si Google Play no lo permite, como los artículos para adultos."}</p>
+            </fieldset>
+
             {errorMessage && <p className="inventory-message inventory-error" role="alert">{errorMessage}</p>}
             {notice && <p className="inventory-message inventory-success" role="status">{notice}</p>}
             <button className="inventory-submit" type="submit" disabled={busy}>
@@ -613,6 +645,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
             <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(listSize); }} /></label>
             <label className="staff-check"><input type="checkbox" checked={onlyIncomplete} onChange={(event) => { setOnlyIncomplete(event.target.checked); setLimit(listSize); }} />Solo por completar</label>
             <label className="staff-check"><input type="checkbox" checked={onlyWithoutPrice} onChange={(event) => { setOnlyWithoutPrice(event.target.checked); setLimit(listSize); }} />Solo los que les falta el precio</label>
+            <label className="staff-check"><input type="checkbox" checked={onlyBlocked} onChange={(event) => { setOnlyBlocked(event.target.checked); setLimit(listSize); }} />Solo los bloqueados en la aplicación</label>
             {listNotice && <p className="inventory-message inventory-success" role="status">{listNotice}</p>}
             {visible.length === 0 ? (
               <p className="inventory-empty">{inventory.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>
@@ -637,6 +670,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                           <span>{product.category} · {product.retail_price === null ? "Sin precio" : `Venta ${formatPrice(Number(product.retail_price))}`}</span>
                           <span>{product.cost_price === null ? "Costo pendiente" : `Costo ${formatPrice(Number(product.cost_price))}`}</span>
                           <span>Suplidor: {product.supplier ?? "pendiente"}</span>
+                          {product.app_blocked && <span><strong className="staff-pill is-out">🚫 No sale en la aplicación</strong></span>}
                         </div>
                         <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : product.web_wanted ? (product.retail_price === null ? "Web: falta precio" : seasonOff(product) ? "Oculto: temporada apagada" : "Oculto: 1 mes agotado") : "No sale en la web"}</span>
                       </div>
@@ -662,6 +696,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                         </label>
                         {product.retail_price === null && <Link className="staff-button is-light" href="/admin/precios">Poner precios</Link>}
                         {product.photos.length > 0 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => void changeListed(product)}>{product.web_wanted ? "Quitar de la web" : "Mostrar en la web"}</button>}
+                        <button className="staff-button is-light" type="button" disabled={busy} aria-label={`${product.app_blocked ? "Desbloquear" : "Bloquear"} ${product.name} en la aplicación`} onClick={() => void changeBlocked(product)}>{product.app_blocked ? "Desbloquear en la aplicación" : "🚫 Bloquear en la aplicación"}</button>
                         {deleteButton(product)}
                       </div>
                     </article>

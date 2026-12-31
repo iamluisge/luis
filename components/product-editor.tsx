@@ -19,6 +19,7 @@ type Editable = {
   category: string | null;
   gender: string | null;
   season?: Season | null;
+  app_blocked?: boolean;
   cost_price: number | null;
   supplier: string | null;
   supplier_id?: string | null;
@@ -56,6 +57,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
   const [category, setCategory] = useState(product.category ?? "");
   const [gender, setGender] = useState(product.gender ?? "");
   const [season, setSeason] = useState<string>(product.season ?? "");
+  const [appBlocked, setAppBlocked] = useState(product.app_blocked ?? false);
   const [cost, setCost] = useState(priceText(product.cost_price));
   const [supplierId, setSupplierId] = useState(product.supplier_id ?? "");
   const [prices, setPrices] = useState(() => savedPrices(product));
@@ -118,10 +120,19 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
     }
     if (renames.length > 0) changes.renames = renames;
     const seasonChanged = season !== (product.season ?? "");
-    if (Object.keys(changes).length === 0 && !seasonChanged) return onClose();
+    const blockedChanged = appBlocked !== (product.app_blocked ?? false);
+    if (Object.keys(changes).length === 0 && !seasonChanged && !blockedChanged) return onClose();
 
     setBusy(true);
     setErrorMessage("");
+    if (blockedChanged) {
+      const { error } = await supabase.rpc("admin_set_product_app_blocked", { p_product: product.id, p_blocked: appBlocked });
+      if (error) {
+        console.error("No se pudo cambiar el bloqueo en la aplicación.", error);
+        setBusy(false);
+        return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261231040000_app_blocked.sql." : "No se pudo cambiar el bloqueo en la aplicación. No se perdió nada: inténtalo otra vez.");
+      }
+    }
     if (seasonChanged) {
       const { error } = await supabase.rpc("admin_set_product_season", { p_product: product.id, p_season: season || null });
       if (error) {
@@ -176,6 +187,10 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
             {seasons.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
           </select></label>
         </div>
+        <label className="staff-field">¿Sale en la aplicación?<select value={appBlocked ? "no" : "si"} onChange={(event) => setAppBlocked(event.target.value === "no")}>
+          <option value="si">Sí, sale en la aplicación</option>
+          <option value="no">🚫 No, bloqueado en la aplicación (en la página web sí sale)</option>
+        </select></label>
         {options.map(({ kind, title, values }) => (
           <fieldset key={kind}>
             <legend>{title}</legend>
