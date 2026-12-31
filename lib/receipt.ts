@@ -3,6 +3,8 @@ import { publicSite } from "@/lib/deliveries";
 import { offerNames, type AppliedPromotion } from "@/lib/offers";
 import { formatPhone } from "@/lib/dominican-republic";
 import { invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
+import { returnDays } from "@/lib/returns";
+import { discountName } from "@/lib/store-rules";
 import { mergePrices, type PriceChange } from "@/lib/winky-news";
 
 export const changeReasons = {
@@ -148,50 +150,64 @@ export const invoiceText = (name: string, receipt: Parameters<typeof invoiceSumm
 const plainAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDay = (date: string) => date.split("-").reverse().join("/");
 
-/** Lo que lleva el papel, en el orden del sistema anterior: lo usan la página del enlace y la foto. */
+/** El plazo de los cambios, al pie de la factura y de la pre-factura. */
+export const returnNote = (closed: boolean) => `Cambios: tienes ${returnDays} días ${closed ? "desde que recibiste esta factura" : "desde que recibas tu factura"} para pedirlos. El artículo debe estar intacto y sin usar. Pasada esa fecha, no se puede cambiar.`;
+
+export type TicketTotal = { label: string; /** De qué es. */ reason?: string; amount: string; kind?: "off" | "free" | "due" };
+
+/** Lo que lleva la factura: lo usan la página del enlace y la foto. */
 export function receiptTicket(receipt: Receipt) {
   const closed = receipt.invoice_number !== null;
   const reserved = receipt.status === "reserved";
   const total = Number(receipt.total);
   const shipping = Number(receipt.shipping_cost);
   const due = receiptDue(receipt);
-  const subtotal = receipt.items.reduce((sum, item) => sum + Math.round(item.quantity * Number(item.unit_price) * 100), 0) / 100;
+  const amounts = receipt.items.map((item) => Math.round(item.quantity * Number(item.unit_price) * 100) / 100);
+  const subtotal = Math.round(amounts.reduce((sum, amount) => sum + amount, 0) * 100) / 100;
   const phone = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/^1(?=\d{10}$)/, "");
-  const details: [string, string][] = [
-    [`${reserved ? "APARTADO" : "ORD."} #: ${receipt.number}`, shortDate(receipt.date)],
-    [`CÓDIGO: ${receipt.code}`, !closed && !reserved && receipt.delivery_date ? `ENT.: ${shortDay(receipt.delivery_date)}` : ""],
-    [`CTE: ${receipt.customer.toLocaleUpperCase("es")}`, ""],
+  const details = [
+    { label: "Cliente", value: receipt.customer },
+    { label: "Código", value: receipt.code },
+    { label: "Fecha", value: shortDate(receipt.date) },
+    ...(!closed && !reserved && receipt.delivery_date ? [{ label: "Entrega aproximada", value: shortDay(receipt.delivery_date) }] : []),
+    ...(receipt.seller ? [{ label: "Vendedora", value: receipt.seller }] : []),
+    ...(receipt.route && receipt.route !== "SIN RUTA" ? [{ label: "Zona", value: receipt.route }] : []),
   ];
-  if (receipt.seller) details.push([`VEND: ${receipt.seller.toLocaleUpperCase("es")}`, ""]);
-  if (receipt.route && receipt.route !== "SIN RUTA") details.push([`ZONA: ${receipt.route}`, ""]);
-  const totals: { label: string; amount: string; strong?: boolean }[] = [{ label: "SUB-TOTAL", amount: plainAmount(subtotal) }];
-  for (const promotion of receipt.promotions) if (promotion.amount > 0) totals.push({ label: promotion.name.toLocaleUpperCase("es"), amount: `-${plainAmount(promotion.amount)}` });
-  if (Number(receipt.discount) > 0) totals.push({ label: "DESCUENTO", amount: `-${plainAmount(Number(receipt.discount))}` });
-  if (Number(receipt.coupon_discount ?? 0) > 0) totals.push({ label: `CUPÓN ${receipt.coupon_code}`, amount: `-${plainAmount(Number(receipt.coupon_discount))}` });
-  if (Number(receipt.points_used ?? 0) > 0) totals.push({ label: "WINKY PUNTOS USADOS", amount: `-${plainAmount(Number(receipt.points_used))}` });
-  totals.push({ label: "ITBIS", amount: plainAmount(0) });
-  // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
-  if (!reserved || shipping > 0) totals.push({ label: "FLETE", amount: shipping > 0 ? plainAmount(shipping) : "GRATIS" });
-  if (closed || due === total) totals.push({ label: closed ? "TOTAL" : "TOTAL A PAGAR", amount: money(total), strong: true });
-  else {
-    totals.push({ label: "TOTAL", amount: plainAmount(total) });
-    if (Number(receipt.paid) > 0) totals.push({ label: "ABONADO", amount: `-${plainAmount(Number(receipt.paid))}` });
-    if (Number(receipt.credit ?? 0) > 0) totals.push({ label: "SALDO A FAVOR", amount: `-${plainAmount(Number(receipt.credit))}` });
-    totals.push({ label: "TOTAL A PAGAR", amount: money(due), strong: true });
-  }
+  const off = (label: string, amount: number, reason?: string): TicketTotal[] => amount > 0 ? [{ label, reason, amount: `-${plainAmount(amount)}`, kind: "off" }] : [];
+  const discount = Number(receipt.discount);
+  const named = discountName(discount, amounts, receipt.promotions.reduce((sum, { amount }) => sum + amount, 0));
+  const totals: TicketTotal[] = [
+    { label: "Subtotal", amount: plainAmount(subtotal) },
+    ...receipt.promotions.flatMap(({ name, amount }) => off(name, amount)),
+    ...off(named.label, discount, named.reason),
+    ...off(`Cupón ${receipt.coupon_code}`, Number(receipt.coupon_discount ?? 0)),
+    ...off("Winky puntos usados", Number(receipt.points_used ?? 0)),
+    { label: "ITBIS", amount: plainAmount(0) },
+    // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
+    ...(!reserved || shipping > 0 ? [shipping > 0 ? { label: "Envío", amount: plainAmount(shipping) } : { label: "Envío", amount: "GRATIS", kind: "free" as const }] : []),
+    ...(closed || due === total ? [] : [
+      { label: "Total", amount: plainAmount(total) },
+      ...off("Abonado", Number(receipt.paid)),
+      ...off("Saldo a favor", Number(receipt.credit ?? 0)),
+    ]),
+    { label: closed ? "Total" : "Total a pagar", amount: money(closed ? total : due), kind: "due" },
+  ];
   return {
-    title: closed ? `FACTURA ${invoiceName(receipt.invoice_number!)}` : "PRE-FACTURA",
-    place: "SANTIAGO, REP. DOM.",
-    phone: phone && `CEL: ${formatPhone(phone)}`,
+    title: closed ? "Factura" : "Pre-factura",
+    number: closed ? invoiceName(receipt.invoice_number!) : `${reserved ? "Apartado" : "Pedido"} N.º ${receipt.number}`,
+    /** Ya facturado, también se dice de qué pedido es. */
+    order: closed ? `Pedido N.º ${receipt.number}` : "",
+    place: "Santiago, República Dominicana",
+    phone: phone && `WhatsApp: ${formatPhone(phone)}`,
     details,
-    lines: receipt.items.map((item) => {
-      const options = [{ label: "COLOR", value: item.color }, { label: "DISEÑO", value: item.design }, { label: "TALLA", value: item.size }]
-        .flatMap(({ label, value }) => value ? [{ label, value: value.toLocaleUpperCase("es") }] : []);
+    units: `${receipt.units} ${receipt.units === 1 ? "artículo" : "artículos"}`,
+    lines: receipt.items.map((item, index) => {
+      const options = [["Color", item.color], ["Diseño", item.design], ["Talla", item.size]].flatMap(([label, value]) => value ? [value.toLocaleLowerCase("es").startsWith(label!.toLocaleLowerCase("es")) ? value : `${label}: ${value}`] : []);
       return {
-        name: item.product_name.toLocaleUpperCase("es"),
+        name: item.product_name,
         photos: item.photos,
-        options: options.length === 0 && item.option_name ? [{ label: "OPCIÓN", value: item.option_name.toLocaleUpperCase("es") }] : options,
-        quantity: String(item.quantity), price: plainAmount(Number(item.unit_price)), total: plainAmount(item.quantity * Number(item.unit_price)),
+        options: options.length > 0 ? options.join(" · ") : item.option_name,
+        quantity: item.quantity, price: plainAmount(Number(item.unit_price)), total: plainAmount(amounts[index]),
       };
     }),
     totals,
@@ -199,5 +215,6 @@ export function receiptTicket(receipt: Receipt) {
       ...(reserved ? ["Tu apartado sigue abierto: el total puede cambiar si agregas o quitas artículos."] : []),
       ...(closed ? [] : ["Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo."]),
     ],
+    returns: returnNote(closed),
   };
 }

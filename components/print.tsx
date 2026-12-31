@@ -8,7 +8,8 @@ import Barcode, { ProductBarcode, QrCode } from "@/components/barcode";
 import { packageLink } from "@/lib/barcode-reader";
 import { printDirect, warmDirectPrint, type PageSize, type PrintProblem } from "@/lib/direct-print";
 import { formatPhone } from "@/lib/dominican-republic";
-import { addressOf, chargesText, clockTime, customerName, invoiceName, isTemporary, itemName, money, paymentText, plainDate, routeOf, sellerOf, type Order } from "@/lib/orders";
+import { returnDays } from "@/lib/returns";
+import { addressOf, chargesOf, clockTime, customerName, invoiceName, isTemporary, itemName, money, paymentText, plainDate, routeOf, sellerOf, type Order } from "@/lib/orders";
 
 export const papers = {
   "80mm": { label: "Recibo térmico de 80 mm", page: "auto", width: "72mm", margin: "0", size: { width: 72, padding: 0, dpi: 203 } },
@@ -160,9 +161,10 @@ export function OrderSlip({ order }: { order: Order }) {
       <p className="print-total"><span>{order.units} {order.units === 1 ? "artículo" : "artículos"}</span>{closed && <strong>{money(Number(order.total))}</strong>}</p>
       {closed && (
         <>
-          {chargesText(order) && <p>{chargesText(order)}</p>}
+          {chargesOf(order).length > 0 && <dl className="slip-charges">{chargesOf(order).map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{amount}</dd></div>)}</dl>}
           {Number(order.paid) > 0 && <p>Abonado: {money(Number(order.paid))}</p>}
           <p><strong>{paymentText(order)}</strong></p>
+          <p className="slip-returns"><strong>Cambios:</strong> tiene {returnDays} días desde que recibe esta factura para pedirlos. El artículo debe estar intacto y sin usar.</p>
           <p className="slip-store">¡Gracias por su compra!</p>
         </>
       )}

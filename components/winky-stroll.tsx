@@ -5,7 +5,7 @@ import { arrive, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyRunner from "@/components/winky-runner";
 import { arrivalMs, nextArrival, someArrivals, type Arrival } from "@/lib/winky-arrivals";
 import { refreshOff } from "@/lib/winky-off";
-import { wait } from "@/lib/winky-turn";
+import { isStageTaken, wait } from "@/lib/winky-turn";
 
 /** Cada cuánto pasa Winky por la tienda. */
 const everyMs = 3 * 60_000;
@@ -15,7 +15,7 @@ const awayMs = 30 * 60_000;
 const typingMs = 5_000;
 /** Cuándo pasó por última vez y cuándo se vio la página abierta. Vive en la pestaña: volver a cargar la tienda no empieza la cuenta de nuevo. */
 const lastKey = "winkel-winky-paseo";
-const busy = ".winky-stage, .winky-panel, .cart-ride, .greeting, .staff-dialog";
+const busy = ".winky-panel, .greeting, .staff-dialog";
 
 function isTime() {
   const now = Date.now();
@@ -51,7 +51,9 @@ export default function WinkyStroll({ firstAdds }: { firstAdds: number }) {
       await arrive({ arrival, patience: 1_000, recordedOnly: true, active: () => active, audible, say, show: () => setShown(arrival) });
     }
     const timer = window.setInterval(() => {
-      if (out || !isTime() || document.visibilityState !== "visible" || Date.now() - typed < typingMs || document.querySelector(busy)) return;
+      // Si el violín u otra está saliendo, se queda esperando su turno: ya le toca, y sale cuando esa se vaya.
+      const taken = isStageTaken();
+      if (out || !isTime() || taken || document.visibilityState !== "visible" || Date.now() - typed < typingMs || document.querySelector(busy)) return;
       pass().catch((error: unknown) => console.warn("No se pudo ver a Winky.", error)).finally(() => {
         if (!active) return;
         out = false;

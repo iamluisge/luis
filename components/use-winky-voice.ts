@@ -6,7 +6,7 @@ import { arrivalMs, type Arrival } from "@/lib/winky-arrivals";
 import { filmImage, hasFilm } from "@/lib/winky-films";
 import { followVoice } from "@/lib/winky-lips";
 import { refreshOff } from "@/lib/winky-off";
-import { afterGreeting, drawingReady, wait, whenVisible } from "@/lib/winky-turn";
+import { afterGreeting, breathMs, drawingReady, isOnStage, takeStage, wait, whenVisible } from "@/lib/winky-turn";
 import { barkFile, barkUrl, listenForTouch, lockVoice, voiceTurn, whenAudible, winkyPlayer } from "@/lib/winky-audio";
 
 const mutedKey = "winkel-winky-muda";
@@ -184,11 +184,26 @@ export async function arrive({ arrival, soon = false, recordedOnly = false, pati
   await whenVisible();
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(soon ? 700 : 5000).then(() => null)]), Promise.race([audible().then(() => true), wait(soon ? 150 : 600).then(() => false)])]);
   // Con una pregunta u otro aviso abierto espera: si no, le quedaría encima y no se podría contestar. La de por qué no trabaja no espera.
-  while (arrival !== "policia" && active() && document.querySelector(soon ? ".staff-dialog, .winky-stage" : ".staff-dialog, .winky-stage, .winky-stroll, .cart-ride")) await wait(400);
+  // Y si otra animación está pasando, o a punto de salir, espera a que termine y se vaya.
+  const isBusy = () => arrival !== "policia" && active() && (soon ? document.querySelector(".staff-dialog, .winky-stage") !== null : isOnStage(".staff-dialog, .winky-stage, .winky-stroll, .cart-ride"));
+  while (isBusy()) {
+    while (isBusy()) await wait(400);
+    if (!soon && active()) await wait(breathMs);
+  }
   if (!active()) return;
-  let speaking = Boolean(sound && canHear);
+  const leave = takeStage(active);
+  try {
+    await perform({ arrival, soon, active, say, show, sound: canHear ? sound : null });
+  } finally {
+    leave();
+  }
+}
+
+/** Sale con su sonido, y termina cuando se va o cuando le deja el sitio al cuadro. */
+async function perform({ arrival, soon, active, say, show, sound }: Pick<Parameters<typeof arrive>[0], "arrival" | "active" | "say" | "show"> & { soon: boolean; /** Null: llega callada. */ sound: Blob | null }) {
+  let speaking = Boolean(sound);
   const before = winkyPlayer().src;
-  const spoken = sound && canHear ? say([{ sound: true, source: Promise.resolve(sound) }]).catch((error: unknown) => {
+  const spoken = sound ? say([{ sound: true, source: Promise.resolve(sound) }]).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "NotAllowedError") lockVoice();
     else console.warn("No se pudo oír la llegada de Winky.", error);
   }).finally(() => { speaking = false; }) : null;

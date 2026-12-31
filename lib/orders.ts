@@ -1,3 +1,4 @@
+import { discountName } from "@/lib/store-rules";
 import type { Attempt } from "@/lib/deliveries";
 import type { AppliedPromotion } from "@/lib/offers";
 import type { VoucherReading } from "@/lib/payments";
@@ -155,16 +156,23 @@ export const orderColumns = "id, customer_id, number, status, source, seller_id,
 
 export const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
 /** Cómo se llega al total, si hay envío, combos o descuento. */
-export function chargesText(order: Order) {
+export function chargesOf(order: Order): [string, string][] {
   const shipping = Number(order.shipping_cost);
   const discount = Number(order.discount);
   const promo = Number(order.promo_discount);
   const coupon = Number(order.coupon_discount);
   const points = Number(order.points_used);
-  if (!shipping && !discount && !promo && !coupon && !points) return "";
-  const combos = order.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => `${promotion.name} −${money(promotion.amount)} · `).join("");
-  return `Subtotal ${money(Number(order.total) - shipping + discount + promo + coupon + points)} · ${combos}Descuento ${money(discount)}${coupon ? ` · Cupón ${order.coupon_code} −${money(coupon)}` : ""}${points ? ` · Winky puntos −${money(points)}` : ""} · Envío ${money(shipping)}`;
+  if (!shipping && !discount && !promo && !coupon && !points) return [];
+  return [
+    ["Subtotal", money(Number(order.total) - shipping + discount + promo + coupon + points)],
+    ...order.promotions.filter((promotion) => promotion.amount > 0).map((promotion): [string, string] => [promotion.name, `−${money(promotion.amount)}`]),
+    ...(discount ? [[discountName(discount, order.customer_order_items.map((item) => item.quantity * Number(item.unit_price)), promo).label, `−${money(discount)}`] as [string, string]] : []),
+    ...(coupon ? [[`Cupón ${order.coupon_code}`, `−${money(coupon)}`] as [string, string]] : []),
+    ...(points ? [["Winky puntos", `−${money(points)}`] as [string, string]] : []),
+    ["Envío", shipping || order.status === "reserved" ? money(shipping) : "GRATIS"],
+  ];
 }
+export const chargesText = (order: Order) => chargesOf(order).map((line) => line.join(" ")).join(" · ");
 export const invoiceName = (number: number) => `F-${String(number).padStart(6, "0")}`;
 export const dueOf = (order: { total: number; paid: number }) => Math.max(0, Math.round((Number(order.total) - Number(order.paid)) * 100) / 100);
 export const depositText = (order: { total: number; paid: number }) => Number(order.paid) > 0 ? `Abonó ${money(Number(order.paid))} · Debe ${money(dueOf(order))}` : "";

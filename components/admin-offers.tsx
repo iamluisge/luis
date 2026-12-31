@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import RemoveButton from "@/components/remove-button";
@@ -12,6 +12,14 @@ import { offerPrice, offerProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = { id: string; name: string; retail_price: number; is_listed: boolean; inventory_variant_images?: { storage_path: string; sort_order: number }[]; inventory_product_costs?: { cost_price: number | null } | null };
+/** Un botón grande con su explicación; el elegido queda encendido. */
+function Pick({ on, title, note, onClick }: { on: boolean; title: string; note?: string; onClick: () => void }) {
+  return <button className="sale-pick" type="button" aria-pressed={on} onClick={onClick}><i aria-hidden="true">{on && "✓"}</i><span><strong>{title}</strong>{note && <small>{note}</small>}</span></button>;
+}
+/** Cada paso, con su número. */
+function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
+  return <div className="sale-step"><h3><b aria-hidden="true">{number}</b>{title}</h3>{children}</div>;
+}
 /** Cómo se pone la oferta: rebajando un porcentaje, o con el precio exacto. */
 type OfferWay = "percent" | "fixed";
 type Tier = { min_quantity: number; price: number };
@@ -28,6 +36,9 @@ function OfferPhoto({ product }: { product: Product }) {
     ? <Image className="offer-photo" src={getSupabaseBrowserClient()!.storage.from("product-images").getPublicUrl(first.storage_path).data.publicUrl} alt="" width={220} height={220} />
     : <span className="offer-photo">Sin foto</span>;
 }
+/** Termina dentro de tantos días, a la misma hora de la República Dominicana, contados desde que empieza. */
+const endIn = (starts: string, days: number) => new Date((starts ? Date.parse(`${starts}:00Z`) : Date.now() - 4 * 3_600_000) + days * 86_400_000).toISOString().slice(0, 16);
+const quickDays: [number, string][] = [[1, "1 día"], [3, "3 días"], [7, "1 semana"], [15, "15 días"], [30, "1 mes"]];
 const quickPercents = [5, 10, 15, 20, 25, 30, 40, 50];
 // Las casillas de fecha son de República Dominicana (UTC-4).
 const toMoment = (value: string) => value ? new Date(`${value}:00-04:00`).toISOString() : null;
@@ -67,9 +78,9 @@ function ProductSearch({ label, pasteable = false, onPick }: { label: string; pa
     <div className="offer-search">
       <label className="staff-field">{label}<input type="search" autoComplete="off" placeholder="Escribe el nombre" value={search} onChange={(event) => find(event.target.value)} /></label>
       <PhotoLookup key={lookupKey} pasteable={pasteable} onFound={(matches) => { setScanned(matches); setSearch(""); }} />
-      {failed && <p className="staff-error" role="alert">No se pudo buscar. Inténtalo otra vez.</p>}
-      {scanned && found && found.length > 0 && <p className="voucher-good" role="status">{isExact ? "Es este producto. Tócalo para elegirlo." : "No encontramos el mismo, pero estos se parecen."}</p>}
-      {found && (found.length === 0 ? <p>{scanned ? "No encontramos ese producto ni uno parecido que tenga precio." : "No hay productos con precio que se llamen así."}</p> : <ul className="offer-found">{found.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}><button type="button" onClick={() => { onPick(product); find(""); }}><OfferPhoto product={product} /><span><strong>{product.name}</strong><b>{money(Number(product.retail_price))}</b><small>{costOf(product) > 0 ? `Te costó ${money(costOf(product))}` : "Sin costo registrado"}</small></span></button></li>)}</ul>)}
+      {failed && <p className="att-note is-problem" role="alert">No se pudo buscar. Inténtalo otra vez.</p>}
+      {scanned && found && found.length > 0 && <p className="att-note is-good" role="status">{isExact ? "Es este producto. Tócalo para elegirlo." : "No encontramos el mismo, pero estos se parecen."}</p>}
+      {found && (found.length === 0 ? <p className="att-note">{scanned ? "No encontramos ese producto ni uno parecido que tenga precio." : "No hay productos con precio que se llamen así."}</p> : <ul className="offer-found">{found.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}><button type="button" onClick={() => { onPick(product); find(""); }}><OfferPhoto product={product} /><span><strong>{product.name}</strong><b>{money(Number(product.retail_price))}</b><small>{costOf(product) > 0 ? `Te costó ${money(costOf(product))}` : "Sin costo registrado"}</small></span></button></li>)}</ul>)}
     </div>
   );
 }
@@ -95,24 +106,49 @@ function OfferPrice({ title, normal, cost, way, value, onChange }: { title: stri
     onChange(Number(next) > 0 && Number(next) < 100 ? String(offerPrice(normal, Number(next))) : "");
   };
   const shown = typed || (percent ? String(percent) : "");
+  const isGood = price > 0 && !problem;
+  const gain = Math.round(((isGood ? price : normal) - cost) * 100) / 100;
   return (
-    <div className="offer-side offer-price">
-      <h3>{title}</h3>
+    <div className="offer-price">
+      <h4>{title}</h4>
       <dl className="offer-facts">
-        <div><dt>Precio de ahora</dt><dd>{money(normal)}</dd></div>
-        <div><dt>Te costó</dt><dd>{cost > 0 ? money(cost) : "Sin costo"}</dd></div>
-        <div><dt>Hoy ganas</dt><dd>{cost > 0 ? money(normal - cost) : "—"}</dd></div>
+        <div data-tone="blue"><dt>Precio de ahora</dt><dd>{money(normal)}</dd></div>
+        <div data-tone="violet"><dt>Te costó</dt><dd>{cost > 0 ? money(cost) : "Sin costo"}</dd></div>
+        <div data-tone="green"><dt>{isGood ? "Ganas en cada uno" : "Hoy ganas"}</dt><dd>{cost > 0 ? money(gain) : "—"}</dd></div>
       </dl>
       {way === "percent" ? <>
-        <div className="offer-quick" role="group" aria-label="Descuento">{quickPercents.map((quick) => <button key={quick} type="button" aria-pressed={Number(shown) === quick} disabled={cost > 0 && offerPrice(normal, quick) <= cost} onClick={() => discount(String(quick))}>{quick}%</button>)}</div>
+        <div className="offer-quick" role="group" aria-label="Descuento">{quickPercents.map((quick) => {
+          const isLoss = cost > 0 && offerPrice(normal, quick) <= cost;
+          return <button key={quick} type="button" aria-pressed={Number(shown) === quick} disabled={isLoss} onClick={() => discount(String(quick))}><strong>{quick}%</strong><small>{isLoss ? "Pierdes" : money(offerPrice(normal, quick))}</small></button>;
+        })}</div>
         <label className="staff-field">O escribe otro descuento (%)<input required type="number" inputMode="decimal" min="0.1" max="99" step="0.1" placeholder="Por ejemplo: 12" value={shown} onChange={(event) => discount(event.target.value)} /></label>
       </> : <>
         <label className="staff-field">Se venderá a (RD$)<input required type="number" inputMode="decimal" min="0.01" max={normal - 0.01} step="0.01" placeholder="Escribe el precio" value={value} onChange={(event) => onChange(event.target.value)} /></label>
-        {cost > 0 && <p>{lowest < normal ? <>Para no perder, ponle entre <strong>{money(lowest)}</strong> y menos de <strong>{money(normal)}</strong>.</> : "Con lo que te costó, no le puedes bajar el precio sin perder dinero."}</p>}
+        {cost > 0 && <p className="att-note">{lowest < normal ? <>Para no perder, ponle entre <strong>{money(lowest)}</strong> y menos de <strong>{money(normal)}</strong>.</> : "Con lo que te costó, no le puedes bajar el precio sin perder dinero."}</p>}
       </>}
-      {price > 0 && !problem && <p className="offer-result" role="status"><span>Precio de oferta <strong>{money(price)}</strong></span><span>Descuento <strong>{percent}%</strong></span>{cost > 0 && <span>Ganas en cada uno <strong>{money(Math.round((price - cost) * 100) / 100)}</strong></span>}</p>}
-      {problem && <p className="staff-error repeated-photo offer-losing" role="alert">⚠️ {problem}</p>}
+      {isGood && <p className="offer-result" role="status"><span>Precio de oferta <strong>{money(price)}</strong></span><span>Descuento <strong>{percent}%</strong></span>{cost > 0 && <span>Ganas en cada uno <strong>{money(gain)}</strong></span>}</p>}
+      {problem && <p className="att-note is-problem offer-losing" role="alert">⚠️ {problem}</p>}
     </div>
+  );
+}
+
+/** Cómo va quedando la oferta mientras se llena. */
+function SalePreview({ product, wholesale, offer }: { product: Product; wholesale: number; offer: typeof emptyOffer }) {
+  const normal = Number(product.retail_price);
+  const lines = [["Al por mayor", wholesale, Number(offer.wholesale)] as const, ...(offer.withRetail ? [["Al detalle", normal, Number(offer.retail)] as const] : [])];
+  const percent = Math.max(0, ...lines.map(([, before, now]) => now > 0 && now < before ? Math.round((1 - now / before) * 100) : 0));
+  return (
+    <aside className="sale-preview" aria-label="Así va quedando">
+      <h3>Así va quedando</h3>
+      <div>
+        <OfferPhoto product={product} />
+        {percent > 0 && <b>-{percent}%</b>}
+        <em>{offerNames[offer.kind]}</em>
+      </div>
+      <strong>{product.name}</strong>
+      <dl>{lines.map(([label, before, now]) => <div key={label}><dt>{label}</dt><dd>{now > 0 && now < before ? <><del>{money(before)}</del> {money(now)}</> : money(before)}</dd></div>)}</dl>
+      <small>{offer.kind === "clearance" ? "Hasta agotar existencias" : offer.ends ? period(toMoment(offer.starts), toMoment(offer.ends)) : "Falta decir cuándo termina"}</small>
+    </aside>
   );
 }
 
@@ -219,7 +255,7 @@ export default function AdminOffers() {
   }
 
   const suggested = bought.length > 0 && gift ? `Lleva ${combo.buy} ${bought.length === 1 ? bought[0].name : "de los productos elegidos"} y ${combo.free ? "te regalamos" : "llévate"} ${combo.giftQuantity} ${gift.name}${combo.free ? "" : ` a ${money(Number(combo.giftPrice) || 0)}`}`.slice(0, 120) : "";
-  const pill = (state: OfferState) => <span className={`staff-pill${state === "active" ? " is-done" : state === "ended" ? " is-out" : ""}`}>{states[state]}</span>;
+  const pill = (state: OfferState) => <span className="att-state" data-tone={state === "active" ? "green" : state === "ended" ? "gray" : "amber"}>{state === "active" && <i aria-hidden="true" />}{states[state]}</span>;
 
   return (
     <>
@@ -227,82 +263,118 @@ export default function AdminOffers() {
       {notice && <p className="staff-card" role="status">{notice}</p>}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
-      <section className="staff-card">
-        <h2>Poner un artículo en oferta</h2>
-        <div className="offer-ask offer-ways" role="group" aria-label="¿Cómo quieres poner la oferta?">
-          <h3>¿Cómo quieres poner la oferta?</h3>
-          <button className="staff-button is-light" type="button" aria-pressed={way === "percent"} onClick={() => setWay("percent")}><strong>Por descuento</strong><small>5%, 10% o el que quieras</small></button>
-          <button className="staff-button is-light" type="button" aria-pressed={way === "fixed"} onClick={() => setWay("fixed")}><strong>Precio fijo</strong><small>El precio exacto al que se venderá</small></button>
-        </div>
-        {!product ? <ProductSearch label="Producto" pasteable onPick={setProduct} /> : (
-          <form className="offer-form" onSubmit={(event) => void saveOffer(event)}>
-            <p className="offer-chosen"><OfferPhoto product={product} /><strong>{product.name}</strong> <button className="staff-button is-light" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
-            <label className="staff-field">Tipo<select value={offer.kind} onChange={(event) => setOffer({ ...offer, kind: event.target.value as OfferKind })}><option value="offer">Oferta por tiempo definido</option><option value="clearance">Liquidación: hasta agotar existencias</option></select></label>
-            {offer.kind === "offer" && <Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} />}
-            {wholesale === 0 ? <p className="staff-error" role="alert">Este producto no tiene precios al por mayor. Ponlos primero en Lista de precios.</p> : wholesale !== null && <>
-              <OfferPrice title="Oferta al por mayor (sobre el precio 1)" normal={wholesale} cost={cost} way={way} value={offer.wholesale} onChange={(value) => setOffer({ ...offer, wholesale: value })} />
-              <div className="offer-ask" role="group" aria-label="¿Quieres ponerla también al detalle?">
-                <h3>¿Quieres ponerla también al detalle?</h3>
-                <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === true} onClick={() => setOffer({ ...offer, withRetail: true })}>Sí, también al detalle</button>
-                <button className="staff-button is-light" type="button" aria-pressed={offer.withRetail === false} onClick={() => setOffer({ ...offer, withRetail: false, retail: "" })}>No, solo al por mayor</button>
-              </div>
-              {offer.withRetail && <OfferPrice title="Oferta al detalle" normal={normal} cost={cost} way={way} value={offer.retail} onChange={(value) => setOffer({ ...offer, retail: value })} />}
-              {isUpsideDown && <p className="staff-error" role="alert">Al detalle no puede ser más barata que al por mayor.</p>}
-            </>}
-            <button className="staff-button" type="submit" disabled={busy || !wholesale || isLosing || isUpsideDown || offer.withRetail === null}>Guardar oferta</button>
+      <section className="att-board sale-board">
+        <header><div>
+          <h2>Poner un artículo en oferta</h2>
+          <p>Elige el producto, cuánto le vas a rebajar y hasta cuándo.</p>
+        </div></header>
+        {!product ? <Step number={1} title="Busca el producto"><ProductSearch label="Escribe el nombre o busca con una foto" pasteable onPick={setProduct} /></Step> : (
+          <form className="sale-layout" onSubmit={(event) => void saveOffer(event)}>
+            <div className="sale-steps">
+              <Step number={1} title="El producto">
+                <p className="offer-chosen"><OfferPhoto product={product} /><strong>{product.name}</strong><button className="sale-button" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
+              </Step>
+              <Step number={2} title="¿Cómo quieres poner la oferta?">
+                <div className="sale-picks offer-ways" role="group" aria-label="¿Cómo quieres poner la oferta?">
+                  <Pick on={way === "percent"} title="Por descuento" note="5%, 10% o el que quieras" onClick={() => setWay("percent")} />
+                  <Pick on={way === "fixed"} title="Precio fijo" note="El precio exacto al que se venderá" onClick={() => setWay("fixed")} />
+                </div>
+                {wholesale === 0 ? <p className="att-note is-problem" role="alert">Este producto no tiene precios al por mayor. Ponlos primero en Lista de precios.</p> : wholesale === null ? <p className="att-note">Cargando…</p>
+                  : <OfferPrice title="Oferta al por mayor (sobre el precio 1)" normal={wholesale} cost={cost} way={way} value={offer.wholesale} onChange={(value) => setOffer({ ...offer, wholesale: value })} />}
+              </Step>
+              {Boolean(wholesale) && <Step number={3} title="¿Quieres ponerla también al detalle?">
+                <div className="sale-picks offer-retail" role="group" aria-label="¿Quieres ponerla también al detalle?">
+                  <Pick on={offer.withRetail === true} title="Sí, también al detalle" onClick={() => setOffer({ ...offer, withRetail: true })} />
+                  <Pick on={offer.withRetail === false} title="No, solo al por mayor" onClick={() => setOffer({ ...offer, withRetail: false, retail: "" })} />
+                </div>
+                {offer.withRetail && <OfferPrice title="Oferta al detalle" normal={normal} cost={cost} way={way} value={offer.retail} onChange={(value) => setOffer({ ...offer, retail: value })} />}
+                {isUpsideDown && <p className="att-note is-problem" role="alert">Al detalle no puede ser más barata que al por mayor.</p>}
+              </Step>}
+              {Boolean(wholesale) && <Step number={4} title="¿Hasta cuándo?">
+                <div className="sale-picks" role="group" aria-label="¿Hasta cuándo?">
+                  <Pick on={offer.kind === "offer"} title="Por tiempo definido" note="Se quita sola al terminar" onClick={() => setOffer({ ...offer, kind: "offer" })} />
+                  <Pick on={offer.kind === "clearance"} title="Liquidación" note="Hasta agotar existencias" onClick={() => setOffer({ ...offer, kind: "clearance" })} />
+                </div>
+                {offer.kind === "offer" && <>
+                  <div className="sale-days" role="group" aria-label="Duración">{quickDays.map(([days, label]) => <button key={days} className="sale-button" type="button" onClick={() => setOffer({ ...offer, ends: endIn(offer.starts, days) })}>{label}</button>)}</div>
+                  <div className="sale-dates"><Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} /></div>
+                </>}
+              </Step>}
+            </div>
+            <div className="sale-side">
+              <SalePreview product={product} wholesale={wholesale ?? 0} offer={offer} />
+              <button className="sale-save" type="submit" disabled={busy || !wholesale || isLosing || isUpsideDown || offer.withRetail === null}>{busy ? "Guardando…" : "Guardar oferta"}</button>
+              {Boolean(wholesale) && offer.withRetail === null && <small>Falta decir si la quieres también al detalle.</small>}
+            </div>
           </form>
         )}
-        <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio por cantidad más bajo que la oferta, paga el más bajo.</p>
+      </section>
+
+      <section className="att-board sale-board">
+        <header><div>
+          <h2>Artículos en oferta</h2>
+          <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio por cantidad más bajo que la oferta, paga el más bajo.</p>
+        </div>{offers && offers.length > 0 && <span className="att-state" data-tone="green">{offers.length}</span>}</header>
         {offers && offers.length > 0 && (
-          <ul className="contact-list offer-list">
+          <ul className="sale-list">
             {offers.map((item) => (
               <li key={item.id}>
                 <OfferPhoto product={item} />
-                <span><strong>{item.name}</strong><small>{offerNames[item.offer_kind]} · quedan {item.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)}{!item.is_listed && " · no sale en la web"}</small></span>
-                <span>{item.product_wholesale_offers && <strong>Al por mayor: <del>{money(firstPrice(item.inventory_wholesale_tiers))}</del> {money(Number(item.product_wholesale_offers.price))}</strong>}{item.offer_price !== null && <strong>Al detalle: <del>{money(Number(item.retail_price))}</del> {money(Number(item.offer_price))}</strong>}<small>{item.offer_kind === "clearance" ? "Hasta agotar existencias" : period(item.offer_starts_at, item.offer_ends_at)}</small></span>
-                <span className="order-actions">{pill(stateOfDates(item.offer_starts_at, item.offer_ends_at))}<button className="staff-button is-light" type="button" disabled={busy} onClick={() => void run("admin_set_offer", { p_product: item.id, p_wholesale: null }, `${item.name} volvió a su precio normal.`)}>Quitar oferta</button></span>
+                <div>
+                  <header><h3>{item.name}</h3>{pill(stateOfDates(item.offer_starts_at, item.offer_ends_at))}</header>
+                  <dl>
+                    {item.product_wholesale_offers && <div><dt>Al por mayor</dt><dd><del>{money(firstPrice(item.inventory_wholesale_tiers))}</del> {money(Number(item.product_wholesale_offers.price))}</dd></div>}
+                    {item.offer_price !== null && <div><dt>Al detalle</dt><dd><del>{money(Number(item.retail_price))}</del> {money(Number(item.offer_price))}</dd></div>}
+                  </dl>
+                  <small>{offerNames[item.offer_kind]} · quedan {item.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)}{!item.is_listed && " · no sale en la web"}</small>
+                  <small>{item.offer_kind === "clearance" ? "Hasta agotar existencias" : period(item.offer_starts_at, item.offer_ends_at)}</small>
+                  <button className="sale-button" type="button" disabled={busy} onClick={() => void run("admin_set_offer", { p_product: item.id, p_wholesale: null }, `${item.name} volvió a su precio normal.`)}>Quitar oferta</button>
+                </div>
               </li>
             ))}
           </ul>
         )}
-        {offers?.length === 0 && <p>No hay artículos en oferta.</p>}
+        {offers?.length === 0 && <p className="att-note">No hay artículos en oferta.</p>}
       </section>
 
-      <section className="staff-card">
-        <h2>Crear un combo</h2>
-        <p>Por ejemplo: por la compra de 2 tenis, 1 aceite gratis. Para un «compra 2 y lleva 3», elige el mismo producto en los dos lados.</p>
-        <form className="offer-form" onSubmit={(event) => void saveCombo(event)}>
-          <div className="offer-side">
-            <h3>1. El cliente compra</h3>
+      <section className="att-board sale-board">
+        <header><div>
+          <h2>Crear un combo</h2>
+          <p>Por ejemplo: por la compra de 2 tenis, 1 aceite gratis. Para un «compra 2 y lleva 3», elige el mismo producto en los dos lados.</p>
+        </div></header>
+        <form className="sale-combo" onSubmit={(event) => void saveCombo(event)}>
+          <Step number={1} title="El cliente compra">
             <label className="staff-field">Cantidad<input required type="number" inputMode="numeric" min={1} max={100} value={combo.buy} onChange={(event) => setCombo({ ...combo, buy: event.target.value })} /></label>
-            {bought.length > 0 && <ul className="staff-list">{bought.map((item) => <li key={item.id}><OfferPhoto product={item} /><span>{item.name}</span><RemoveButton label={`Quitar ${item.name}`} onClick={() => setBought(bought.filter((other) => other.id !== item.id))} /></li>)}</ul>}
+            {bought.length > 0 && <ul className="sale-bought">{bought.map((item) => <li key={item.id}><OfferPhoto product={item} /><span>{item.name}</span><RemoveButton label={`Quitar ${item.name}`} onClick={() => setBought(bought.filter((other) => other.id !== item.id))} /></li>)}</ul>}
             <ProductSearch label={bought.length ? "Agregar otro producto que también vale" : "De este producto"} onPick={(item) => setBought((current) => current.some((other) => other.id === item.id) ? current : [...current, item])} />
-          </div>
-          <div className="offer-side">
-            <h3>2. Y se lleva</h3>
+          </Step>
+          <Step number={2} title="Y se lleva">
             <label className="staff-field">Cantidad<input required type="number" inputMode="numeric" min={1} max={20} value={combo.giftQuantity} onChange={(event) => setCombo({ ...combo, giftQuantity: event.target.value })} /></label>
-            {gift ? <p className="offer-chosen"><OfferPhoto product={gift} /><strong>{gift.name}</strong> · {money(Number(gift.retail_price))}{costOf(gift) > 0 && ` · te costó ${money(costOf(gift))}`} <button className="staff-button is-light" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
-            {gift && !gift.is_listed && <p className="voucher-warning">Este producto no sale en la web: el combo solo funcionará en el sistema interno.</p>}
+            {gift ? <p className="offer-chosen"><OfferPhoto product={gift} /><strong>{gift.name}</strong> · {money(Number(gift.retail_price))}{costOf(gift) > 0 && ` · te costó ${money(costOf(gift))}`} <button className="sale-button" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
+            {gift && !gift.is_listed && <p className="att-note">Este producto no sale en la web: el combo solo funcionará en el sistema interno.</p>}
             <label className="staff-field">Cómo<select value={combo.free ? "free" : "price"} onChange={(event) => setCombo({ ...combo, free: event.target.value === "free" })}><option value="free">Gratis</option><option value="price">A un precio especial</option></select></label>
             {!combo.free && <label className="staff-field">Precio de cada uno (RD$)<input required type="number" inputMode="decimal" min="0.01" step="0.01" max={gift ? Number(gift.retail_price) - 0.01 : undefined} value={combo.giftPrice} onChange={(event) => setCombo({ ...combo, giftPrice: event.target.value })} /></label>}
-          </div>
-          <div className="offer-side">
-            <h3>3. Cómo lo verá el cliente</h3>
+          </Step>
+          <Step number={3} title="Cómo lo verá el cliente">
             <label className="staff-field">Nombre del combo<input required minLength={3} maxLength={120} placeholder="Lleva 2 tenis y te regalamos 1 aceite" value={combo.name} onChange={(event) => setCombo({ ...combo, name: event.target.value })} /></label>
-            {suggested && suggested !== combo.name && <button className="staff-button is-light" type="button" onClick={() => setCombo({ ...combo, name: suggested })}>Usar: «{suggested}»</button>}
+            {suggested && suggested !== combo.name && <button className="sale-button" type="button" onClick={() => setCombo({ ...combo, name: suggested })}>Usar: «{suggested}»</button>}
             <Dates starts={combo.starts} ends={combo.ends} onChange={(starts, ends) => setCombo({ ...combo, starts, ends })} />
-          </div>
-          <button className="staff-button" type="submit" disabled={busy || !gift || bought.length === 0}>Guardar combo</button>
+          </Step>
+          <button className="sale-save" type="submit" disabled={busy || !gift || bought.length === 0}>Guardar combo</button>
         </form>
         {combos.length > 0 && (
-          <ul className="contact-list">
+          <ul className="sale-list">
             {combos.map((item) => {
               const state = stateOfDates(item.starts_at, item.ends_at);
               return (
                 <li key={item.id} className={state === "ended" ? "is-gone" : undefined}>
-                  <span><strong>{item.name}</strong><small>Compra {item.buy_quantity} de: {item.promotion_products.map((entry) => entry.inventory_products.name).join(", ")}</small></span>
-                  <span><strong>{item.gift_quantity} × {item.gift.name} {Number(item.gift_price) === 0 ? "gratis" : `a ${money(Number(item.gift_price))}`}</strong><small>{period(item.starts_at, item.ends_at)}</small></span>
-                  <span className="order-actions">{pill(state)}{state !== "ended" && (ending === item.id ? <><button className="staff-button" type="button" disabled={busy} onClick={() => void run("admin_end_promotion", { p_promotion: item.id }, `Combo «${item.name}» terminado.`)}>Sí, terminar</button><button className="staff-button is-light" type="button" onClick={() => setEnding(null)}>No</button></> : <button className="staff-button is-light" type="button" onClick={() => setEnding(item.id)}>Terminar</button>)}</span>
+                  <div>
+                    <header><h3>{item.name}</h3>{pill(state)}</header>
+                    <dl><div><dt>Se lleva</dt><dd>{item.gift_quantity} × {item.gift.name} {Number(item.gift_price) === 0 ? "gratis" : `a ${money(Number(item.gift_price))}`}</dd></div></dl>
+                    <small>Compra {item.buy_quantity} de: {item.promotion_products.map((entry) => entry.inventory_products.name).join(", ")}</small>
+                    <small>{period(item.starts_at, item.ends_at)}</small>
+                    {state !== "ended" && (ending === item.id ? <span className="sale-days"><button className="sale-button is-danger" type="button" disabled={busy} onClick={() => void run("admin_end_promotion", { p_promotion: item.id }, `Combo «${item.name}» terminado.`)}>Sí, terminar</button><button className="sale-button" type="button" onClick={() => setEnding(null)}>No</button></span> : <button className="sale-button" type="button" onClick={() => setEnding(item.id)}>Terminar</button>)}
+                  </div>
                 </li>
               );
             })}

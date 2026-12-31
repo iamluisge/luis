@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
+import Thumb from "@/components/thumb";
 import { changeText, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -68,18 +69,22 @@ export default function OrderReceipt({ token }: { token: string }) {
   return (
     <main className="receipt is-ticket">
       <header>
-        <Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo.svg" alt="Winkel" width={680} height={220} priority /></Link>
-        <p>{ticket.place}<br />{ticket.phone}</p>
-        <h1>{ticket.title}</h1>
+        <div><Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority /></Link><p>{ticket.place}{ticket.phone && <strong>{ticket.phone}</strong>}</p></div>
+        <div><h1><span>{ticket.title}</span>{ticket.number}</h1>{ticket.order && <p>{ticket.order}</p>}</div>
       </header>
-      <div className="receipt-details">{ticket.details.map(([left, right]) => <p key={left}><span>{left}</span><span>{right}</span></p>)}</div>
+      <dl className="receipt-details">{ticket.details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {changes.length > 0 && <section className="receipt-changes"><strong>Este pedido tuvo cambios</strong><ul>{changes.map((change) => <li key={change}>{change}</li>)}</ul></section>}
-      <table>
-        <thead><tr><th>Descripción</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead>
-        <tbody>{ticket.lines.map((line, index) => <tr key={index}><td>{line.photos ? <ItemPhoto paths={line.photos} name={line.name}>{line.name}</ItemPhoto> : line.name}{line.options.map((option) => <small key={option.label}><b>{option.label}:</b> {option.value}</small>)}</td><td>{line.quantity}</td><td>{line.price}</td><td>{line.total}</td></tr>)}</tbody>
-      </table>
-      <dl className="receipt-totals">{ticket.totals.map((line) => <div key={line.label} className={line.strong ? "is-total" : undefined}><dt>{line.label}:</dt><dd>{line.amount}</dd></div>)}</dl>
-      {ticket.notes.map((note) => <small key={note}>{note}</small>)}
+      <h2>Tu compra <small>{ticket.units}</small></h2>
+      <ul className="receipt-lines">{ticket.lines.map((line, index) => (
+        <li key={index}>
+          <Thumb photos={(line.photos ?? []).slice(0, 1).map((path) => ({ color: "", storage_path: path, sort_order: 0 }))} />
+          <div>{line.photos?.length ? <ItemPhoto paths={line.photos} name={line.name}>{line.name}</ItemPhoto> : <strong>{line.name}</strong>}{line.options && <small>{line.options}</small>}</div>
+          <p><strong>{line.total}</strong><small>{line.quantity} × {line.price}</small></p>
+        </li>
+      ))}</ul>
+      <dl className="receipt-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
+      <p className="receipt-note is-returns">{ticket.returns}</p>
+      {ticket.notes.map((note) => <p className="receipt-note" key={note}>{note}</p>)}
       {(canConfirm || asksPlace) && (
         <section className="receipt-confirm">
           {canConfirm

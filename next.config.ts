@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // En desarrollo, los errores del navegador también salen en la ventana del servidor.
+  experimental: { browserDebugInfoInTerminal: true },
   // Los archivos del lector de rostros y del de códigos de barra pesan: se descargan una vez y se quedan en el equipo.
   // Si alguno cambia, hay que cambiarle el nombre a la carpeta o al archivo.
   // Los dibujos y sonidos de Winky se guardan un día, y mientras se comprueba si cambiaron se usan los guardados.

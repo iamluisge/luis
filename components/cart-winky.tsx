@@ -6,8 +6,10 @@ import WinkyStage from "@/components/winky-stage";
 import { arrive, arriveAndTalk, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
 import { arrivalMs, isOff } from "@/lib/winky-arrivals";
+import { isStaffDevice, isStorePreview } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { emptyCartLine, nextTurn } from "@/lib/winky-cart";
+import { isStageTaken } from "@/lib/winky-turn";
 
 /** Cuánto espera con el carrito vacío para llorar la primera vez, y cada cuánto después. */
 const firstMs = 60_000;
@@ -65,7 +67,10 @@ export default function CartWinky({ waiting, filled, bought, firstAdds, language
   useEffect(() => {
     if (!waiting || sad) return;
     const timer = window.setInterval(() => {
-      if (!isTime() || isOff("violin") || document.visibilityState !== "visible" || document.querySelector(".winky-stage, .winky-stroll, .greeting, .staff-dialog, .account-drawer :is(input, select, textarea):focus")) return;
+      // Es para los clientes: al personal, que tiene la tienda abierta mientras trabaja, no le sale nunca.
+      if (isStaffDevice() || isStorePreview()) return;
+      const taken = isStageTaken();
+      if (!isTime() || taken || isOff("violin") || document.visibilityState !== "visible" || document.querySelector(".greeting, .staff-dialog, .account-drawer :is(input, select, textarea):focus")) return;
       window.clearInterval(timer);
       restart(true);
       setSeen(false);
