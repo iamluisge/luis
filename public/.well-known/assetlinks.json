@@ -1,1 +1,17 @@
-[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "com.winkel.tienda", "sha256_cert_fingerprints": ["5C:C6:6E:1D:26:55:2B:73:3F:0B:5B:D3:B5:EE:73:EB:2C:8B:C1:BC:1A:56:52:CB:5C:1D:D6:BC:73:03:5B:2D"] } }]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.winkel.tienda",
+      "sha256_cert_fingerprints": [
+        "5C:C6:6E:1D:26:55:2B:73:3F:0B:5B:D3:B5:EE:73:EB:2C:8B:C1:BC:1A:56:52:CB:5C:1D:D6:BC:73:03:5B:2D",
+        "98:53:EA:82:EC:40:67:7D:E0:F8:8A:68:B5:BB:BA:4B:DA:86:42:E5:7D:20:85:45:EF:0F:98:ED:DF:75:16:94",
+        "15:94:D4:88:B6:49:E1:19:DF:91:B8:25:E8:40:5A:F3:C0:6E:B6:C2:DC:0E:AB:5E:66:A2:A0:91:A4:E7:C0:16",
+        "5F:E2:DB:D1:BF:14:0B:5E:EF:51:E0:68:70:6D:41:0B:69:6E:E7:4A:8B:36:D7:75:4A:31:51:61:E4:63:6D:34"
+      ]
+    }
+  }
+]
