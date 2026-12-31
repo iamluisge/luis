@@ -4259,10 +4259,14 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .pub-shots b { position: absolute; inset: 0; display: grid; place-items: center; background: #0007; color: #fff; font-size: 26px; }
 .pub-phone pre { max-width: 300px; margin: 0 0 0 auto; padding: 12px 14px; border-radius: 16px 4px 16px 16px; background: #d9fdd3; box-shadow: 0 1px 1px #0002; color: #111; font-family: inherit; font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pub-head { margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.pub-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 12px; }
-.pub-groups button { min-height: 92px; padding: 14px 52px 14px 18px; position: relative; display: grid; align-content: center; gap: 3px; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 12px 24px -20px #4a1c7a; color: #15101c; text-align: left; transition: background .2s, box-shadow .2s, transform .2s; }
+.pub-head .pub-actions { margin: 0; }
+.pub-waves { margin: 16px 0 0 !important; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; list-style: none; }
+.pub-waves li { padding: 12px 16px; border-radius: 16px; background: #efeaf6; color: #15101c; font-size: 15px; line-height: 1.45; }
+.pub-waves b { margin-right: 9px; color: #5a1fd6; }
+.pub-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; }
+.pub-groups button { min-height: 76px; padding: 11px 48px 11px 16px; position: relative; display: grid; align-content: center; gap: 3px; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 12px 24px -20px #4a1c7a; color: #15101c; text-align: left; transition: background .2s, box-shadow .2s, transform .2s; }
 .pub-groups button:hover { transform: translateY(-2px); }
-.pub-groups strong { font-size: 18px; }
+.pub-groups strong { font-size: 16.5px; }
 .pub-groups small { color: #0d7a45; font-size: 14px; font-weight: 600; }
 .pub-groups i { width: 28px; height: 28px; position: absolute; top: 14px; right: 14px; display: grid; place-items: center; border: 2px solid #cfc6dc; border-radius: 50%; font-style: normal; font-weight: 700; }
 .pub-groups button[aria-pressed="true"] { background: linear-gradient(125deg, #0b7a5c, #16b07a); box-shadow: 0 16px 28px -14px #0b7a5c; color: #fff; }
@@ -4307,6 +4311,9 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   .pub-hero dl > div { min-width: 0; padding: 12px 10px; justify-content: flex-end; }
   .pub-panel { padding: 18px 16px; border-radius: 22px; }
   .pub-filters { grid-template-columns: minmax(0, 1fr); }
+  .pub-groups { grid-template-columns: 1fr 1fr; }
+  .pub-groups button { padding: 10px 40px 10px 13px; }
+  .pub-groups i { width: 24px; height: 24px; top: 10px; right: 10px; }
   .pub-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .pub-bar { padding: 12px; }
   .pub-bar span { width: 100%; text-align: center; }

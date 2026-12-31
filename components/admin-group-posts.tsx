@@ -5,14 +5,15 @@ import EmojiMenu from "@/components/emoji-menu";
 import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
-import { canPost, closingMessages, closingName, defaultEmojis, groupOffer, maxGroups, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, type FoundGroup, type GroupKey, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, defaultEmojis, groupOffer, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, wavesOf, type FoundGroup, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Product = PostProduct & { category: string | null; created_at: string; season: string | null; needs_data: boolean; photos: { color: string; url: string }[] };
-type Post = { id: number; product: string | null; ticket: string; group: string; name: string; status: "waiting" | "failed" | "sent"; step: number; photos: number; problem: string | null };
-type State = { posts: Post[]; posted: Record<string, string> };
+/** Un grupo con algo por salir: lo primero de su fila y cuánto le falta. */
+type Lane = { ticket: string; group: string; /** El turno de su tanda. */ turn: number; name: string; status: "waiting" | "failed"; step: number; photos: number; problem: string | null; left: number };
+type State = { lanes: Lane[]; /** El cierre está en la fila. */ closing: boolean; /** Cuántos se publicaron hoy. */ sent: number; posted: Record<string, string> };
 
 const emojiKey = "winkel-emojis-publicacion";
 const groupsKey = "winkel-grupos-publicacion";
@@ -54,7 +55,7 @@ const savedEmojis = (): PostEmojis => {
   try { return { ...defaultEmojis, ...JSON.parse(window.localStorage.getItem(emojiKey) ?? "{}") as Partial<PostEmojis> }; } catch { return defaultEmojis; }
 };
 
-const savedGroups = (): GroupKey[] => {
+const savedGroups = (): string[] => {
   try { const saved = JSON.parse(window.localStorage.getItem(groupsKey) ?? "") as unknown[]; return postGroups.map(({ key }) => key).filter((key) => saved.includes(key)); } catch { return ["publicacion"]; }
 };
 
@@ -68,7 +69,7 @@ export default function AdminGroupPosts() {
   const [groups, setGroups] = useState<FoundGroup[] | null>(null);
   /** WhaTicket no contestó al buscarlos. */
   const [busyGroups, setBusyGroups] = useState(false);
-  const [wanted, setWanted] = useState<GroupKey[]>(["publicacion"]);
+  const [wanted, setWanted] = useState<string[]>(["publicacion"]);
   /** El grupo que se tocó y donde no se puede publicar. */
   const [shut, setShut] = useState("");
   const [emojis, setEmojis] = useState(defaultEmojis);
@@ -94,10 +95,10 @@ export default function AdminGroupPosts() {
   const running = useRef(false);
 
   const loadState = useCallback(async () => {
-    const { data, error } = await getSupabaseBrowserClient()!.rpc("group_posts_state");
+    const { data, error } = await getSupabaseBrowserClient()!.rpc("group_posts_progress");
     if (error) {
       reportBackground("No se pudo saber cómo va la publicación.", error);
-      return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230080000_group_posts.sql." : "No se pudo saber cómo va la publicación. Recarga la página.");
+      return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230220000_group_posts_waves.sql." : "No se pudo saber cómo va la publicación. Recarga la página.");
     }
     setState(data as State);
   }, []);
@@ -132,10 +133,12 @@ export default function AdminGroupPosts() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [isAdmin, loadState, staff.id]);
 
-  const open = state?.posts.filter((post) => post.status !== "sent") ?? [];
-  /** Lo que va saliendo en cada grupo: el primero de su fila. */
-  const lanes = [...new Set(open.map(({ ticket }) => ticket))].map((ticket) => { const posts = open.filter((post) => post.ticket === ticket); return { ticket, first: posts[0], left: posts.length }; });
-  const isSending = lanes.some(({ first }) => first.status === "waiting");
+  const lanes = state?.lanes ?? [];
+  const isSending = lanes.some(({ status }) => status === "waiting");
+  /** La tanda que va saliendo, y las que esperan. */
+  const turns = [...new Set(lanes.filter(({ status }) => status === "waiting").map(({ turn }) => turn))];
+  const shownLanes = lanes.filter(({ status, turn }) => status === "failed" || turn === turns[0]);
+  const nextWaves = turns.slice(1).map((turn) => lanes.filter((lane) => lane.status === "waiting" && lane.turn === turn).map(({ group }) => group));
   // Mientras la página esté abierta, ella misma pide que siga. Cerrada, sigue sola cada minuto.
   useEffect(() => {
     if (!isSending) return;
@@ -188,9 +191,10 @@ export default function AdminGroupPosts() {
     if (!canPost(group)) return setShut(group.key);
     setShut("");
     const usable = targets.map(({ key }) => key);
-    if (!usable.includes(group.key) && usable.length >= maxGroups) return setErrorMessage(`Puedes elegir hasta ${maxGroups} grupos a la vez. Quita uno para poner otro.`);
-    setErrorMessage("");
-    const next = usable.includes(group.key) ? usable.filter((key) => key !== group.key) : [...usable, group.key];
+    chooseGroups(usable.includes(group.key) ? usable.filter((key) => key !== group.key) : [...usable, group.key]);
+  }
+
+  function chooseGroups(next: string[]) {
     setWanted(next);
     try { window.localStorage.setItem(groupsKey, JSON.stringify(next)); } catch { /* Sin memoria en el navegador, se eligen otra vez. */ }
   }
@@ -225,8 +229,9 @@ export default function AdminGroupPosts() {
   }
 
   /** Si el cierre ya está en la fila, no se pone otra vez. */
-  const isClosing = open.some(({ name }) => name.startsWith(closingName));
-  const done = new Set(state?.posts.filter((post) => post.status === "sent" && !post.name.startsWith(closingName)).map((post) => post.product ?? post.id)).size;
+  const isClosing = state?.closing ?? false;
+  const usableGroups = groups?.filter(canPost).map(({ key }) => key) ?? [];
+  const waves = wavesOf(targets);
   const isReady = products !== null && marks !== null && state !== null;
   const preview = example ?? selectable[0];
   const shownPost = mode === "closing" ? null : mode === "message" ? message.photos.length > 0 || message.body.trim() ? message : null : preview ? { photos: preview.photos, body: postText(preview.product, emojis) } : null;
@@ -240,7 +245,7 @@ export default function AdminGroupPosts() {
         </div>
         <dl>
           <div><dt>Listos para publicar</dt><dd>{isReady ? ready.filter(({ problem }) => !problem).length : "–"}</dd></div>
-          <div><dt>Publicados hoy</dt><dd>{state ? done : "–"}</dd></div>
+          <div><dt>Publicados hoy</dt><dd>{state ? state.sent : "–"}</dd></div>
           <div><dt>Elegidos</dt><dd>{picked.length}</dd></div>
         </dl>
       </header>
@@ -251,11 +256,12 @@ export default function AdminGroupPosts() {
       {lanes.length > 0 && (
         <section className="pub-panel" aria-live="polite">
           <div className="pub-head">
-            <div><h2>{isSending ? "Publicando…" : "La publicación se detuvo"}</h2>{isSending && <p>Puedes cerrar esta página: sigue saliendo solo.</p>}</div>
+            <div><h2>{!isSending ? "La publicación se detuvo" : nextWaves.length > 0 ? `Publicando: después de estos grupos ${nextWaves.length === 1 ? "falta 1 tanda" : `faltan ${nextWaves.length} tandas`}` : "Publicando…"}</h2>{isSending && <p>Puedes cerrar esta página: sigue saliendo solo.</p>}</div>
             <button className="pub-button is-red" type="button" disabled={busy} onClick={() => void control("stop")}>Detener la publicación</button>
           </div>
           <ul className="pub-lanes">
-            {lanes.map(({ ticket, first, left }) => {
+            {shownLanes.map((first) => {
+              const { ticket, left } = first;
               const progress = Math.round(first.step / (first.photos + 1) * 100);
               const failed = first.status === "failed";
               return (
@@ -275,11 +281,18 @@ export default function AdminGroupPosts() {
               );
             })}
           </ul>
+          {nextWaves.length > 0 && <ol className="pub-waves" aria-label="Lo que sigue">{nextWaves.map((names, index) => <li key={index}><b>{index === 0 ? "Después" : "Luego"}</b><span translate="no">{names.join(" · ")}</span></li>)}</ol>}
         </section>
       )}
 
       <section className="pub-panel">
-        <div className="pub-head"><div><h2>¿En qué grupos se publica?</h2><p>Elige de 1 a {maxGroups}. Sale en todos a la vez.</p></div></div>
+        <div className="pub-head">
+          <div><h2>¿En qué grupos se publica?</h2><p>{targets.length === 0 ? "Elige uno, varios o todos." : waves.length === 1 ? targets.length === 1 ? "1 grupo elegido." : `${targets.length} grupos elegidos: sale en todos a la vez.` : `${targets.length} grupos elegidos: sale de 5 en 5, en ${waves.length} tandas, una después de la otra.`}</p></div>
+          <div className="pub-actions">
+            <button className="pub-button is-green" type="button" disabled={usableGroups.length === 0 || targets.length === usableGroups.length} onClick={() => chooseGroups(usableGroups)}>Elegir todos ({usableGroups.length})</button>
+            {targets.length > 0 && <button className="pub-button is-red" type="button" onClick={() => chooseGroups([])}>Quitar todos</button>}
+          </div>
+        </div>
         <div className="pub-groups" role="group" aria-label="Grupos">
           {postGroups.map(({ key, short }) => {
             const group = groups?.find((one) => one.key === key);
@@ -293,8 +306,9 @@ export default function AdminGroupPosts() {
             );
           })}
         </div>
+        {waves.length > 1 && <ol className="pub-waves" aria-label="En qué orden sale">{waves.map((wave, index) => <li key={wave[0].key}><b>Tanda {index + 1}</b><span translate="no">{wave.map(({ key }) => postGroups.find((one) => one.key === key)?.short).join(" · ")}</span></li>)}</ol>}
         {busyGroups && <p className="pub-wait" role="status">WhaTicket está ocupado. Se busca otra vez solo en unos segundos; no hace falta recargar.</p>}
-        {shut && groups && <p className="pub-alert" role="alert">{groups.find(({ key }) => key === shut)?.name === null ? "No encontramos ese grupo en WhaTicket. Revisa que tenga el mismo nombre." : `${openGroup}, y recarga esta página.`}</p>}
+        {shut && groups && <p className="pub-alert" role="alert">{groups.find(({ key }) => key === shut)?.name === null ? "Ese grupo no aparece en WhaTicket. Revisa que el número de la tienda esté en el grupo y que tenga ese nombre; después, pide que alguien escriba un punto (.) ahí y recarga esta página." : `${openGroup}, y recarga esta página.`}</p>}
       </section>
 
       <div className="pub-layout">
@@ -372,7 +386,7 @@ export default function AdminGroupPosts() {
             {showsEmojis && <p>¿No está el que quieres? Escríbelo o pégalo en las casillas de arriba; pueden ser varios. En Windows, pulsa la tecla Windows y el punto para verlos todos.</p>}
           </section>}
           <section className="pub-phone" aria-label="Así sale en WhatsApp">
-            <header><span aria-hidden="true">W</span><div><strong translate="no">{targets[0]?.name ?? postGroups[0].starts}</strong><small>{example || mode !== "products" ? "Así sale en WhatsApp" : "Ejemplo de cómo sale"}</small></div></header>
+            <header><span aria-hidden="true">W</span><div><strong translate="no">{targets[0]?.name ?? "Winkel Grupo Publicación"}</strong><small>{example || mode !== "products" ? "Así sale en WhatsApp" : "Ejemplo de cómo sale"}</small></div></header>
             <div>
               {mode === "closing" ? closingMessages.map(({ photo, text }) => (
                 <div key={photo} className="pub-joined">

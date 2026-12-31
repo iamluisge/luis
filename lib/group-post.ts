@@ -9,24 +9,24 @@ export type PostProduct = {
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
 export type PostEmojis = { left: string; right: string };
-/** Los grupos donde se puede publicar. "starts": cómo empieza su nombre en WhatsApp; lo que sigue puede cambiar. */
-export const postGroups = [
-  { key: "publicacion", short: "Publicación", starts: "Winkel Grupo Publicación" },
-  { key: "altagracia", short: "La Altagracia", starts: "Winkel Pedidos LA ALTAGRACIA" },
-  { key: "sur", short: "Sur", starts: "Winkel Pedidos SUR" },
-  { key: "vega", short: "La Vega · Cibao", starts: "Winkel Pedidos LA VEGA" },
-  { key: "puerto-plata", short: "Puerto Plata", starts: "Winkel Pedidos PUERTO PLATA" },
-  { key: "linea", short: "La Línea · Moca", starts: "Winkel Pedidos LA LINEA" },
-  { key: "santiago", short: "Santiago", starts: "Winkel Pedidos SANTIAGO" },
-] as const;
-export type GroupKey = (typeof postGroups)[number]["key"];
-export const maxGroups = 5;
+/** Los grupos donde se puede publicar, en el orden en que se publica: el de Publicación va de último. "name": cómo se reconoce en WhatsApp, sin tildes ni mayúsculas. */
+export const postGroups: { key: string; short: string; name: RegExp }[] = [
+  ...Array.from({ length: 24 }, (_, index) => ({ key: `winkel-${index + 1}`, short: `Grupo ${index + 1}`, name: new RegExp(`^winkel grupo ${index + 1}(?!\\d)`) })),
+  { key: "yanges", short: "Yange's", name: /yange.?s/ },
+  { key: "publicacion", short: "Publicación", name: /^winkel grupo publicacion/ },
+];
+/** Con estas palabras WhaTicket los devuelve todos. */
+export const groupSearches = ["winkel grupo", "yange"];
+/** Cuántos grupos salen a la vez. Los demás esperan su tanda. */
+export const waveSize = 5;
+/** Los grupos repartidos en tandas, en su orden. */
+export const wavesOf = <Item,>(items: Item[]) => Array.from({ length: Math.ceil(items.length / waveSize) }, (_, index) => items.slice(index * waveSize, (index + 1) * waveSize));
 /** Los mensajes escritos a mano: dónde se guardan sus fotos y hasta cuánto llevan. */
 export const groupPhotoBucket = "group-photos";
 export const maxMessagePhotos = 10;
 export const maxMessage = 4000;
 /** Lo que se sabe de un grupo en WhaTicket. "name" null: no está. */
-export type FoundGroup = { key: GroupKey; name: string | null; lastReceived: string | null };
+export type FoundGroup = { key: string; name: string | null; lastReceived: string | null };
 /** WhaTicket solo deja escribir en un chat donde alguien haya escrito en los últimos 7 días. */
 export const canPost = ({ name, lastReceived }: FoundGroup) => name !== null && lastReceived !== null && Date.now() - Date.parse(lastReceived) < 7 * 24 * 3600_000;
 export const defaultEmojis: PostEmojis = { left: "🎄", right: "🎄" };

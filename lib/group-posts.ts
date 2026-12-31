@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { closingText, maxGroups, postGroups, type FoundGroup } from "@/lib/group-post";
+import { closingText, groupSearches, postGroups, waveSize, type FoundGroup } from "@/lib/group-post";
 import { uploadPhoto } from "@/lib/whaticket";
 
 /** Solo en el servidor. Publica en el grupo de WhatsApp: la base de datos dice qué toca y lleva la cuenta. */
@@ -11,8 +11,8 @@ const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g
 
 type Ticket = { id: string; isGroup: boolean; channel: string; lastReceivedMessageAt: string | null; contact: { name: string } };
 
-async function findGroup({ key, starts }: (typeof postGroups)[number]): Promise<FoundGroup & { ticket: string | null }> {
-  const ask = () => fetch(`${api}/tickets?${new URLSearchParams({ searchParam: starts })}`, { headers: headers(), signal: AbortSignal.timeout(12_000), cache: "no-store" });
+async function searchTickets(words: string) {
+  const ask = () => fetch(`${api}/tickets?${new URLSearchParams({ searchParam: words })}`, { headers: headers(), signal: AbortSignal.timeout(12_000), cache: "no-store" });
   let response = await ask();
   if (response.status === 429) {
     // Se acabaron las consultas de este minuto: se espera a que WhaTicket las renueve, si da tiempo antes de que Vercel corte.
@@ -23,13 +23,17 @@ async function findGroup({ key, starts }: (typeof postGroups)[number]): Promise<
     }
   }
   if (!response.ok) throw new Error(`WhaTicket HTTP ${response.status}`);
-  const { tickets } = await response.json() as { tickets: Ticket[] };
-  const [found] = tickets.filter((ticket) => ticket.isGroup && ticket.channel === "WHATSAPP" && plain(ticket.contact.name).startsWith(plain(starts)))
-    .sort((one, other) => (other.lastReceivedMessageAt ?? "").localeCompare(one.lastReceivedMessageAt ?? ""));
-  return { key, ticket: found?.id ?? null, name: found?.contact.name ?? null, lastReceived: found?.lastReceivedMessageAt ?? null };
+  return (await response.json() as { tickets: Ticket[] }).tickets.filter((ticket) => ticket.isGroup && ticket.channel === "WHATSAPP");
 }
-/** Los chats de esos grupos en WhaTicket. Solo se publica en los de la lista. */
-export const findGroups = (keys: string[] = postGroups.map(({ key }) => key)) => Promise.all(postGroups.filter(({ key }) => keys.includes(key)).map(findGroup));
+/** Los chats de esos grupos en WhaTicket, en el orden en que se publica. Solo se publica en los de la lista. */
+export async function findGroups(keys: string[] = postGroups.map(({ key }) => key)): Promise<(FoundGroup & { ticket: string | null })[]> {
+  const tickets = (await Promise.all(groupSearches.map(searchTickets))).flat()
+    .sort((one, other) => (other.lastReceivedMessageAt ?? "").localeCompare(one.lastReceivedMessageAt ?? ""));
+  return postGroups.filter(({ key }) => keys.includes(key)).map(({ key, name }) => {
+    const found = tickets.find((ticket) => name.test(plain(ticket.contact.name)));
+    return { key, ticket: found?.id ?? null, name: found?.contact.name ?? null, lastReceived: found?.lastReceivedMessageAt ?? null };
+  });
+}
 
 type Send = { state: "send"; id: number; ticket: string; photo: string | null; /** Esa foto y las cuatro que le siguen. */ photos?: string[]; body: string; after: string | null };
 type Step = { state: "empty" } | { state: "busy" } | Send;
@@ -153,6 +157,6 @@ export async function runGroupPosts(service: SupabaseClient) {
     if (finishError) throw finishError;
     if (result === "sent") sent += 1;
   } };
-  await Promise.all(Array.from({ length: maxGroups }, work));
+  await Promise.all(Array.from({ length: waveSize }, work));
   return sent;
 }

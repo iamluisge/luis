@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { canPost, closingMessages, closingName, groupPhotoBucket, maxGroups, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, closingName, groupPhotoBucket, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
 import { findGroups } from "@/lib/group-posts";
 import type { WholesaleOffers } from "@/lib/offers";
 import { wholesaleMinimum } from "@/lib/store-rules";
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !serviceKey || !process.env.WHATICKET_TOKEN) return fail("Falta configurar el envío.", 503);
     const { products, groups, message, closing, left, right } = await request.json().catch(() => ({})) as { products?: unknown; groups?: unknown; message?: unknown; /** "true" con productos: el cierre sale después del último. Sin productos: sale solo. */ closing?: unknown; left?: unknown; right?: unknown };
-    if (!Array.isArray(groups) || groups.length === 0 || new Set(groups).size > maxGroups || !groups.every((key) => postGroups.some((one) => one.key === key))) return fail(`Elige de 1 a ${maxGroups} grupos.`, 400);
+    if (!Array.isArray(groups) || groups.length === 0 || !groups.every((key) => postGroups.some((one) => one.key === key))) return fail("Elige al menos un grupo.", 400);
     const { data: { user } } = await client.auth.getUser(getAccessToken(request));
     if (!user) return fail("Inicia sesión otra vez.", 401);
     let rows: Row[];
@@ -105,12 +105,12 @@ export async function POST(request: Request) {
     const shut = found.find((group) => !canPost(group));
     if (shut) return fail(`Ahora mismo no se puede publicar en «${shut.name ?? postGroups.find(({ key }) => key === shut.key)!.short}». Recarga la página para ver por qué.`, 409);
     const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    const { data: added, error: queueError } = await service.rpc("queue_group_posts_many", { p_groups: found.map(({ ticket, name }) => ({ ticket, name })), p_by: user.id, p_rows: rows });
+    const { data: added, error: queueError } = await service.rpc("queue_group_posts_waves", { p_groups: found.map(({ ticket, name }) => ({ ticket, name })), p_by: user.id, p_rows: rows });
     if (queueError) throw queueError;
     return NextResponse.json({ added, left: (message !== undefined ? 1 : (Array.isArray(products) ? products.length : 0) + (closing === true ? closingMessages.length : 0)) * found.length - (added as number) });
   } catch (cause) {
     console.error("No se pudo poner la publicación en fila.", cause);
     const code = (cause as { code?: string } | null)?.code;
-    return fail(code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230110000_group_posts_many_groups.sql." : "No se pudo empezar la publicación. Inténtalo otra vez.", 500);
+    return fail(code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230220000_group_posts_waves.sql." : "No se pudo empezar la publicación. Inténtalo otra vez.", 500);
   }
 }
