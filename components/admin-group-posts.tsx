@@ -5,7 +5,7 @@ import EmojiMenu from "@/components/emoji-menu";
 import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
-import { canPost, defaultEmojis, groupOffer, maxGroups, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, type FoundGroup, type GroupKey, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, closingName, defaultEmojis, groupOffer, maxGroups, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, type FoundGroup, type GroupKey, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -72,8 +72,10 @@ export default function AdminGroupPosts() {
   /** El grupo que se tocó y donde no se puede publicar. */
   const [shut, setShut] = useState("");
   const [emojis, setEmojis] = useState(defaultEmojis);
-  /** Si se publican productos o un mensaje escrito a mano. */
-  const [mode, setMode] = useState<"products" | "message">("products");
+  /** Si se publican productos, un mensaje escrito a mano o el cierre. */
+  const [mode, setMode] = useState<"products" | "message" | "closing">("products");
+  /** El cierre sale después del último producto. Se marca cada vez: en el día puede haber varias publicaciones y un solo cierre. */
+  const [closes, setCloses] = useState(false);
   const [message, setMessage] = useState<GroupMessage>({ body: "", photos: [], uploading: 0 });
   const [side, setSide] = useState<Side>("both");
   const [showsEmojis, setShowsEmojis] = useState(false);
@@ -198,11 +200,12 @@ export default function AdminGroupPosts() {
     setNotice("");
     setErrorMessage("");
     try {
-      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ groups: targets.map(({ key }) => key), ...(mode === "message" ? { message: { body: message.body, photos: message.photos.map(({ path }) => path) } } : { products: picked.map(({ product }) => product.id), ...emojis }) }) });
+      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ groups: targets.map(({ key }) => key), ...(mode === "message" ? { message: { body: message.body, photos: message.photos.map(({ path }) => path) } } : mode === "closing" ? { closing: true } : { products: picked.map(({ product }) => product.id), closing: closes, ...emojis }) }) });
       const result = await response.json() as { added?: number; left?: number; error?: string };
       if (!response.ok) throw new Error(result.error);
       if (mode === "message") setMessage({ body: "", photos: [], uploading: 0 });
-      else setChosen([]);
+      else if (mode === "products") setChosen([]);
+      setCloses(false);
       setNotice(result.left ? `${result.left} publicaciones no entraron: ya estaban en la fila o el producto se agotó.` : "");
     } catch (error) {
       console.error("No se pudo publicar.", error);
@@ -221,10 +224,12 @@ export default function AdminGroupPosts() {
     setBusy(false);
   }
 
-  const done = new Set(state?.posts.filter((post) => post.status === "sent").map((post) => post.product ?? post.id)).size;
+  /** Si el cierre ya está en la fila, no se pone otra vez. */
+  const isClosing = open.some(({ name }) => name.startsWith(closingName));
+  const done = new Set(state?.posts.filter((post) => post.status === "sent" && !post.name.startsWith(closingName)).map((post) => post.product ?? post.id)).size;
   const isReady = products !== null && marks !== null && state !== null;
   const preview = example ?? selectable[0];
-  const shownPost = mode === "message" ? message.photos.length > 0 || message.body.trim() ? message : null : preview ? { photos: preview.photos, body: postText(preview.product, emojis) } : null;
+  const shownPost = mode === "closing" ? null : mode === "message" ? message.photos.length > 0 || message.body.trim() ? message : null : preview ? { photos: preview.photos, body: postText(preview.product, emojis) } : null;
   return (
     <div className="pub">
       <header className="pub-hero">
@@ -256,7 +261,7 @@ export default function AdminGroupPosts() {
               return (
                 <li key={ticket} className={failed ? "is-stopped" : undefined}>
                   <strong translate="no">{first.group}</strong>
-                  <p><span translate="no">{first.name}</span> · {first.step < first.photos ? <>Foto {first.step + 1} de {first.photos}</> : "Enviando el texto"} · {left === 1 ? "Es el último." : `Faltan ${left} productos.`}</p>
+                  <p><span translate="no">{first.name}</span> · {first.step < first.photos ? <>Foto {first.step + 1} de {first.photos}</> : "Enviando el texto"} · {left === 1 ? "Es el último." : `Faltan ${left}.`}</p>
                   <div className="pub-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de este producto"><i style={{ width: `${Math.max(6, progress)}%` }} /></div>
                   {failed && <>
                     <p className="pub-alert" role="alert">{problems[first.problem ?? ""] ?? problems.rejected}</p>
@@ -297,8 +302,19 @@ export default function AdminGroupPosts() {
           <div className="pub-sides pub-modes" role="group" aria-label="Qué se publica">
             <button type="button" aria-pressed={mode === "products"} onClick={() => setMode("products")}>🛍️ Productos</button>
             <button type="button" aria-pressed={mode === "message"} onClick={() => setMode("message")}>✍️ Mensaje nuevo</button>
+            <button type="button" aria-pressed={mode === "closing"} onClick={() => setMode("closing")}>👋 Mensaje de cierre</button>
           </div>
-          {mode === "message" ? <GroupMessageEditor message={message} onChange={setMessage} /> : <>
+          {mode === "message" ? <GroupMessageEditor message={message} onChange={setMessage} /> : mode === "closing" ? <>
+          <h2>Mensaje de cierre</h2>
+          <p>Salen estos {closingMessages.length} mensajes, en este orden. Cada foto lleva su texto pegado.</p>
+          <ol className="pub-closing">{closingMessages.map(({ photo, text }) => (
+            <li key={photo}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo} alt="" loading="lazy" decoding="async" />
+              <pre translate="no">{text}</pre>
+            </li>
+          ))}</ol>
+          </> : <>
           <h2>¿Qué mercancía quieres publicar?</h2>
           <div className="pub-kinds" role="group" aria-label="Tipo de mercancía">
             {(Object.keys(kinds) as Kind[]).map((key) => <button key={key} type="button" data-kind={key} aria-pressed={kind === key} onClick={() => { setKind(key); setLimit(pageSize); }}><i aria-hidden="true">{kinds[key].icon}</i><span>{kinds[key].name}</span>{isReady && <b>{ready.filter(({ product, problem }) => !problem && places[key](product) >= 0).length}</b>}</button>)}
@@ -356,9 +372,15 @@ export default function AdminGroupPosts() {
             {showsEmojis && <p>¿No está el que quieres? Escríbelo o pégalo en las casillas de arriba; pueden ser varios. En Windows, pulsa la tecla Windows y el punto para verlos todos.</p>}
           </section>}
           <section className="pub-phone" aria-label="Así sale en WhatsApp">
-            <header><span aria-hidden="true">W</span><div><strong translate="no">{targets[0]?.name ?? postGroups[0].starts}</strong><small>{example || mode === "message" ? "Así sale en WhatsApp" : "Ejemplo de cómo sale"}</small></div></header>
+            <header><span aria-hidden="true">W</span><div><strong translate="no">{targets[0]?.name ?? postGroups[0].starts}</strong><small>{example || mode !== "products" ? "Así sale en WhatsApp" : "Ejemplo de cómo sale"}</small></div></header>
             <div>
-              {shownPost ? <>
+              {mode === "closing" ? closingMessages.map(({ photo, text }) => (
+                <div key={photo} className="pub-joined">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo} alt="" decoding="async" />
+                  <pre translate="no">{text}</pre>
+                </div>
+              )) : shownPost ? <>
                 {shownPost.photos.length > 0 && <div className={`pub-shots${shownPost.photos.length === 1 ? " is-one" : ""}`}>
                   {shownPost.photos.slice(0, 4).map((photo, index) => (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -372,10 +394,11 @@ export default function AdminGroupPosts() {
         </aside>
       </div>
 
-      {(mode === "message" ? shownPost : picked.length > 0) && (
+      {(mode === "closing" || (mode === "message" ? shownPost : picked.length > 0)) && (
         <div className="pub-bar">
-          <span>{mode === "message" ? "Tu mensaje está listo" : picked.length === 1 ? "1 producto elegido" : `${picked.length} productos elegidos`}</span>
-          <button type="button" disabled={busy || targets.length === 0 || mode === "message" && message.uploading > 0} onClick={() => void publish()}>{busy ? "Un momento…" : targets.length === 0 ? "Elige un grupo" : targets.length === 1 ? "Publicar en 1 grupo" : `Publicar en ${targets.length} grupos`}</button>
+          {mode === "products" && <label><input type="checkbox" role="switch" checked={closes && !isClosing} disabled={isClosing} onChange={(event) => setCloses(event.target.checked)} /> <span>{isClosing ? "El mensaje de cierre ya está en la fila" : "Enviar el mensaje de cierre al terminar"}</span></label>}
+          <span>{mode === "closing" ? isClosing ? "El mensaje de cierre está saliendo" : "El mensaje de cierre está listo" : mode === "message" ? "Tu mensaje está listo" : picked.length === 1 ? "1 producto elegido" : `${picked.length} productos elegidos`}</span>
+          <button type="button" disabled={busy || targets.length === 0 || mode === "closing" && isClosing || mode === "message" && message.uploading > 0} onClick={() => void publish()}>{busy ? "Un momento…" : targets.length === 0 ? "Elige un grupo" : mode === "closing" ? targets.length === 1 ? "Enviar el cierre a 1 grupo" : `Enviar el cierre a ${targets.length} grupos` : targets.length === 1 ? "Publicar en 1 grupo" : `Publicar en ${targets.length} grupos`}</button>
         </div>
       )}
     </div>

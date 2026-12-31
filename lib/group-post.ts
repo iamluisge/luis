@@ -94,3 +94,39 @@ export function postText(product: PostProduct, { left, right }: PostEmojis) {
     "WWW.WINKEL.COM.DO",
   ].filter(Boolean).join("\n\n");
 }
+
+/** El cierre: lo último que sale en los grupos, en este orden. Cada foto lleva su texto pegado, en un solo mensaje. */
+export const closingMessages = [
+  {
+    photo: "/grupos/cierre-delivery.jpg",
+    text: `🚐RECIBE EN LA COMODIDAD DE TU CASA O NEGOCIO CON NUESTROS MENSAJEROS Y PAGAS AL RECIBIR🚐
+
+TE APARTAMOS LA MERCANCIA POR 9 DÍAS 😉
+
+👇🏼‼️UNICO CONTACTO PARA PEDIDOS‼️👇🏼
+
+👩🏼‍💻849-467-4000👩🏾‍💻
+
+LINK DIRECTO AL CHAT DE LA VENDEDORA👇🏼
+https://wa.me/18494674000`,
+  },
+  {
+    photo: "/grupos/cierre-descuento.jpg",
+    text: `APROVECHA UN 5% DE DESCUENTO A PARTIR DE 10 MIL PESOS EN PEDIDOS + ENVÍO GRATIS 😍
+
+🥰APLICA PARA TODA LA TIENDA INCLUYENDO DETERGENTES 🥰`,
+  },
+  {
+    photo: "/grupos/cierre-apartar.jpg",
+    text: `🛍️ ¡Apartar nunca fue tan fácil!🤖
+
+Haz tus apartados desde nuestra web, con una vendedora o directamente con Winky, sin esperas. 🐾
+
+🌐 www.winkel.com.do
+
+📲 WhatsApp de ventas: https://wa.me/18494674000`,
+  },
+];
+export const closingName = "Mensaje de cierre";
+/** El texto que va pegado a esa foto, o "" si la foto sale sola. */
+export const closingText = (photo: string) => closingMessages.find((message) => photo.endsWith(message.photo))?.text ?? "";

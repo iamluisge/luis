@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { maxGroups, postGroups, type FoundGroup } from "@/lib/group-post";
+import { closingText, maxGroups, postGroups, type FoundGroup } from "@/lib/group-post";
 import { uploadPhoto } from "@/lib/whaticket";
 
 /** Solo en el servidor. Publica en el grupo de WhatsApp: la base de datos dice qué toca y lleva la cuenta. */
@@ -99,13 +99,14 @@ function prepare(ticket: string, photo: string, { pictures, keys }: Prepared) {
 
 /** "end": cuándo corta Vercel. */
 async function send({ ticket, photo, body, after, photos }: Send, end: number, prepared: Prepared): Promise<Result> {
-  let content: { mediaKey: string } | { body: string } = { body };
+  let content: { mediaKey: string; body?: string } | { body: string } = { body };
   if (photo) {
     for (const next of photos ?? []) void prepare(ticket, next, prepared).catch(() => undefined);
     try {
       const mediaKey = await prepare(ticket, photo, prepared);
       if (!mediaKey) return { result: "photo" };
-      content = { mediaKey };
+      const caption = closingText(photo);
+      content = { mediaKey, ...(caption ? { body: caption } : {}) };
     } catch (cause) {
       // Hasta aquí no ha salido nada: se puede repetir.
       console.error("No se pudo preparar una foto para el grupo.", cause);

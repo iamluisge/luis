@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { canPost, groupPhotoBucket, maxGroups, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, closingName, groupPhotoBucket, maxGroups, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
 import { findGroups } from "@/lib/group-posts";
 import type { WholesaleOffers } from "@/lib/offers";
 import { wholesaleMinimum } from "@/lib/store-rules";
@@ -39,6 +39,9 @@ function messageRow(client: SupabaseClient, user: string, message: unknown): Row
   return { product: null, name: body.trim().replace(/\s+/g, " ").slice(0, 60) || "Fotos", photos: (photos as string[]).map((path) => client.storage.from(groupPhotoBucket).getPublicUrl(path).data.publicUrl), body: body.trim() };
 }
 
+/** El cierre. El texto va vacío: sale pegado a cada foto (closingText). WhatsApp necesita la dirección pública de la foto. */
+const closingRows = (): Row[] => closingMessages.map(({ photo }, index) => ({ product: null, name: `${closingName} ${index + 1}`, photos: [`https://www.winkel.com.do${photo}`], body: "" }));
+
 /** Los productos que se pueden publicar ahora mismo, en el mismo orden. */
 async function productRows(client: SupabaseClient, products: string[], left: string, right: string): Promise<Row[]> {
   const [{ data, error }, { data: prices, error: pricesError }] = await Promise.all([client.from("inventory_products")
@@ -65,7 +68,7 @@ export async function POST(request: Request) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !serviceKey || !process.env.WHATICKET_TOKEN) return fail("Falta configurar el envío.", 503);
-    const { products, groups, message, left, right } = await request.json().catch(() => ({})) as { products?: unknown; groups?: unknown; message?: unknown; left?: unknown; right?: unknown };
+    const { products, groups, message, closing, left, right } = await request.json().catch(() => ({})) as { products?: unknown; groups?: unknown; message?: unknown; /** "true" con productos: el cierre sale después del último. Sin productos: sale solo. */ closing?: unknown; left?: unknown; right?: unknown };
     if (!Array.isArray(groups) || groups.length === 0 || new Set(groups).size > maxGroups || !groups.every((key) => postGroups.some((one) => one.key === key))) return fail(`Elige de 1 a ${maxGroups} grupos.`, 400);
     const { data: { user } } = await client.auth.getUser(getAccessToken(request));
     if (!user) return fail("Inicia sesión otra vez.", 401);
@@ -74,11 +77,14 @@ export async function POST(request: Request) {
       const row = messageRow(client, user.id, message);
       if (!row) return fail("Escribe un mensaje o sube una foto.", 400);
       rows = [row];
+    } else if (closing === true && products === undefined) {
+      rows = closingRows();
     } else {
       const isEmoji = (value: unknown): value is string => typeof value === "string" && value.length <= 24;
       if (!Array.isArray(products) || products.length === 0 || products.length > maxProducts || !products.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) || !isEmoji(left) || !isEmoji(right)) return fail(`Elige de 1 a ${maxProducts} productos.`, 400);
       rows = await productRows(client, products, left, right);
       if (rows.length === 0) return fail("Ninguno de esos productos se puede publicar ahora: están agotados o les falta algo.", 409);
+      if (closing === true) rows.push(...closingRows());
     }
 
     const found = await findGroups(groups);
@@ -87,7 +93,7 @@ export async function POST(request: Request) {
     const service = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data: added, error: queueError } = await service.rpc("queue_group_posts_many", { p_groups: found.map(({ ticket, name }) => ({ ticket, name })), p_by: user.id, p_rows: rows });
     if (queueError) throw queueError;
-    return NextResponse.json({ added, left: (message === undefined ? (products as string[]).length : 1) * found.length - (added as number) });
+    return NextResponse.json({ added, left: (message !== undefined ? 1 : (Array.isArray(products) ? products.length : 0) + (closing === true ? closingMessages.length : 0)) * found.length - (added as number) });
   } catch (cause) {
     console.error("No se pudo poner la publicación en fila.", cause);
     const code = (cause as { code?: string } | null)?.code;
