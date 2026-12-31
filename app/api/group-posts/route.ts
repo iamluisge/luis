@@ -59,7 +59,7 @@ const closingRows = (client: SupabaseClient, user: string): Promise<Row[]> => Pr
 /** Los productos que se pueden publicar ahora mismo, en el mismo orden. */
 async function productRows(client: SupabaseClient, products: string[], left: string, right: string): Promise<Row[]> {
   const [{ data, error }, { data: prices, error: pricesError }] = await Promise.all([client.from("inventory_products")
-    .select("id, name, retail_price, inventory_variants(color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
+    .select("id, name, retail_price, app_blocked, inventory_variants(color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
     .in("id", products).order("sort_order", { foreignTable: "inventory_variant_images" })
     .returns<(PostProduct & { inventory_variant_images: { color: string; storage_path: string }[] })[]>(), client.rpc("customer_prices", { p_units: wholesaleMinimum })]);
   if (error || pricesError) throw error ?? pricesError;

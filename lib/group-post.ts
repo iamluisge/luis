@@ -5,6 +5,8 @@ export type PostProduct = {
   retail_price: number | null;
   /** El precio de oferta al por mayor, si está en oferta ahora mismo. */
   wholesale_offer_price?: number | null;
+  /** No sale en la aplicación: solo se aparta por la página web. */
+  app_blocked?: boolean;
   inventory_variants: { color: string; design: string; size: string; stock: number }[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
@@ -74,6 +76,12 @@ export function groupOffer(product: PostProduct) {
 
 export const postTitle = (product?: PostProduct) => product && groupOffer(product) ? "OFERTA" : "NUEVA COLECCIÓN";
 
+/**
+ * Lo último en el texto de un producto que no sale en la aplicación.
+ * Dice «desde tu navegador» porque, a quien tiene la aplicación, el enlace de la página se le abre en ella.
+ */
+export const outOfAppNotice = "🚫 *No disponible en la app. Apártalo en la página web, desde tu navegador.* 🚫";
+
 export function postText(product: PostProduct, { left, right }: PostEmojis) {
   const offer = groupOffer(product);
   const name = product.name.trim().toUpperCase();
@@ -92,6 +100,7 @@ export function postText(product: PostProduct, { left, right }: PostEmojis) {
     "LINK DIRECTO AL CHAT DE LA VENDEDORA👇🏼\nhttps://wa.me/18494674000",
     "PAGINA WEB ⏬",
     "WWW.WINKEL.COM.DO",
+    product.app_blocked ? outOfAppNotice : "",
   ].filter(Boolean).join("\n\n");
 }
 
