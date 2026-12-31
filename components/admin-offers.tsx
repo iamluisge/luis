@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import RemoveButton from "@/components/remove-button";
 import { offerColumns, offerNames, stateOfDates, type OfferKind, type OfferState } from "@/lib/offers";
 import { money, shortDate } from "@/lib/orders";
@@ -9,7 +11,7 @@ import { keep, recall } from "@/lib/panel-memory";
 import { offerPrice, offerProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type Product = { id: string; name: string; retail_price: number; is_listed: boolean; inventory_product_costs?: { cost_price: number | null } | null };
+type Product = { id: string; name: string; retail_price: number; is_listed: boolean; inventory_variant_images?: { storage_path: string; sort_order: number }[]; inventory_product_costs?: { cost_price: number | null } | null };
 /** Cómo se pone la oferta: rebajando un porcentaje, o con el precio exacto. */
 type OfferWay = "percent" | "fixed";
 type Tier = { min_quantity: number; price: number };
@@ -17,33 +19,57 @@ type Offer = Product & { offer_price: number | null; product_wholesale_offers: {
 type Combo = { id: string; name: string; buy_quantity: number; gift_quantity: number; gift_price: number; starts_at: string; ends_at: string | null; gift: { name: string }; promotion_products: { inventory_products: { name: string } }[] };
 
 const states: Record<OfferState, string> = { active: "Activa", scheduled: "Programada", ended: "Terminada" };
-const productColumns = "id, name, retail_price, is_listed";
+const productColumns = "id, name, retail_price, is_listed, inventory_variant_images(storage_path, sort_order)";
 const costOf = (product: Product) => Number(product.inventory_product_costs?.cost_price ?? 0);
+/** La primera foto del producto, para reconocerlo sin leer. */
+function OfferPhoto({ product }: { product: Product }) {
+  const [first] = [...product.inventory_variant_images ?? []].sort((one, other) => one.sort_order - other.sort_order);
+  return first
+    ? <Image className="offer-photo" src={getSupabaseBrowserClient()!.storage.from("product-images").getPublicUrl(first.storage_path).data.publicUrl} alt="" width={220} height={220} />
+    : <span className="offer-photo">Sin foto</span>;
+}
 const quickPercents = [5, 10, 15, 20, 25, 30, 40, 50];
 // Las casillas de fecha son de República Dominicana (UTC-4).
 const toMoment = (value: string) => value ? new Date(`${value}:00-04:00`).toISOString() : null;
 const period = (starts: string | null, ends: string | null) => [starts && stateOfDates(starts, null) === "scheduled" && `Empieza el ${shortDate(starts)}`, ends ? `Termina el ${shortDate(ends)}` : "Sin fecha de fin"].filter(Boolean).join(" · ");
 
-/** Busca productos con precio y entrega el elegido. */
-function ProductSearch({ label, onPick }: { label: string; onPick: (product: Product) => void }) {
+/** Busca productos con precio, por nombre o por foto, y entrega el elegido. */
+function ProductSearch({ label, pasteable = false, onPick }: { label: string; pasteable?: boolean; onPick: (product: Product) => void }) {
   const [search, setSearch] = useState("");
+  const [scanned, setScanned] = useState<PhotoMatches | null>(null);
+  /** Al cambiar, el buscador por foto empieza de nuevo. */
+  const [lookupKey, setLookupKey] = useState(0);
   const [found, setFound] = useState<Product[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  function find(text: string) {
+    setSearch(text);
+    if (scanned) { setScanned(null); setLookupKey((current) => current + 1); }
+  }
   useEffect(() => {
     const text = search.trim();
-    if (text.length < 2) return setFound(null);
+    setFailed(false);
+    setFound(null);
+    if (scanned ? scanned.ids.length === 0 : text.length < 2) return setFound(scanned ? [] : null);
     let active = true;
     const timer = window.setTimeout(async () => {
-      const { data, error } = await getSupabaseBrowserClient()!.from("inventory_products").select(`${productColumns}, inventory_product_costs(cost_price)`)
-        .eq("needs_data", false).not("retail_price", "is", null).ilike("name", `%${text.replace(/[%_\\]/g, "\\$&")}%`).order("name").limit(12).returns<Product[]>();
+      const priced = getSupabaseBrowserClient()!.from("inventory_products").select(`${productColumns}, inventory_product_costs(cost_price)`).eq("needs_data", false).not("retail_price", "is", null);
+      const { data, error } = await (scanned ? priced.in("id", scanned.ids) : priced.ilike("name", `%${text.replace(/[%_\\]/g, "\\$&")}%`)).order("name").limit(12).returns<Product[]>();
       if (error) console.error("No se pudieron buscar los productos.", error);
-      if (active) setFound(data ?? []);
-    }, 250);
+      if (!active) return;
+      if (error) return setFailed(true);
+      // Por foto, del más al menos parecido.
+      setFound(scanned ? scanned.ids.flatMap((id) => data.find((product) => product.id === id) ?? []) : data);
+    }, scanned ? 0 : 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [search]);
+  }, [search, scanned]);
+  const isExact = scanned !== null && found !== null && found.some(({ id }) => scanned.exactIds.includes(id));
   return (
     <div className="offer-search">
-      <label className="staff-field">{label}<input type="search" autoComplete="off" placeholder="Escribe el nombre" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      {found && (found.length === 0 ? <p>No hay productos con precio que se llamen así.</p> : <ul className="route-found">{found.map((product) => <li key={product.id}><button type="button" onClick={() => { onPick(product); setSearch(""); }}>{product.name} · {money(Number(product.retail_price))}<small>{costOf(product) > 0 ? `Te costó ${money(costOf(product))}` : "Sin costo registrado"}</small></button></li>)}</ul>)}
+      <label className="staff-field">{label}<input type="search" autoComplete="off" placeholder="Escribe el nombre" value={search} onChange={(event) => find(event.target.value)} /></label>
+      <PhotoLookup key={lookupKey} pasteable={pasteable} onFound={(matches) => { setScanned(matches); setSearch(""); }} />
+      {failed && <p className="staff-error" role="alert">No se pudo buscar. Inténtalo otra vez.</p>}
+      {scanned && found && found.length > 0 && <p className="voucher-good" role="status">{isExact ? "Es este producto. Tócalo para elegirlo." : "No encontramos el mismo, pero estos se parecen."}</p>}
+      {found && (found.length === 0 ? <p>{scanned ? "No encontramos ese producto ni uno parecido que tenga precio." : "No hay productos con precio que se llamen así."}</p> : <ul className="offer-found">{found.map((product) => <li key={product.id} className={scanned?.exactIds.includes(product.id) ? "is-exact" : undefined}><button type="button" onClick={() => { onPick(product); find(""); }}><OfferPhoto product={product} /><span><strong>{product.name}</strong><b>{money(Number(product.retail_price))}</b><small>{costOf(product) > 0 ? `Te costó ${money(costOf(product))}` : "Sin costo registrado"}</small></span></button></li>)}</ul>)}
     </div>
   );
 }
@@ -208,9 +234,9 @@ export default function AdminOffers() {
           <button className="staff-button is-light" type="button" aria-pressed={way === "percent"} onClick={() => setWay("percent")}><strong>Por descuento</strong><small>5%, 10% o el que quieras</small></button>
           <button className="staff-button is-light" type="button" aria-pressed={way === "fixed"} onClick={() => setWay("fixed")}><strong>Precio fijo</strong><small>El precio exacto al que se venderá</small></button>
         </div>
-        {!product ? <ProductSearch label="Producto" onPick={setProduct} /> : (
+        {!product ? <ProductSearch label="Producto" pasteable onPick={setProduct} /> : (
           <form className="offer-form" onSubmit={(event) => void saveOffer(event)}>
-            <p className="offer-chosen"><strong>{product.name}</strong> <button className="staff-button is-light" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
+            <p className="offer-chosen"><OfferPhoto product={product} /><strong>{product.name}</strong> <button className="staff-button is-light" type="button" onClick={() => { setProduct(null); setOffer(emptyOffer); }}>Cambiar</button></p>
             <label className="staff-field">Tipo<select value={offer.kind} onChange={(event) => setOffer({ ...offer, kind: event.target.value as OfferKind })}><option value="offer">Oferta por tiempo definido</option><option value="clearance">Liquidación: hasta agotar existencias</option></select></label>
             {offer.kind === "offer" && <Dates required starts={offer.starts} ends={offer.ends} onChange={(starts, ends) => setOffer({ ...offer, starts, ends })} />}
             {wholesale === 0 ? <p className="staff-error" role="alert">Este producto no tiene precios al por mayor. Ponlos primero en Lista de precios.</p> : wholesale !== null && <>
@@ -228,9 +254,10 @@ export default function AdminOffers() {
         )}
         <p>Los productos en oferta no suman para el 5% de descuento con envío gratis. Si al cliente le toca un precio por cantidad más bajo que la oferta, paga el más bajo.</p>
         {offers && offers.length > 0 && (
-          <ul className="contact-list">
+          <ul className="contact-list offer-list">
             {offers.map((item) => (
               <li key={item.id}>
+                <OfferPhoto product={item} />
                 <span><strong>{item.name}</strong><small>{offerNames[item.offer_kind]} · quedan {item.inventory_variants.reduce((sum, variant) => sum + variant.stock, 0)}{!item.is_listed && " · no sale en la web"}</small></span>
                 <span>{item.product_wholesale_offers && <strong>Al por mayor: <del>{money(firstPrice(item.inventory_wholesale_tiers))}</del> {money(Number(item.product_wholesale_offers.price))}</strong>}{item.offer_price !== null && <strong>Al detalle: <del>{money(Number(item.retail_price))}</del> {money(Number(item.offer_price))}</strong>}<small>{item.offer_kind === "clearance" ? "Hasta agotar existencias" : period(item.offer_starts_at, item.offer_ends_at)}</small></span>
                 <span className="order-actions">{pill(stateOfDates(item.offer_starts_at, item.offer_ends_at))}<button className="staff-button is-light" type="button" disabled={busy} onClick={() => void run("admin_set_offer", { p_product: item.id, p_wholesale: null }, `${item.name} volvió a su precio normal.`)}>Quitar oferta</button></span>
@@ -248,13 +275,13 @@ export default function AdminOffers() {
           <div className="offer-side">
             <h3>1. El cliente compra</h3>
             <label className="staff-field">Cantidad<input required type="number" inputMode="numeric" min={1} max={100} value={combo.buy} onChange={(event) => setCombo({ ...combo, buy: event.target.value })} /></label>
-            {bought.length > 0 && <ul className="staff-list">{bought.map((item) => <li key={item.id}><span>{item.name}</span><RemoveButton label={`Quitar ${item.name}`} onClick={() => setBought(bought.filter((other) => other.id !== item.id))} /></li>)}</ul>}
+            {bought.length > 0 && <ul className="staff-list">{bought.map((item) => <li key={item.id}><OfferPhoto product={item} /><span>{item.name}</span><RemoveButton label={`Quitar ${item.name}`} onClick={() => setBought(bought.filter((other) => other.id !== item.id))} /></li>)}</ul>}
             <ProductSearch label={bought.length ? "Agregar otro producto que también vale" : "De este producto"} onPick={(item) => setBought((current) => current.some((other) => other.id === item.id) ? current : [...current, item])} />
           </div>
           <div className="offer-side">
             <h3>2. Y se lleva</h3>
             <label className="staff-field">Cantidad<input required type="number" inputMode="numeric" min={1} max={20} value={combo.giftQuantity} onChange={(event) => setCombo({ ...combo, giftQuantity: event.target.value })} /></label>
-            {gift ? <p className="offer-chosen"><strong>{gift.name}</strong> · {money(Number(gift.retail_price))}{costOf(gift) > 0 && ` · te costó ${money(costOf(gift))}`} <button className="staff-button is-light" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
+            {gift ? <p className="offer-chosen"><OfferPhoto product={gift} /><strong>{gift.name}</strong> · {money(Number(gift.retail_price))}{costOf(gift) > 0 && ` · te costó ${money(costOf(gift))}`} <button className="staff-button is-light" type="button" onClick={() => setGift(null)}>Cambiar</button></p> : <ProductSearch label="De este producto" onPick={setGift} />}
             {gift && !gift.is_listed && <p className="voucher-warning">Este producto no sale en la web: el combo solo funcionará en el sistema interno.</p>}
             <label className="staff-field">Cómo<select value={combo.free ? "free" : "price"} onChange={(event) => setCombo({ ...combo, free: event.target.value === "free" })}><option value="free">Gratis</option><option value="price">A un precio especial</option></select></label>
             {!combo.free && <label className="staff-field">Precio de cada uno (RD$)<input required type="number" inputMode="decimal" min="0.01" step="0.01" max={gift ? Number(gift.retail_price) - 0.01 : undefined} value={combo.giftPrice} onChange={(event) => setCombo({ ...combo, giftPrice: event.target.value })} /></label>}

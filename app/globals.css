@@ -1572,9 +1572,21 @@ body:has(.spot) { background: #07070f; }
 .staff-card .offer-result { margin: 0; padding: 14px 18px; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 28px; border-radius: 16px; background: #e6f7ed; color: #0b5a30; font-weight: 600; }
 .offer-result strong { margin-left: 4px; font-size: 19px; }
 .offer-ways { margin-bottom: 18px; }
-.offer-ways .staff-button { justify-content: start; min-width: 220px; height: auto; padding: 13px 20px; display: grid; justify-items: start; gap: 3px; text-align: left; }
+.offer-ways .staff-button { grid-template-columns: 1fr; min-width: 220px; height: auto; padding: 13px 20px; display: grid; justify-items: start; gap: 3px; text-align: left; }
 .offer-ways small { color: inherit; font-size: 13px; font-weight: 500; }
-.route-found button small { display: block; color: #5b2bb5; font-weight: 700; }
+.offer-photo { width: 84px; height: 84px; flex: none; display: grid; place-items: center; border-radius: 14px; background: #f1eff5; color: #5f5a6b; font-size: 12.5px; font-weight: 600; object-fit: cover; }
+.offer-search:has(.offer-found) { max-width: none; }
+.offer-found { margin: 14px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; list-style: none; }
+.offer-found button { width: 100%; height: 100%; padding: 12px; display: flex; align-items: center; gap: 16px; border: 1.5px solid #e4dfe9; border-radius: 20px; background: #fff; color: #17131f; cursor: pointer; font: inherit; text-align: left; }
+.offer-found button:hover, .offer-found button:focus-visible { border-color: #e5122d; box-shadow: 0 14px 28px -18px #e5122d; }
+.offer-list > li > span > strong { display: block; }
+.offer-found .is-exact button { border-color: #0a7a3f; background: #eefaf3; }
+@media (min-width: 861px) { .contact-list.offer-list > li:not(:has(> input)) { grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) auto; } }
+.offer-found .offer-photo { width: 120px; height: 120px; }
+.offer-found button > span:last-child { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.offer-found strong { font-size: 17px; line-height: 1.25; }
+.offer-found b { font-size: 20px; }
+.offer-found small { color: #5b2bb5; font-size: 15px; font-weight: 700; }
 .offer-side h3 { margin: 0; font-size: 15px; }
 .offer-side > .staff-button { height: auto; min-height: 44px; padding-block: 10px; justify-self: start; text-align: left; white-space: normal; }
 .staff-card .offer-chosen { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }

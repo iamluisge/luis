@@ -10,7 +10,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 export type PhotoMatches = { ids: string[]; exactIds: string[]; photo: { id: string; color: string } | null };
 
 /** Sube, toma o pega la foto que mandó un cliente y busca qué artículo es, también entre los que no salen en la web. */
-export default function PhotoLookup({ onFound, sellable = false, disabled = false }: { onFound: (matches: PhotoMatches | null) => void; /** Solo entre lo que se puede poner en un pedido. */ sellable?: boolean; disabled?: boolean }) {
+export default function PhotoLookup({ onFound, sellable = false, disabled = false, pasteable = true }: { onFound: (matches: PhotoMatches | null) => void; /** Solo entre lo que se puede poner en un pedido. */ sellable?: boolean; disabled?: boolean; /** Falso cuando hay otro buscador en la pantalla: lo pegado va a uno solo. */ pasteable?: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -46,7 +46,7 @@ export default function PhotoLookup({ onFound, sellable = false, disabled = fals
 
   // En la computadora, la foto se copia en WhatsApp y se pega aquí con Ctrl + V.
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || !pasteable) return;
     const paste = (event: ClipboardEvent) => {
       const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith("image/"));
       if (!file) return;
@@ -55,7 +55,7 @@ export default function PhotoLookup({ onFound, sellable = false, disabled = fals
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
-  }, [disabled, search]);
+  }, [disabled, pasteable, search]);
 
   function clear() {
     lastSearch.current += 1;
@@ -82,7 +82,7 @@ export default function PhotoLookup({ onFound, sellable = false, disabled = fals
       ))}
       {preview
         ? <span className="photo-lookup-preview"><Image src={preview} alt="Foto que mandó el cliente" width={56} height={56} unoptimized /><button type="button" className="staff-button is-light" onClick={clear}>Quitar</button></span>
-        : <small>También puedes copiarla en WhatsApp y pegarla aquí con Ctrl + V.</small>}
+        : pasteable && <small>También puedes copiarla en WhatsApp y pegarla aquí con Ctrl + V.</small>}
       {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
     </div>
   );
