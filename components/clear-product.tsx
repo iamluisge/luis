@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reportBackground } from "@/lib/background-error";
-import { askOrderNotices } from "@/lib/ask-notices";
+import { askOrderNotices, askOrderNoticesSoon } from "@/lib/ask-notices";
 import { money, orderStatuses, statusColors, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -117,6 +117,8 @@ export default function ClearProduct({ product, scanned, reasons, onClose, onCha
     }
     setBusy(false);
     setAsked(null);
+    // Lo quitado espera su minuto; si un pedido quedó anulado, lo que vuelve se ofrece enseguida.
+    askOrderNoticesSoon();
     void askOrderNotices().then(() => window.dispatchEvent(new Event("winkel-orders")));
     await load();
     onChanged();

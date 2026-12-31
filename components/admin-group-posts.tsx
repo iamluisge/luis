@@ -43,6 +43,7 @@ const problems: Record<string, string> = {
   closed: `${openGroup}, y pulsa «Enviar otra vez».`,
   unknown: "WhaTicket no contestó y no sabemos si ese mensaje salió. Mira el grupo antes de seguir.",
   unconfirmed: "WhatsApp no terminó de recibir las fotos. Mira el grupo y pulsa «Enviar otra vez».",
+  undelivered: "WhatsApp no dejó publicar en este grupo. Casi siempre es porque el número de la tienda no es administrador y ahí solo escriben los administradores, o porque ya no está en el grupo. Arréglalo en el teléfono y pulsa «Enviar otra vez».",
   photo: "Una de las fotos ya no existe. Pulsa «Saltar y seguir», o corrige las fotos del producto.",
   rejected: "WhaTicket no aceptó el mensaje. Revisa que WhatsApp esté conectado en WhaTicket.",
 };
@@ -56,7 +57,7 @@ const savedEmojis = (): PostEmojis => {
 };
 
 const savedGroups = (): string[] => {
-  try { const saved = JSON.parse(window.localStorage.getItem(groupsKey) ?? "") as unknown[]; return postGroups.map(({ key }) => key).filter((key) => saved.includes(key)); } catch { return ["publicacion"]; }
+  try { const saved = JSON.parse(window.localStorage.getItem(groupsKey) ?? "") as unknown[]; return postGroups.map(({ key }) => key).filter((key) => saved.includes(key)); } catch { return []; }
 };
 
 /** Se eligen productos y salen a los grupos de WhatsApp de uno en uno: primero las fotos de lo que queda y después el texto con sus precios. */
@@ -69,7 +70,7 @@ export default function AdminGroupPosts() {
   const [groups, setGroups] = useState<FoundGroup[] | null>(null);
   /** WhaTicket no contestó al buscarlos. */
   const [busyGroups, setBusyGroups] = useState(false);
-  const [wanted, setWanted] = useState<string[]>(["publicacion"]);
+  const [wanted, setWanted] = useState<string[]>([]);
   /** El grupo que se tocó y donde no se puede publicar. */
   const [shut, setShut] = useState("");
   const [emojis, setEmojis] = useState(defaultEmojis);

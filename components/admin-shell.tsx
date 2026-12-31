@@ -45,6 +45,7 @@ const menu: MenuItem[] = [
   ] },
   { label: "Clientes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6", links: [
     { label: "Clientes", href: "/admin/clientes", words: "codigo telefono registrar mantenimiento", roles: ["seller"] },
+    { label: "Enviar catálogo", href: "/admin/catalogo", words: "whatsapp mercancia disponible enlace link fotos mandar", roles: ["seller"] },
     { label: "Clientes por avisar", href: "/admin/avisos", words: "whatsapp mensajes rutas de hoy apartados por vencer", roles: ["seller"] },
     { label: "Clientes esperando", href: "/admin/esperando", words: "whatsapp responder conversaciones", roles: ["seller"] },
     { label: "Winky puntos y cupones", href: "/admin/puntos", words: "descuento premios" },

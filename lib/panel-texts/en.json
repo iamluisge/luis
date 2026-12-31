@@ -4562,5 +4562,16 @@
  "Solo para el equipo.": "Team only",
  "(el mejor)": "(the best)",
  "talla": "size",
- "modelo": "model"
+ "modelo": "model",
+ "Enviar catálogo": "Send catalog",
+ "Al cliente le llega un enlace por WhatsApp con todo lo que hay disponible para apartar. Ahí ve las fotos, las guarda en su galería, elige lo que quiere y te lo manda por WhatsApp.": "The customer gets a WhatsApp link with everything available to reserve. There they see the photos, save them to their gallery, choose what they want and send it to you on WhatsApp.",
+ "Hay 1 artículo disponible": "There is 1 item available",
+ "Hay {0} artículos disponibles": "There are {0} items available",
+ "ahora mismo.": "right now.",
+ "Número de WhatsApp del cliente": "Customer's WhatsApp number",
+ "Ver el catálogo": "View the catalog",
+ "Copiar enlace": "Copy link",
+ "✓ Copiado": "✓ Copied",
+ "✓ Catálogo enviado al {0}.": "✓ Catalog sent to {0}.",
+ "✓ Catálogo enviado a {0}, {1}.": "✓ Catalog sent to {0}, {1}."
 }

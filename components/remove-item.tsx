@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import MasterCodeField from "@/components/master-code-field";
+import { askOrderNoticesSoon } from "@/lib/ask-notices";
 import { masterCodeErrors, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { itemName, money, type OrderItem } from "@/lib/orders";
 import { changeReasons, type ChangeReason } from "@/lib/receipt";
@@ -42,6 +43,7 @@ export default function RemoveItem({ order, item, isAdmin, onClose, onRemoved }:
       setBusy(false);
       return setErrorMessage(isAdmin ? ownerCodeMissing : masterCodeErrors[answer]);
     }
+    askOrderNoticesSoon();
     await onRemoved(`Se quitó ${units} × ${name}. El pedido ahora es de ${money(Number(total))}.${Number(refund) > 0 ? ` El cliente ya había pagado ${money(Number(refund))} de más: avísale a la administración.` : ""}`);
   }
 
@@ -53,7 +55,7 @@ export default function RemoveItem({ order, item, isAdmin, onClose, onRemoved }:
         {item.quantity > 1 && <label className="staff-field">¿Cuántas unidades se quitan? Tiene {item.quantity}<input required type="number" inputMode="numeric" min={1} max={item.quantity} step={1} value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>}
         <label className="staff-field">¿Por qué se quita?<select value={reason} onChange={(event) => setReason(event.target.value as ChangeReason)}>{Object.entries(changeReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         {!isAdmin && <MasterCodeField autoFocus busy={busy} value={code} onChange={setCode} onRead={(read) => void remove(read)} />}
-        <p>{reason === "unavailable" || reason === "damaged" ? "No vuelve al inventario." : "Vuelve al inventario."} Al cliente le llega su pre-factura con el total nuevo.</p>
+        <p>{reason === "unavailable" || reason === "damaged" ? "No vuelve al inventario." : "Vuelve al inventario."} Al cliente le llega el aviso con el total nuevo en 1 minuto. Si fue un error, en ese minuto lo puedes volver a poner.</p>
         {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons"><button className="staff-button" type="submit" autoFocus={isAdmin} disabled={busy || (!code && !isAdmin)}>{busy ? "Quitando…" : "Quitar"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={onClose}>Volver</button></div>
       </form>

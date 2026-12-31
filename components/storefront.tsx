@@ -1448,14 +1448,14 @@ export default function Storefront() {
             <div className="drawer-body">
             {soldOut.length > 0 && !placedOrder && (
               <div className="cart-items cart-sold-out">
-                <p className="cart-price-note is-error" role="alert">{t(soldOut.length === 1 ? "Un artículo de tu carrito se agotó. Elimínalo para poder seguir." : "Algunos artículos de tu carrito se agotaron. Elimínalos para poder seguir.")}</p>
+                <p className="cart-price-note is-error" role="alert">{t(soldOut.every((item) => item.by_store) ? "La tienda retiró esto de tu apartado. Elimínalo para poder seguir." : soldOut.length === 1 ? "Un artículo de tu carrito se agotó. Elimínalo para poder seguir." : "Algunos artículos de tu carrito se agotaron. Elimínalos para poder seguir.")}</p>
                 {soldOut.map((item) => (
                   <div className="cart-item" key={item.variant_id}>
                     <div className="cart-item-art">{item.photo ? <Image src={getSupabaseBrowserClient()!.storage.from("product-images").getPublicUrl(item.photo).data.publicUrl} alt="" width={240} height={280} /> : "📦"}</div>
                     <div className="cart-item-details">
                       <strong>{t(item.product_name)}</strong>
                       {item.option_name && <span>{item.option_name.split(" · ").map((text) => t(text)).join(" · ")}</span>}
-                      <b className="sold-out-mark">{t("Agotado")}</b>
+                      <b className="sold-out-mark">{t(item.by_store ? "Retirado" : "Agotado")}</b>
                     </div>
                     <div className="cart-item-end"><button className="sold-out-remove" type="button" disabled={savingCart} aria-label={t("Quitar {name} del carrito", { name: t(item.product_name) })} onClick={() => removeSoldOut(item.variant_id)}>{t("Eliminar")}</button></div>
                   </div>
@@ -1464,7 +1464,7 @@ export default function Storefront() {
             )}
             {!placedOrder && reduced.map((item) => (
               <div className="cart-price-note is-error cart-reduced" role="alert" key={item.variant_id}>
-                <span>{t("Se nos agotó {name}: te retiramos {count} y te quedan {kept} en tu apartado. Disculpa el inconveniente.", { name: [item.product_name, ...item.option_name.split(" · ")].filter(Boolean).map((text) => t(text)).join(" · "), count: item.quantity, kept: item.kept! })}</span>
+                <span>{t(item.by_store ? "La tienda retiró {count} de {name} y te quedan {kept} en tu apartado." : "Se nos agotó {name}: te retiramos {count} y te quedan {kept} en tu apartado. Disculpa el inconveniente.", { name: [item.product_name, ...item.option_name.split(" · ")].filter(Boolean).map((text) => t(text)).join(" · "), count: item.quantity, kept: item.kept! })}</span>
                 <button className="sold-out-remove" type="button" disabled={savingCart} onClick={() => removeSoldOut(item.variant_id)}>{t("Entendido")}</button>
               </div>
             ))}

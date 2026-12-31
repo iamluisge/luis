@@ -11,11 +11,10 @@ export type PostProduct = {
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
 };
 export type PostEmojis = { left: string; right: string };
-/** Los grupos donde se puede publicar, en el orden en que se publica: el de Publicación va de último. "name": cómo se reconoce en WhatsApp, sin tildes ni mayúsculas. */
+/** Los grupos donde se puede publicar, en el orden en que se publica. "name": cómo se reconoce en WhatsApp, sin tildes ni mayúsculas. */
 export const postGroups: { key: string; short: string; name: RegExp }[] = [
   ...Array.from({ length: 24 }, (_, index) => ({ key: `winkel-${index + 1}`, short: `Grupo ${index + 1}`, name: new RegExp(`^winkel grupo ${index + 1}(?!\\d)`) })),
   { key: "yanges", short: "Yange's", name: /yange.?s/ },
-  { key: "publicacion", short: "Publicación", name: /^winkel grupo publicacion/ },
 ];
 /** Con estas palabras WhaTicket los devuelve todos. */
 export const groupSearches = ["winkel grupo", "yange"];

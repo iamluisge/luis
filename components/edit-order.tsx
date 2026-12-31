@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import { reportBackground } from "@/lib/background-error";
-import { askOrderNotices } from "@/lib/ask-notices";
+import { askOrderNoticesSoon } from "@/lib/ask-notices";
 import { productLimit } from "@/lib/limits";
 import { orderErrorText } from "@/lib/order-errors";
 import { customerName, itemName, money, type Order } from "@/lib/orders";
@@ -26,7 +26,7 @@ const errors: Record<string, string> = {
 const roomOf = (before: number, stock: number) => Math.max(before, Math.min(before + stock, productLimit));
 
 /** Administración cambia los artículos de un pedido confirmado; al guardar, el cliente recibe su pre-factura nueva. */
-export default function EditOrder({ order, onClose, onSaved }: { order: Order; onClose: () => void; onSaved: (notice: string) => void }) {
+export default function EditOrder({ order, onClose, onSaved }: { order: Order; onClose: () => void; onSaved: (notice: string, /** Se quitó algo: todavía se puede volver a poner. */ removed: boolean) => void }) {
   const [lines, setLines] = useState<Line[]>(() => order.customer_order_items.map((item) => ({ variant_id: item.variant_id, name: itemName(item), price: Number(item.unit_price), before: item.quantity, quantity: item.quantity, max: item.quantity, reason: "" })));
   const [search, setSearch] = useState("");
   const [scanned, setScanned] = useState<PhotoMatches | null>(null);
@@ -98,8 +98,9 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
       return setErrorMessage(errors[Object.keys(errors).find((code) => error.message.includes(code)) ?? ""] ?? "No se pudo guardar. Inténtalo otra vez.");
     }
     const result = data as { total: number; refund: number; repack: boolean };
-    void askOrderNotices().then(() => window.dispatchEvent(new Event("winkel-orders")));
-    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos y depósitos.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} Se le enviará la pre-factura nueva.`);
+    askOrderNoticesSoon();
+    window.dispatchEvent(new Event("winkel-orders"));
+    onSaved(`Pedido ${order.number} cambiado: ahora son ${money(Number(result.total))}.${Number(result.refund) > 0 ? ` Ya había pagado más: devuélvele ${money(Number(result.refund))} o ponlo como saldo a favor en Pagos y depósitos.` : ""}${result.repack ? " Volvió a Preparando para empacar lo que se agregó." : ""} El aviso le llega en 1 minuto.`, changes.some((line) => line.quantity < line.before));
   }
 
   return (

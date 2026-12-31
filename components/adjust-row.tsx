@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import ItemPhoto from "@/components/item-photo";
 import { reportBackground } from "@/lib/background-error";
-import { askOrderNotices } from "@/lib/ask-notices";
+import { askOrderNoticesSoon } from "@/lib/ask-notices";
 import { money, orderStatuses, statusColors, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -131,7 +131,7 @@ export default function AdjustRow({ item, reasons, onClear, onSaved }: { item: A
     ].filter(Boolean).join(" ") });
     setOpen(false);
     reset();
-    if (done.orders.length > 0) void askOrderNotices().then(() => window.dispatchEvent(new Event("winkel-orders")));
+    if (done.orders.length > 0) { askOrderNoticesSoon(); window.dispatchEvent(new Event("winkel-orders")); }
     await onSaved(done.stock);
   }
 

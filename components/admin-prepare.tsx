@@ -9,6 +9,7 @@ import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import { PackageJob, warmPrinter } from "@/components/print";
 import RemoveItem from "@/components/remove-item";
+import UndoRemoval from "@/components/undo-removal";
 import ReprintCode from "@/components/reprint-code";
 import SupplySend from "@/components/supply-send";
 import { SupplyList, useSupply } from "@/components/supply-status";
@@ -42,6 +43,8 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
   const supabase = getSupabaseBrowserClient();
   const [order, setOrder] = useState<Order | null>(() => initial ? { ...initial, status: initial.status === "collecting" ? "preparing" : initial.status } : null);
   const [code, setCode] = useState("");
+  /** Cambia cada vez que se quita algo: empieza otra vez el minuto para volver a ponerlo. */
+  const [removedAt, setRemovedAt] = useState(0);
   const [result, setResult] = useState<{ good: boolean; text: string; variant?: string } | null>(null);
   const [packages, setPackages] = useState("");
   const [fragile, setFragile] = useState("");
@@ -246,6 +249,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
             <strong>{done} de {order.units}</strong>
           </form>
           <progress className="scan-progress" max={order.units} value={done} aria-label="Unidades comprobadas" />
+          {removedAt > 0 && <UndoRemoval key={removedAt} order={id} onUndone={(text) => { setRemovedAt(0); setResult({ good: true, text }); void load(); }} />}
           {result && <p className={`scan-result ${result.good ? "is-good" : "is-bad"}`} role={result.good ? "status" : "alert"}>{result.good ? "✓ " : "✕ "}{result.text}</p>}
           {pending > 0 && <div className="sup-prepare">
             {missing > 0
@@ -294,6 +298,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
       {removing && <RemoveItem order={id} item={removing} isAdmin={isAdmin} onClose={() => { setRemoving(null); inputRef.current?.focus(); }} onRemoved={async (text) => {
         await load();
         setRemoving(null);
+        setRemovedAt(Date.now());
         setResult({ good: true, text });
         window.dispatchEvent(new Event("winkel-orders"));
         inputRef.current?.focus();

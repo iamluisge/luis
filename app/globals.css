@@ -4398,3 +4398,8 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .scan-remove:focus-visible { outline: 3px solid #b48cff; outline-offset: 2px; }
 @media (max-width: 640px) { .scan-items .scan-remove { grid-column: 2 / -1; justify-self: start; } }
 .practice-mark { position: fixed; z-index: 2000; top: 0; left: 50%; margin: 0; padding: 3px 14px; border-radius: 0 0 10px 10px; background: #5b1fa8; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.catalog-send p { max-width: 640px; margin: 0 0 14px; }
+.catalog-send .staff-field input { min-height: 54px; font-size: 20px; }
+.staff-card .catalog-sent { padding: 14px 16px; border-radius: 14px; background: #e4f5ea; color: #0b5c2d; font-weight: 600; }
+.undo-removal { margin: 0 0 18px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-radius: 16px; background: #fff3d6; color: #6b4200; font-size: 16px; font-weight: 600; }
+.undo-removal span { font-variant-numeric: tabular-nums; }

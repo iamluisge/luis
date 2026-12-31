@@ -4586,5 +4586,16 @@
  "(el mejor)": "(pi bon an)",
  "color": "koulè",
  "talla": "tay",
- "modelo": "modèl"
+ "modelo": "modèl",
+ "Enviar catálogo": "Voye katalòg",
+ "Al cliente le llega un enlace por WhatsApp con todo lo que hay disponible para apartar. Ahí ve las fotos, las guarda en su galería, elige lo que quiere y te lo manda por WhatsApp.": "Kliyan an ap resevwa yon lyen sou WhatsApp ak tout sa ki disponib pou rezève. La li wè foto yo, li sere yo nan galri li, li chwazi sa li vle epi li voye l ba ou sou WhatsApp.",
+ "Hay 1 artículo disponible": "Gen 1 atik disponib",
+ "Hay {0} artículos disponibles": "Gen {0} atik disponib",
+ "ahora mismo.": "kounye a.",
+ "Número de WhatsApp del cliente": "Nimewo WhatsApp kliyan an",
+ "Ver el catálogo": "Gade katalòg la",
+ "Copiar enlace": "Kopye lyen an",
+ "✓ Copiado": "✓ Kopye",
+ "✓ Catálogo enviado al {0}.": "✓ Katalòg la voye nan {0}.",
+ "✓ Catálogo enviado a {0}, {1}.": "✓ Katalòg la voye bay {0}, {1}."
 }

@@ -12,6 +12,7 @@ import ReprintCode from "@/components/reprint-code";
 import RevokeInvoice from "@/components/revoke-invoice";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import EditOrder from "@/components/edit-order";
+import UndoRemoval from "@/components/undo-removal";
 import ProofPhoto from "@/components/proof-photo";
 import OrderDeposits from "@/components/order-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
@@ -110,6 +111,8 @@ export default function AdminOrders() {
   const [history, setHistory] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  /** El pedido al que se le acaba de quitar algo, y cuándo. */
+  const [removed, setRemoved] = useState<{ id: string; at: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [drivers, setDrivers] = useState<{ id: string; full_name: string }[]>([]);
   const router = useRouter();
@@ -486,6 +489,7 @@ export default function AdminOrders() {
         {closedOpen && tabs.filter((item) => closed.includes(item)).map(tab)}
       </div>
       {notice && <p className="staff-card" role="status">{notice}</p>}
+      {removed && <UndoRemoval key={removed.at} order={removed.id} onUndone={(text) => { setRemoved(null); setNotice(text); void refresh(); }} />}
       {errorMessage && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
       {rejected && rejectedMessage && (
         <div className="staff-card order-selection" role="status">
@@ -600,7 +604,7 @@ export default function AdminOrders() {
       {moving && <ChangeStatus orders={moving} onClose={() => { setMoving(null); void refresh(); }} onDone={(next, text) => { setMoving(null); if (closed.includes(next)) setSelected(new Set()); else changeStatus(next); setNotice(text); void refresh(); }} />}
       {sending && <SendAccount order={sending} onClose={() => { setSending(null); void refresh(); }} />}
       {revoking && <RevokeInvoice order={revoking} onClose={() => setRevoking(null)} onDone={(text) => { setRevoking(null); setNotice(text); void refresh(); }} />}
-      {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setNotice(text); void refresh(); }} />}
+      {editing && <EditOrder order={editing} onClose={() => setEditing(null)} onSaved={(text, hasRemoved) => { setEditing(null); setNotice(text); setRemoved(hasRemoved ? { id: editing.id, at: Date.now() } : null); void refresh(); }} />}
       {reprinting && <ReprintCode orders={reprinting} onClose={() => setReprinting(null)} onAllowed={() => reprint(reprinting, true)} />}
       {printing?.kind === "package" && <PackageJob orders={printing.orders} onDone={() => { setPrinting(null); void refresh(); }} />}
       {printing?.kind === "slip" && (

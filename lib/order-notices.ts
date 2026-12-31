@@ -56,9 +56,16 @@ export async function sendOrderNotices(client: SupabaseClient) {
     const isInvoice = notice.kind === "invoiced";
     // El pedido se anuló o volvió a apartado, o la factura se revocó: no hay nada que avisar.
     if (receipt && receipt.status !== "reserved" && (!isInvoice || receipt.invoice_number !== null)) {
-      const changes = mergeChanges(receipt.changes.filter((change) => change.notice_id === notice.id));
+      const written = receipt.changes.filter((change) => change.notice_id === notice.id);
+      const changes = mergeChanges(written);
       const prices = mergePrices((receipt.price_changes ?? []).filter((change) => change.notice_id === notice.id));
       const { first_name: name, phone, profile_id: profile } = placed.customers;
+      // Se quitó y se volvió a poner antes de avisar: quedó igual, y no hay nada que contar.
+      if (notice.kind === "changed" && written.length > 0 && changes.length + prices.length === 0) {
+        const { error: saveError } = await client.from("order_notices").update({ done_at: new Date().toISOString() }).eq("id", notice.id);
+        if (saveError) console.error(`No se pudo anotar la pre-factura ${notice.id}.`, saveError);
+        continue;
+      }
       // Con cambios nunca se dice solo «confirmamos», aunque la primera pre-factura no le haya llegado.
       const kind = changes.length + prices.length > 0 || notice.kind === "invoiced" ? "changed" : notice.kind;
       const summary = isInvoice ? invoiceSummary(receipt) : noticeSummary(kind, receipt, changes, prices);

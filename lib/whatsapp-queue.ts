@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { emailAccount, hasEmail } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/whaticket";
 
 /** Solo en el servidor. Los avisos salen uno cada 2 minutos, y las ubicaciones, 5 cada 5 minutos: la base de datos lleva la cuenta y el turno. */
@@ -12,6 +13,15 @@ export async function queueWhatsApp(client: SupabaseClient, messages: QueuedMess
   const { data, error } = await client.rpc("queue_whatsapp", { p_rows: messages });
   if (error) throw error;
   return data as number;
+}
+
+/** A quien tiene cuenta en la página, lo que se le quitó de su apartado también le llega por correo. Con la misma clave no sale dos veces. */
+async function emailLoss(client: SupabaseClient, id: number, body: string) {
+  if (!hasEmail()) return;
+  const { data, error } = await client.rpc("queue_line_account", { p_id: id });
+  // Falta instalar 20261231050000_removal_notices.sql.
+  if (error) { if (error.code !== "PGRST202") throw error; return; }
+  if (data) await emailAccount(client, data as string, `apartado-${id}`, "Retiramos algo de tu apartado", body.replaceAll("*", ""));
 }
 
 /** Lo que puede durar un grupo antes de que Vercel corte la función. Lo que falte sigue en el próximo minuto. */
@@ -35,6 +45,7 @@ export async function sendQueued(client: SupabaseClient) {
     if (!failure) sent += 1;
     const { error: finishError } = await client.rpc("finish_whatsapp", { p_id: id, p_result: !failure ? "sent" : failure === "no_answer" ? "unknown" : "retry" });
     if (finishError) console.error(`No se pudo anotar el mensaje ${id} de la cola.`, finishError);
+    if (kind === "stock") await emailLoss(client, id, message.body).catch((cause) => console.error(`No salió el correo del aviso ${id}.`, cause));
     await new Promise((resolve) => setTimeout(resolve, 7000 + Math.random() * 4000));
   }
   return sent;

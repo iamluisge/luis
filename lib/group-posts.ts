@@ -44,7 +44,7 @@ async function matchGroups(groups: { key: string; match: RegExp }[], searches: s
 
 type Send = { state: "send"; id: number; ticket: string; photo: string | null; /** Esa foto y las cuatro que le siguen. */ photos?: string[]; body: string; /** El texto que va pegado a la foto, si no es el del cierre. */ caption?: string; after: string | null };
 type Step = { state: "empty" } | { state: "busy" } | Send;
-type Result = { result: "sent" | "retry" | "unknown" | "closed" | "rejected" | "photo"; message?: string };
+type Result = { result: "sent" | "retry" | "unknown" | "closed" | "rejected" | "photo" | "undelivered"; message?: string };
 
 type Message = { id: string; fromMe: boolean; mediaType: string | null; sentFrom: string | null; ack: number; createdAt: string };
 
@@ -57,14 +57,18 @@ async function readChat(ticket: string) {
 
 const isOwnPhoto = (message: Message) => message.fromMe && message.sentFrom === "api" && message.mediaType === "image";
 
-/** Si WhatsApp ya recibió todas las fotos. Hasta entonces el texto no sale. Si WhaTicket las aceptó pero no las muestra en el chat, no hay nada que esperar: se sigue. */
-async function arrived(ticket: string, last: string, until: number) {
+/** Si WhatsApp ya recibió todas las fotos. Hasta entonces el texto no sale. Si WhaTicket las aceptó pero no las muestra en el chat, no hay nada que esperar: se sigue. "failed": WhatsApp la rechazó, y esperar no sirve. */
+async function arrived(ticket: string, last: string, until: number): Promise<boolean | "failed"> {
   let isMissing = false;
+  let refused = 0;
   for (let tries = 0; tries < 12 && Date.now() < until; tries += 1) {
     const messages = await readChat(ticket);
     const since = Date.now() - 5 * 60_000;
     const photos = messages?.filter((message) => message.id === last || isOwnPhoto(message) && Date.parse(message.createdAt) > since) ?? [];
     if (photos.length > 0 && photos.every(({ ack }) => ack >= 1)) return true;
+    // Un número negativo es un fallo. Se mira varias veces, por si WhaTicket todavía lo está intentando.
+    refused = photos.some(({ id, ack }) => id === last && ack < 0) ? refused + 1 : 0;
+    if (refused >= 5) return "failed";
     if (messages) isMissing = photos.length === 0;
     await pause(1000);
   }
@@ -125,7 +129,11 @@ async function send({ ticket, photo, body, caption: ownCaption, after, photos }:
     } finally {
       prepared.keys.delete(`${ticket} ${photo}`);
     }
-  } else if (after && !await arrived(ticket, after, end - 20_000)) return { result: "retry" };
+  } else if (after) {
+    const there = await arrived(ticket, after, end - 20_000);
+    if (there === "failed") return { result: "undelivered" };
+    if (!there) return { result: "retry" };
+  }
 
   // Sin tiempo para terminar no se empieza: a medias no se sabría si salió.
   if (end - Date.now() < 16_000) return { result: "retry" };

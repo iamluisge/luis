@@ -24,6 +24,9 @@ export const isAdmin = async (client: Client, accessToken: string) => await role
 /** Quien prepara los pedidos: la empacadora y la administración. */
 export const isPacking = async (client: Client, accessToken: string) => ["admin", "packer"].includes(await roleOf(client, accessToken) ?? "");
 
+/** Quien atiende a los clientes: las vendedoras y la administración. */
+export const isSelling = async (client: Client, accessToken: string) => ["admin", "seller"].includes(await roleOf(client, accessToken) ?? "");
+
 async function roleOf(client: Client, accessToken: string): Promise<string | null> {
   const { data: authData, error: authError } = await client.auth.getUser(accessToken);
   if (authError || !authData.user) return null;
