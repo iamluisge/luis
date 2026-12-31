@@ -156,7 +156,9 @@ export type Order = {
 
 export const orderColumns = "id, customer_id, number, status, source, seller_id, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, requested, inventory_variants(barcode))";
 
-export const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
+/** El «RD$» va escrito: algunos teléfonos no lo conocen y ponían «DOP». */
+export const pesos = (amount: number, decimals: number) => `${amount < 0 ? "-" : ""}RD$${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+export const money = (amount: number) => pesos(amount, 2);
 /** Cómo se llega al total, si hay envío, combos o descuento. */
 export function chargesOf(order: Order): [string, string][] {
   const shipping = Number(order.shipping_cost);

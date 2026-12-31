@@ -382,8 +382,8 @@ body { background: #fff; }
 .product-price { margin-top: 5px; display: block; color: #222; font-size: 16px; }
 .product-price.is-lower { color: #8f0a1c; }
 .product-price-kind { margin-top: 2px; display: block; color: #555; font-size: 12px; }
-.card-options { padding-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.card-options button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; background: none; color: #444; cursor: pointer; }
+.card-options { width: 100%; padding-top: 2px; display: flex; align-items: center; gap: 8px; }
+.card-options button { width: 32px; height: 32px; flex: none; padding: 0; display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; background: none; color: #444; cursor: pointer; }
 .card-options button[aria-pressed="true"] { border-color: #111; }
 .card-options :is(.color-sample, .design-sample) { width: 24px; height: 24px; }
 .card-options button.card-options-more { font-size: 13px; }

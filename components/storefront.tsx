@@ -35,9 +35,10 @@ import type { StockAlert } from "@/lib/winky-news";
 import CatalogTools, { applyView, initialView, sortFor, type CatalogView } from "@/components/catalog-tools";
 import CardSlides from "@/components/card-slides";
 import ColorCircle, { isSingleColor } from "@/components/color-circle";
+import OneRow from "@/components/one-row";
 import { usedVoucher } from "@/lib/payments";
 import { compressPhoto } from "@/lib/photo";
-import { daysSince, reminderDays, reservedUntil } from "@/lib/orders";
+import { daysSince, pesos, reminderDays, reservedUntil } from "@/lib/orders";
 import { longDay } from "@/lib/calendar";
 import { productLimit } from "@/lib/limits";
 import { offerNames, type Promotion, type WholesaleOffers } from "@/lib/offers";
@@ -58,7 +59,7 @@ type CategoryFilter = Category | "Todo";
 type ProductSelection = { color: string; design: string; size: string; photoIndex: number };
 
 const formatPrice = (amount: number) =>
-  new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
+  pesos(amount, Number.isInteger(amount) ? 0 : 2);
 
 function uniqueOptions(values: string[]) {
   return [...new Set(values.filter(Boolean))];
@@ -98,7 +99,6 @@ function cardOptions(product: Product) {
   });
   return options.length > 1 ? options : [];
 }
-const cardOptionLimit = 12;
 
 function cartLineKey(productId: string, selection: ProductSelection) {
   if (!selection.color && !selection.design && !selection.size) return productId;
@@ -993,16 +993,17 @@ export default function Storefront() {
           {customer?.wholesale && price < product.price && <small className="product-price-kind">{t(price === product.offerPrice ? "Precio de oferta" : "Precio al por mayor")}</small>}
           {/* Van debajo del precio para que los nombres queden a la misma altura. */}
           {!best && options.length > 0 && (
-            <div className="card-options" role="group" aria-label={t(options[0].kind === "color" ? "Color" : "Diseño")}>
-              {options.slice(0, cardOptionLimit).map(({ kind, name, photo }) => (
+            <OneRow label={t(options[0].kind === "color" ? "Color" : "Diseño")} count={options.length}>{(shown) => <>
+              {/* El elegido siempre se ve, aunque sea de los que no caben. */}
+              {options.filter((_, index) => index < shown - (first >= shown ? 1 : 0) || index === first).map(({ kind, name, photo }) => (
                 <button key={name} type="button" aria-label={t(name)} title={t(name)} aria-pressed={selection[kind] === name} onClick={() => cardActions.current.updateProductSelection(product, { [kind]: name })}>
                   {kind === "color"
                     ? <ColorCircle name={name} photo={photo.url} swatch={photo.swatch} />
                     : <span className="design-sample"><Image src={photo.url} alt="" width={48} height={48} /></span>}
                 </button>
               ))}
-              {options.length > cardOptionLimit && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - cardOptionLimit })} onClick={(event) => cardActions.current.openQuickView(product, event.currentTarget)}>+{options.length - cardOptionLimit}</button>}
-            </div>
+              {options.length > shown && <button className="card-options-more" type="button" aria-label={t("Ver {count} más", { count: options.length - shown })} onClick={(event) => cardActions.current.openQuickView(product, event.currentTarget)}>+{options.length - shown}</button>}
+            </>}</OneRow>
           )}
         </div>
       </article>
