@@ -4290,7 +4290,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .pub-bar label span { font-size: 17px; }
 .pub-closing { margin: 18px 0 0 !important; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; list-style: none; }
 .pub-closing li { overflow: hidden; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 16px 30px -22px #4a1c7a99; }
-.pub-closing img { width: 100%; aspect-ratio: 4 / 5; display: block; background: #0b0f2e; object-fit: contain; }
+.pub-closing img { width: 100%; aspect-ratio: 1; display: block; background: #0b0f2e; object-fit: contain; }
 .pub-closing pre { margin: 0; padding: 16px; color: #15101c; font-family: inherit; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pub-joined { max-width: 300px; margin: 0 0 12px auto; padding: 4px; border-radius: 16px 4px 16px 16px; background: #d9fdd3; box-shadow: 0 1px 1px #0002; }
 .pub-joined img { width: 100%; display: block; border-radius: 13px; }

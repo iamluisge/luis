@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { canPost, closingMessages, closingName, groupPhotoBucket, maxGroups, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
@@ -39,8 +42,19 @@ function messageRow(client: SupabaseClient, user: string, message: unknown): Row
   return { product: null, name: body.trim().replace(/\s+/g, " ").slice(0, 60) || "Fotos", photos: (photos as string[]).map((path) => client.storage.from(groupPhotoBucket).getPublicUrl(path).data.publicUrl), body: body.trim() };
 }
 
-/** El cierre. El texto va vacío: sale pegado a cada foto (closingText). WhatsApp necesita la dirección pública de la foto. */
-const closingRows = (): Row[] => closingMessages.map(({ photo }, index) => ({ product: null, name: `${closingName} ${index + 1}`, photos: [`https://www.winkel.com.do${photo}`], body: "" }));
+/**
+ * El cierre. El texto va vacío: sale pegado a cada foto (closingText).
+ * Las fotos se guardan aparte al ponerlo en la fila: así salen las de donde se envió, aunque sea la computadora de trabajo y todavía no estén publicadas.
+ */
+const closingRows = (client: SupabaseClient, user: string): Promise<Row[]> => Promise.all(closingMessages.map(async ({ photo }, index) => {
+  const picture = await readFile(join(process.cwd(), "public", "grupos", basename(photo)));
+  // Cada versión de la foto tiene su dirección: al cambiarla no sale la de antes.
+  const path = `${user}/${createHash("sha256").update(picture).digest("hex").slice(0, 16)}${photo}`;
+  const storage = client.storage.from(groupPhotoBucket);
+  const { error } = await storage.upload(path, picture, { contentType: "image/jpeg" });
+  if (error && !/exists|duplicate/i.test(error.message)) throw error;
+  return { product: null, name: `${closingName} ${index + 1}`, photos: [storage.getPublicUrl(path).data.publicUrl], body: "" };
+}));
 
 /** Los productos que se pueden publicar ahora mismo, en el mismo orden. */
 async function productRows(client: SupabaseClient, products: string[], left: string, right: string): Promise<Row[]> {
@@ -78,13 +92,13 @@ export async function POST(request: Request) {
       if (!row) return fail("Escribe un mensaje o sube una foto.", 400);
       rows = [row];
     } else if (closing === true && products === undefined) {
-      rows = closingRows();
+      rows = await closingRows(client, user.id);
     } else {
       const isEmoji = (value: unknown): value is string => typeof value === "string" && value.length <= 24;
       if (!Array.isArray(products) || products.length === 0 || products.length > maxProducts || !products.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) || !isEmoji(left) || !isEmoji(right)) return fail(`Elige de 1 a ${maxProducts} productos.`, 400);
       rows = await productRows(client, products, left, right);
       if (rows.length === 0) return fail("Ninguno de esos productos se puede publicar ahora: están agotados o les falta algo.", 409);
-      if (closing === true) rows.push(...closingRows());
+      if (closing === true) rows.push(...await closingRows(client, user.id));
     }
 
     const found = await findGroups(groups);
