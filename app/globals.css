@@ -4397,3 +4397,4 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .scan-remove:hover { background: #a30d26; color: #fff; }
 .scan-remove:focus-visible { outline: 3px solid #b48cff; outline-offset: 2px; }
 @media (max-width: 640px) { .scan-items .scan-remove { grid-column: 2 / -1; justify-self: start; } }
+.practice-mark { position: fixed; z-index: 2000; top: 0; left: 50%; margin: 0; padding: 3px 14px; border-radius: 0 0 10px 10px; background: #5b1fa8; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }

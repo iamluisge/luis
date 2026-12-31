@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
+import { nextPrice } from "@/components/product-prices";
 import { profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -80,7 +81,7 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
 
   return (
     <li>
-      <form className="staff-prices" onSubmit={save}>
+      <form className="staff-prices" onSubmit={save} onKeyDown={nextPrice}>
         <div className="staff-price-name">
           <strong>{product.name}</strong>
           <small>{product.cost_price === null ? "Sin costo" : `Costo ${money(Number(product.cost_price))}`}</small>

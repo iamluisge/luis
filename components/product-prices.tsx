@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { profitProblem } from "@/lib/price-safety";
 
 export const priceTiers = [{ from: 1, label: "1 a 2" }, { from: 3, label: "3 a 5" }, { from: 6, label: "6 a 11" }, { from: 12, label: "12 o más" }];
@@ -20,6 +21,18 @@ export function pricesProblem({ retail, wholesale }: SalePrices, cost: number) {
   return profitProblem(all, cost);
 }
 
+/** Enter pasa al precio siguiente, con lo que tenga ya seleccionado para escribir encima. Devuelve si había otro. */
+export function nextPrice(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return false;
+  const inputs = [...event.currentTarget.querySelectorAll<HTMLInputElement>("input[type=number]")];
+  const next = inputs[inputs.indexOf(event.target) + 1];
+  if (!next) return false;
+  event.preventDefault();
+  next.focus();
+  next.select();
+  return true;
+}
+
 /** "cost": para avisar mientras se escribe, sin esperar a guardar. */
 export default function ProductPrices({ value, cost, onChange }: { value: SalePrices; cost: number; onChange: (value: SalePrices) => void }) {
   // Solo con los cinco puestos: a medio escribir, un 1 de «1,200» parecería muy barato.
@@ -30,7 +43,8 @@ export default function ProductPrices({ value, cost, onChange }: { value: SalePr
   );
   return (
     <>
-    <div className="product-editor-row">
+    {/* En el último, Enter no hace nada: así no se guarda el producto a medio llenar. */}
+    <div className="product-editor-row" onKeyDown={(event) => { if (!nextPrice(event) && event.key === "Enter") event.preventDefault(); }}>
       {field("Al detalle", value.retail, (retail) => onChange({ ...value, retail }))}
       {priceTiers.map(({ label }, index) => field(`Por mayor, ${label}`, value.wholesale[index], (price) => onChange({ ...value, wholesale: value.wholesale.map((current, position) => position === index ? price : current) })))}
     </div>

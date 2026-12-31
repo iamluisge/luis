@@ -17,6 +17,7 @@ import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import PhoneCheck from "@/components/phone-check";
 import PhoneRecovery, { askRecovery, recoveryProblems, type Recovery } from "@/components/phone-recovery";
 import { canReadFaces, forgetFace, hasFace, isFaceOf, moveFace, saveFace } from "@/lib/device-face";
+import { isPracticeUser, openPractice } from "@/lib/practice";
 import ProblemReport from "@/components/problem-report";
 import { customerPhone, emptyCustomer, formatPhone, zones, type CustomerForm } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
@@ -491,6 +492,12 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
       }
 
       if (mode === "login") {
+        // Los que revisan la aplicación van a la copia de práctica: aquí hay clientes de verdad.
+        if (isPracticeUser(email)) {
+          const problem = await openPractice(email, password);
+          if (problem) showError(problem.code === "invalid_credentials" ? "El correo, el teléfono, el usuario o la contraseña no coinciden. Revísalos e inténtalo otra vez." : "No se pudo conectar con el servicio de cuentas. Comprueba tu conexión e inténtalo de nuevo.");
+          return;
+        }
         setRememberSession(remember);
         // Con usuario o teléfono: el correo del cliente solo llega si la contraseña es la suya. Si no es de un cliente, es del personal.
         if (email.trim() && !email.includes("@")) {

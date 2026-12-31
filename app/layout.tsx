@@ -11,7 +11,11 @@ const translatorGuard = `(function(){var p=Node.prototype,r=p.removeChild,i=p.in
 p.removeChild=function(c){if(c&&c.parentNode!==this){if(c.parentNode)r.call(c.parentNode,c);return c}return r.call(this,c)};
 p.insertBefore=function(n,b){if(b&&b.parentNode!==this){while(b&&b.parentNode!==this)b=b.parentNode;return i.call(this,n,b||null)}return i.call(this,n,b)}})()`;
 
+/** Solo en la copia que revisan las tiendas de aplicaciones ("lib/practice.ts"): se dice a la vista y no sale en los buscadores. */
+const isPractice = process.env.NEXT_PUBLIC_PRACTICE === "1";
+
 export const metadata: Metadata = {
+  ...(isPractice && { robots: { index: false, follow: false } }),
   metadataBase: new URL("https://www.winkel.com.do"),
   title: {
     default: "Winkel — Encuentra algo que te encante",
@@ -36,7 +40,10 @@ export default function RootLayout({
   return (
     <html lang="es" translate="no">
       <head><script dangerouslySetInnerHTML={{ __html: translatorGuard }} /></head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {isPractice && <p className="practice-mark">Copia de práctica · datos inventados · Demo data</p>}
+      </body>
     </html>
   );
 }
