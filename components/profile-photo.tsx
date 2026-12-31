@@ -77,14 +77,14 @@ export default function ProfilePhoto({ accountId, initial, t }: { accountId: str
   return <ProfilePhotoButton {...useProfilePhoto(accountId)} initial={initial} t={t} />;
 }
 
-export function ProfilePhotoButton({ photo, busy, errorMessage, choose, remove, initial, t }: ReturnType<typeof useProfilePhoto> & { initial: string; t: Translate }) {
+export function ProfilePhotoButton({ photo, busy, errorMessage, choose, remove, initial, logo, t }: ReturnType<typeof useProfilePhoto> & { initial: string; /** Lo que sale sin foto, en lugar de la inicial. */ logo?: string; t: Translate }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const label = t(photo ? "Cambiar foto de perfil" : "Subir foto de perfil");
   return (
     <div className="profile-photo">
       <button type="button" disabled={busy} aria-label={label} title={label} onClick={() => inputRef.current?.click()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {photo ? <img src={photo} alt="" /> : <span aria-hidden="true">{initial}</span>}
+        {photo ?? logo ? <img src={photo ?? logo} alt="" /> : <span aria-hidden="true">{initial}</span>}
         <span className="profile-photo-camera" aria-hidden="true">{busy ? <span className="account-spinner" /> : <svg viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" /></svg>}</span>
       </button>
       <input ref={inputRef} type="file" accept="image/*" hidden onChange={(event) => void choose(event)} />

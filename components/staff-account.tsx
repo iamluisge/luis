@@ -79,14 +79,14 @@ export default function StaffAccount({ remoteToday, staff, email, onSignOut }: {
     <div className="staff-account" ref={boxRef}>
       <button ref={buttonRef} className="staff-account-button" type="button" aria-haspopup="dialog" aria-expanded={open} aria-label="Mi usuario" title="Mi usuario" onClick={() => { setOpen(!open); setNotice(""); closeForm(); }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {profilePhoto.photo ? <img className="staff-avatar" src={profilePhoto.photo} alt="" /> : <Image className="staff-avatar" src="/winkel-sello.png" alt="" width={38} height={38} />}
+        {profilePhoto.photo ? <img className="staff-avatar" src={profilePhoto.photo} alt="" /> : <Image className="staff-avatar" src="/winkel-insignia.png" alt="" width={38} height={38} />}
         <span className="staff-user"><strong>{staff.name}</strong><small>{staffRoleNames[staff.role]}</small></span>
         <Icon path="m6 9 6 6 6-6" />
       </button>
       {open && (
         <section className="staff-account-panel" role="dialog" aria-label="Mi usuario">
           <header>
-            <ProfilePhotoButton {...profilePhoto} initial={staff.name.trim().charAt(0).toLocaleUpperCase("es") || "W"} t={t} />
+            <ProfilePhotoButton {...profilePhoto} initial="W" logo="/winkel-insignia.png" t={t} />
             <div><h2>{staff.name}</h2><p>{staffRoleNames[staff.role]}</p><small>{usernameOf(email) ? `Usuario: ${usernameOf(email)}` : email}</small></div>
           </header>
           {remoteToday && <Link className="account-clock" href="/admin/asistencia" onClick={() => setOpen(false)} aria-label="Mi tiempo de trabajo"><RemoteClock today={remoteToday} size="menu" /></Link>}

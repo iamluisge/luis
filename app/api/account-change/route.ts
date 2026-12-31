@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { emailAddress, hasEmail } from "@/lib/email";
+import { letterHtml } from "@/lib/email-look";
 import { formatPhone } from "@/lib/dominican-republic";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { hasWhaticket } from "@/lib/whaticket";
@@ -36,7 +37,8 @@ export async function POST(request: Request) {
       // El código solo viaja al número o al correo nuevo: aquí nunca se le devuelve a la página.
       const undelivered = kind === "phone"
         ? await sendCode(target, name ?? "", code, `*${code}* es tu código para poner este número en tu cuenta de Winkel.\n\nEscríbelo en la página. Vence en 15 minutos. No se lo des a nadie.`)
-        : await emailAddress(client, target, `cambio-${started.id}-${Date.now()}`, `${code} es tu código de Winkel`, `${code} es tu código para poner este correo en tu cuenta de Winkel.\n\nEscríbelo en la página. Vence en 15 minutos. No se lo des a nadie.\n\nSi no lo pediste, no hagas nada.`)
+        : await emailAddress(client, target, `cambio-${started.id}-${Date.now()}`, `${code} es tu código de Winkel`, `${code} es tu código para poner este correo en tu cuenta de Winkel.\n\nEscríbelo en la página. Vence en 15 minutos. No se lo des a nadie.\n\nSi no lo pediste, no hagas nada.`,
+          letterHtml({ title: "Este es tu código", code, text: "Escríbelo en la página para poner este correo en tu cuenta de Winkel. Vence en 15 minutos. No se lo des a nadie.", end: "Si no lo pediste, no hagas nada." }))
           .then(() => null, (cause: unknown) => { console.error("No salió el código al correo nuevo.", cause); return "failed"; });
       return answer({ ...started, target, ...(undelivered && { undelivered: true }) });
     }

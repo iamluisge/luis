@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { publicSite } from "@/lib/deliveries";
-import { emailAccount, hasEmail } from "@/lib/email";
-import { invoiceName, itemName, money } from "@/lib/orders";
-import { changeText, changeTitle, invoiceSummary, invoiceText, mergeChanges, mergePrices, noticeSummary, noticeText, priceMessage, priceSummary, priceText, receiptLink, type Receipt } from "@/lib/receipt";
+import { emailAccount, hasEmail, type EmailFile } from "@/lib/email";
+import { receiptEmail } from "@/lib/email-look";
+import { invoicePhotos } from "@/lib/invoice-photo";
+import { invoiceName } from "@/lib/orders";
+import { changeTitle, invoiceSummary, invoiceText, mergeChanges, mergePrices, noticeSummary, noticeText, priceMessage, priceSummary, receiptLink, type Receipt } from "@/lib/receipt";
 import { sendReceipt } from "@/lib/receipt-photo";
 import { hasWhaticket } from "@/lib/whaticket";
 import { queueWhatsApp } from "@/lib/whatsapp-queue";
@@ -11,13 +13,15 @@ import type { PriceNews } from "@/lib/winky-news";
 type Claimed = { id: string; order_id: string; kind: "confirmed" | "changed" | "invoiced"; whatsapp_at: string | null; email_at: string | null };
 type Placed = { source: "web" | "store"; public_token: string; customers: { first_name: string; phone: string | null; profile_id: string | null } };
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
-
-function receiptHtml(name: string, summary: string, receipt: Receipt, changes: string[], link: string) {
-  const cell = "padding:8px 0;border-bottom:1px solid #e5e5ea";
-  const line = (label: string, amount: string, bold = false) => `<tr><td style="padding:5px 0${bold ? ";font-weight:bold" : ""}">${label}</td><td align="right" style="padding:5px 0${bold ? ";font-weight:bold" : ""}">${amount}</td></tr>`;
-  const subtotal = receipt.items.reduce((sum, item) => sum + item.quantity * Number(item.unit_price), 0);
-  return `<div style="max-width:560px;margin:auto;font-family:Arial,sans-serif;color:#111;line-height:1.5"><h1 style="font-size:22px">Winkel</h1><p>Hola, ${escapeHtml(name)}:</p><p>${escapeHtml(summary)}</p>${changes.length > 3 ? `<ul>${changes.map((change) => `<li>${escapeHtml(change)}</li>`).join("")}</ul>` : ""}<h2 style="font-size:17px">${receipt.invoice_number !== null ? `Factura ${invoiceName(receipt.invoice_number)} · Pedido N.º ${receipt.number}` : `Pre-factura de tu pedido N.º ${receipt.number}`}</h2><table width="100%" cellspacing="0" style="border-collapse:collapse;font-size:14px">${receipt.items.map((item) => `<tr><td style="${cell}">${item.quantity} × ${escapeHtml(itemName(item))}</td><td align="right" style="${cell}">${money(item.quantity * Number(item.unit_price))}</td></tr>`).join("")}</table><table width="100%" style="margin-top:12px;font-size:14px">${line("Subtotal", money(subtotal))}${receipt.promotions.filter((promotion) => promotion.amount > 0).map((promotion) => line(escapeHtml(promotion.name), `−${money(promotion.amount)}`)).join("")}${Number(receipt.discount) ? line("Descuento", `−${money(Number(receipt.discount))}`) : ""}${Number(receipt.coupon_discount ?? 0) ? line(`Cupón ${escapeHtml(receipt.coupon_code ?? "")}`, `−${money(Number(receipt.coupon_discount))}`) : ""}${Number(receipt.points_used ?? 0) ? line("Puntos usados", `−${money(Number(receipt.points_used))}`) : ""}${line("Envío", Number(receipt.shipping_cost) ? money(Number(receipt.shipping_cost)) : "Gratis")}${line("Total", money(Number(receipt.total)), true)}${Number(receipt.paid) ? line("Pagado", money(Number(receipt.paid))) + (Number(receipt.paid) > Number(receipt.total) ? line("A tu favor", money(Number(receipt.paid) - Number(receipt.total)), true) : line("Falta por pagar", money(Number(receipt.total) - Number(receipt.paid)), true)) : ""}</table><p><a href="${link}" style="color:#8f0a1c">Ver la factura</a></p><p>Gracias por comprar en Winkel.</p></div>`;
+/** La factura como imagen, para guardarla o imprimirla. Si no se puede dibujar, el correo sale sin ella. */
+async function invoiceFiles(receipt: Receipt): Promise<EmailFile[]> {
+  try {
+    const photos = await invoicePhotos(receipt);
+    return photos.map((photo, index) => ({ filename: `Factura-Winkel-${invoiceName(receipt.invoice_number!)}${photos.length > 1 ? `-${index + 1}` : ""}.png`, content: Buffer.from(photo).toString("base64") }));
+  } catch (cause) {
+    console.error("El correo de la factura sale sin su imagen.", cause);
+    return [];
+  }
 }
 
 /** Envía las pre-facturas y las facturas pendientes. "client" usa la clave de servicio. */
@@ -68,10 +72,11 @@ export async function sendOrderNotices(client: SupabaseClient) {
       // La factura va por correo solo si hizo el pedido en la página.
       if (byEmail && profile && !notice.email_at && (!isInvoice || placed.source === "web")) {
         try {
+          const title = isInvoice ? `Tu factura ${invoiceName(receipt.invoice_number!)} de Winkel` : kind === "confirmed" ? `Confirmamos tu pedido N.º ${receipt.number}` : changeTitle(receipt.number, changes, prices);
+          const files = isInvoice ? await invoiceFiles(receipt) : [];
           await emailAccount(client, profile, `${isInvoice ? "factura" : "prefactura"}-${notice.id}`,
-            isInvoice ? `Tu factura ${invoiceName(receipt.invoice_number!)} de Winkel` : kind === "confirmed" ? `Confirmamos tu pedido N.º ${receipt.number}` : changeTitle(receipt.number, changes, prices),
-            text,
-            receiptHtml(name, summary, receipt, isInvoice ? [] : [...changes.map(changeText), ...prices.map(priceText)], receiptLink(placed.public_token)));
+            title, text,
+            receiptEmail({ name, title, summary, receipt, changes: isInvoice ? [] : changes, prices: isInvoice ? [] : prices, link: receiptLink(placed.public_token), attached: files.length > 0 }), files);
           update.email_at = new Date().toISOString();
         } catch (cause) {
           pending = true;
