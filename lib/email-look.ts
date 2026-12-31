@@ -6,19 +6,19 @@ import type { PriceChange } from "@/lib/winky-news";
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const font = "font-family:'Trebuchet MS',Verdana,Arial,sans-serif";
 const table = (style: string, rows: string, more = "") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${more} style="${style}">${rows}</table>`;
-const button = (link: string, name: string) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td bgcolor="#db00b3" style="border-radius:999px;background-color:#db00b3;background-image:linear-gradient(100deg,#db00b3,#a21caf 52%,#1e6bff)"><a href="${escapeHtml(link)}" style="display:inline-block;padding:18px 36px;${font};color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none">${escapeHtml(name)} &rarr;</a></td></tr></table>`;
+const button = (link: string, name: string) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td bgcolor="#e11d48" style="border-radius:999px;background-color:#e11d48;background-image:linear-gradient(100deg,#ff1744,#a21caf 52%,#1e6bff)"><a href="${escapeHtml(link)}" style="display:inline-block;padding:18px 36px;${font};color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none">${escapeHtml(name)} &rarr;</a></td></tr></table>`;
 
 /** "preview": lo que Gmail enseña al lado del asunto, antes de abrirlo. */
 function frame({ title, preview, dark, image, content }: { title: string; preview: string; dark: boolean; image: { file: string; height: number }; content: string }) {
   const scheme = dark ? "dark" : "light";
-  const [outside, inside] = dark ? ["#07071a", "background-color:#0b0b22;background-image:linear-gradient(160deg,#260b25,#0b0b22 45%,#071c46)"] : ["#ece8f3", "background-color:#f6f4fa"];
+  const [outside, inside] = dark ? ["#07071a", "background-color:#0b0b22;background-image:linear-gradient(160deg,#2a0716,#0b0b22 45%,#071c46)"] : ["#ece8f3", "background-color:#f6f4fa"];
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${scheme}"><meta name="supported-color-schemes" content="${scheme}"><title>${escapeHtml(title)}</title>
 <style>:root { color-scheme: ${scheme}; supported-color-schemes: ${scheme}; }</style></head>
 <body style="margin:0;padding:0;background:${outside}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preview)}</div>
 ${table(`background:${outside}`, `<tr><td align="center" style="padding:24px 10px">
-${table(`max-width:${dark ? 520 : 600}px`, `<tr><td bgcolor="#db00b3" style="padding:2px;border-radius:28px;background-color:#db00b3;background-image:linear-gradient(120deg,#db00b3,#7a1bff 50%,#1e8bff)">
+${table(`max-width:${dark ? 520 : 600}px`, `<tr><td bgcolor="#e11d48" style="padding:2px;border-radius:28px;background-color:#e11d48;background-image:linear-gradient(120deg,#ff1744,#7a1bff 50%,#1e8bff)">
 ${table(`border-radius:26px;overflow:hidden;${inside}`, `<tr><td style="line-height:0"><img src="${publicSite()}/correo/${image.file}" width="${dark ? 516 : 596}" alt="Winkel" style="display:block;width:100%;height:auto;border:0;border-radius:26px 26px 0 0;background:#0b0b22;color:#ffffff;font:bold 30px Arial,sans-serif;line-height:${image.height}px;text-align:center"></td></tr>
 ${content}`)}
 </td></tr>`)}
@@ -70,12 +70,12 @@ export function receiptEmail({ name, title, summary, receipt, changes, prices, l
       : `<div style="width:72px;height:72px;border-radius:14px;background:#f1eef6;color:#6a6478;font:bold 26px/72px Arial,sans-serif;text-align:center">${escapeHtml(product.slice(0, 1))}</div>`;
     return `<tr><td width="72" style="${line}padding:12px 0 12px 16px">${picture}</td><td style="${line}padding:12px;${font}"><div style="color:#1a1626;font-size:15px;font-weight:bold;line-height:1.3">${escapeHtml(product)}</div>${options ? `<div style="margin-top:3px;color:#6a6478;font-size:13px">${escapeHtml(options)}</div>` : ""}<div style="margin-top:3px;color:#6a6478;font-size:13px">${quantity} × ${price}</div></td><td align="right" style="${line}padding:12px 16px 12px 0;${font};color:#1a1626;font-size:16px;font-weight:bold;white-space:nowrap">${total}</td></tr>`;
   }).join("");
-  const totals = ticket.totals.filter(({ kind }) => kind !== "due").map(({ label, reason, amount, kind }) => `<tr><td style="padding:6px 8px 6px 18px;${font};color:${kind ? "#b30092" : "#1a1626"};font-size:15px">${escapeHtml(label)}${reason ? `<div style="font-size:13px">${escapeHtml(reason)}</div>` : ""}</td><td align="right" style="padding:6px 18px 6px 8px;${font};color:${kind ? "#b30092" : "#1a1626"};font-size:15px;font-weight:bold;white-space:nowrap">${escapeHtml(amount)}</td></tr>`).join("");
+  const totals = ticket.totals.filter(({ kind }) => kind !== "due").map(({ label, reason, amount, kind }) => `<tr><td style="padding:6px 8px 6px 18px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px">${escapeHtml(label)}${reason ? `<div style="font-size:13px">${escapeHtml(reason)}</div>` : ""}</td><td align="right" style="padding:6px 18px 6px 8px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px;font-weight:bold;white-space:nowrap">${escapeHtml(amount)}</td></tr>`).join("");
   const note = (text: string, background: string, color: string) => `<tr><td style="padding:0 16px 12px"><div style="padding:14px 18px;border-radius:14px;background:${background};${font};color:${color};font-size:13px;line-height:1.5">${escapeHtml(text)}</div></td></tr>`;
   return frame({
     title, preview: summary, dark: false, image: { file: "factura.jpg", height: 120 },
     content: `<tr><td align="center" style="padding:26px 22px 22px;${font};text-align:center">
-<span style="display:inline-block;padding:7px 20px;border-radius:999px;background:#db00b3;color:#ffffff;font-size:14px;font-weight:bold;letter-spacing:2px">${ticket.title.toLocaleUpperCase("es")}</span>
+<span style="display:inline-block;padding:7px 20px;border-radius:999px;background:#e5122d;color:#ffffff;font-size:14px;font-weight:bold;letter-spacing:2px">${ticket.title.toLocaleUpperCase("es")}</span>
 <h1 style="margin:14px 0 4px;color:#1a1626;font-size:30px;line-height:1.2">${ticket.number}</h1>
 ${ticket.order ? `<p style="margin:0 0 4px;color:#6a6478;font-size:15px">${ticket.order}</p>` : ""}
 <p style="margin:16px 0 0;color:#1a1626;font-size:17px;line-height:1.55">Hola, <b>${escapeHtml(name)}</b>. ${escapeHtml(summary)}</p>
@@ -84,7 +84,7 @@ ${told.length > 3 ? `<ul style="margin:14px 0 0;padding-left:20px;color:#1a1626;
 ${card(`${gap}${details}${gap}`)}
 <tr><td style="padding:4px 22px 10px;${font};color:#1a1626;font-size:18px;font-weight:bold">Tu compra <span style="color:#6a6478;font-size:14px;font-weight:normal">· ${ticket.units}</span></td></tr>
 ${card(items)}
-${card(`${gap}${totals}${gap}<tr><td bgcolor="#b30092" style="padding:18px;background-color:#b30092;${font};color:#ffffff;font-size:18px;font-weight:bold">${due.label}</td><td bgcolor="#b30092" align="right" style="padding:18px;background-color:#b30092;${font};color:#ffffff;font-size:24px;font-weight:bold;white-space:nowrap">${escapeHtml(due.amount)}</td></tr>`)}
+${card(`${gap}${totals}${gap}<tr><td bgcolor="#c40d28" style="padding:18px;background-color:#c40d28;${font};color:#ffffff;font-size:18px;font-weight:bold">${due.label}</td><td bgcolor="#c40d28" align="right" style="padding:18px;background-color:#c40d28;${font};color:#ffffff;font-size:24px;font-weight:bold;white-space:nowrap">${escapeHtml(due.amount)}</td></tr>`)}
 <tr><td align="center" style="padding:8px 16px 24px">${button(link, `Ver mi ${ticket.title.toLocaleLowerCase("es")}`)}</td></tr>
 ${attached ? note("📎 Tu factura va también adjunta como imagen, para guardarla o imprimirla.", "#e4efff", "#123c74") : ""}
 ${note(ticket.returns, "#ffefcf", "#5c3700")}

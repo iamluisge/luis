@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-const colors = ["#ffd24a", "#fff3c4", "#db00b3", "#22c7e8", "#b06bff", "#3ddc84", "#ff5ce1"];
+const colors = ["#ffd24a", "#fff3c4", "#e5122d", "#22c7e8", "#b06bff", "#3ddc84", "#ff7ac6"];
 /** Cuándo hala Winky el lanzador en su película de Año Nuevo. */
 const yearPops = [900, 2400];
 

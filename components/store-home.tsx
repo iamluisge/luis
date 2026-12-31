@@ -49,11 +49,11 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
   const slides: { name: string; title: ReactNode; text?: string; button: string; onClick: () => void; art: ReactNode }[] = [
     {
       name: "is-main", title: <>{t("Tu estilo,")} <em>{t("tu espacio.")}</em></>, button: t("Explorar tienda"), onClick: onExplore,
-      art: <Image src="/banner-inicio-neon.webp" alt="" fill priority quality={90} sizes="(max-width: 760px) 1100px, 100vw" />,
+      art: <Image src="/banner-inicio.webp" alt="" fill priority quality={90} sizes="(max-width: 760px) 1100px, 100vw" />,
     },
     {
       name: "is-promo", title: <>{t("Compra más,")} <em>{t("paga menos.")}</em></>, text: promotion, button: t("Explorar tienda"), onClick: onExplore,
-      art: <Image src="/banner-winkel-neon.webp" alt="" width={1600} height={533} quality={90} sizes="(max-width: 760px) 700px, 70vw" />,
+      art: <Image src="/banner-winkel.webp" alt="" width={1600} height={533} quality={90} sizes="(max-width: 760px) 700px, 70vw" />,
     },
     {
       name: "is-photo", title: <>{t("¿Lo viste?")} <em>{t("Encuéntralo.")}</em></>, text: t("Sube una foto y te mostramos lo más parecido."), button: t("Buscar con una foto"), onClick: onPhoto,
@@ -124,7 +124,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
         {homeTiles.map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className="card-photo"><Image src={`/tarjetas-neon/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
+              <span className="card-photo"><Image src={`/tarjetas-menu/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
               <span className="card-name">{t(section.name)}</span>
             </button>
           </li>

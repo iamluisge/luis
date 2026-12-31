@@ -48,7 +48,7 @@ export async function receiptPhotos(receipt: Receipt) {
 
   const drawHeader = () => {
     add(292, (
-      <div style={{ width, height: 292, padding: `0 ${side}px`, display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundColor: "#0a0814", backgroundImage: "linear-gradient(115deg, #b30092, #0a0814 46%, #0a0814 62%, #3b1fa8)" }}>
+      <div style={{ width, height: 292, padding: `0 ${side}px`, display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundColor: "#0a0814", backgroundImage: "linear-gradient(115deg, #8f0a2c, #0a0814 46%, #0a0814 62%, #3b1fa8)" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`data:image/svg+xml;base64,${logo.toString("base64")}`} alt="" width={352} height={114} />
@@ -56,7 +56,7 @@ export async function receiptPhotos(receipt: Receipt) {
           <div style={{ marginTop: 4, display: "flex", fontSize: 28, fontWeight: 800 }}>{ticket.phone}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-          <div style={{ padding: "10px 26px", display: "flex", borderRadius: 99, background: "#db00b3", fontSize: 27, fontWeight: 800, letterSpacing: 2 }}>{ticket.title.toLocaleUpperCase("es")}</div>
+          <div style={{ padding: "10px 26px", display: "flex", borderRadius: 99, background: "#e5122d", fontSize: 27, fontWeight: 800, letterSpacing: 2 }}>{ticket.title.toLocaleUpperCase("es")}</div>
           <div style={{ marginTop: 16, display: "flex", fontSize: 40, fontWeight: 800 }}>{ticket.number}</div>
           {ticket.order && <div style={{ marginTop: 2, display: "flex", fontSize: 25 }}>{ticket.order}</div>}
           {count > 1 && <div style={{ marginTop: 6, display: "flex", fontSize: 25 }}>{`Página 1 de ${count}`}</div>}
@@ -77,7 +77,7 @@ export async function receiptPhotos(receipt: Receipt) {
     ));
   };
   const drawShortHeader = (page: number) => add(132, (
-    <div style={{ width, height: 132, padding: `0 ${side}px`, display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundColor: "#0a0814", backgroundImage: "linear-gradient(115deg, #b30092, #0a0814 46%, #0a0814 62%, #3b1fa8)" }}>
+    <div style={{ width, height: 132, padding: `0 ${side}px`, display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundColor: "#0a0814", backgroundImage: "linear-gradient(115deg, #8f0a2c, #0a0814 46%, #0a0814 62%, #3b1fa8)" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`data:image/svg+xml;base64,${logo.toString("base64")}`} alt="" width={210} height={68} />
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
@@ -136,7 +136,7 @@ export async function receiptPhotos(receipt: Receipt) {
           </div>
         ))}
       </div>
-      <div style={{ width: inner - 4, height: 114, padding: "0 28px", display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundImage: "linear-gradient(110deg, #db00b3, #b30092)" }}>
+      <div style={{ width: inner - 4, height: 114, padding: "0 28px", display: "flex", alignItems: "center", justifyContent: "space-between", color: "#fff", backgroundImage: "linear-gradient(110deg, #e5122d, #7d0b22)" }}>
         <div style={{ display: "flex", fontSize: 32, fontWeight: 800 }}>{due.label}</div>
         <div style={{ display: "flex", fontSize: 52, fontWeight: 800, letterSpacing: -1 }}>{plain(due.amount)}</div>
       </div>
