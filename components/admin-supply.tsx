@@ -4,15 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { SupplyList, supplyHeaders, useSupply } from "@/components/supply-status";
 import { reportBackground } from "@/lib/background-error";
-import { canPost, type FoundGroup } from "@/lib/group-post";
+import { type FoundGroup } from "@/lib/group-post";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { supplyGroupName, supplyGroups, supplyMissing, supplyProblem } from "@/lib/supply-groups";
+import { supplyGroups, supplyMissing, supplyProblem } from "@/lib/supply-groups";
 
 type Member = { id: string; name: string; group: string | null };
 type Setup = { suppliers: Member[]; routes: Member[] };
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Qué suplidores y rutas van a cada grupo, y lo que se ha pedido. La empacadora solo ve lo pedido. */
+/** A qué grupo va la mercancía de cada suplidor y la de cada ruta, y lo que se ha pedido. La empacadora solo ve lo pedido. */
 export default function AdminSupply() {
   const staff = useStaff();
   const isAdmin = staff.role === "admin";
@@ -43,7 +43,8 @@ export default function AdminSupply() {
 function Groups() {
   const [groups, setGroups] = useState<FoundGroup[] | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [chosen, setChosen] = useState(supplyGroups[0].key);
+  /** El grupo que se está viendo; vacío, todos los suplidores. */
+  const [chosen, setChosen] = useState("");
   const [search, setSearch] = useState("");
   const [saved, setSaved] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -74,63 +75,79 @@ function Groups() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [load]);
 
-  function toggle(kind: keyof Setup, member: Member) {
-    const current = setupRef.current;
-    if (!current) return;
+  /** Lo cambia de grupo de una vez: sale del que tenía y entra en el nuevo. */
+  function move(kind: keyof Setup, member: Member, group: string | null) {
+    const before = setupRef.current;
+    if (!before || member.group === group) return;
     setSaved("");
-    if (member.group && member.group !== chosen) return setErrorMessage(`${member.name} ya está en «${supplyGroupName(member.group)}». Quítalo de ese grupo primero.`);
     setErrorMessage("");
-    const next = { ...current, [kind]: current[kind].map((one) => one.id === member.id ? { ...one, group: one.group ? null : chosen } : one) };
+    const next = { ...before, [kind]: before[kind].map((one) => one.id === member.id ? { ...one, group } : one) };
     setupRef.current = next;
     setSetup(next);
-    const own = (members: Member[]) => members.filter(({ group }) => group === chosen).map(({ id }) => id);
+    const save = (key: string) => {
+      const own = (members: Member[]) => members.filter((one) => one.group === key).map(({ id }) => id);
+      return getSupabaseBrowserClient()!.rpc("save_supply_group", { p_group: key, p_suppliers: own(next.suppliers), p_routes: own(next.routes) });
+    };
     queue.current = queue.current.then(async () => {
-      const { error } = await getSupabaseBrowserClient()!.rpc("save_supply_group", { p_group: chosen, p_suppliers: own(next.suppliers), p_routes: own(next.routes) });
-      if (!error) return setSaved(`✓ Guardado: ${member.name}`);
-      console.error("No se pudo guardar el grupo.", error);
-      setErrorMessage(error.message.includes("IN_OTHER_GROUP") ? "Ya está en otro grupo. Quítalo de allá primero." : "No se pudo guardar. Inténtalo otra vez.");
-      await load();
+      for (const key of [member.group, group]) {
+        if (!key) continue;
+        const { error } = await save(key);
+        if (!error) continue;
+        reportBackground("No se pudo guardar el grupo.", error);
+        setErrorMessage(`No se pudo guardar el grupo de ${member.name}. Elígelo otra vez.`);
+        return load();
+      }
+      setSaved(member.id);
     });
   }
 
-  const status = groups?.find(({ key }) => key === chosen);
   const words = plain(search).split(/\s+/).filter(Boolean);
-  const chips = (kind: keyof Setup, members: Member[]) => (
-    <div className="sup-chips" role="group" aria-label={kind === "suppliers" ? "Suplidores" : "Rutas"}>
-      {members.map((member) => {
-        const other = member.group && member.group !== chosen ? supplyGroupName(member.group) : "";
-        return <button key={member.id} type="button" aria-pressed={member.group === chosen} aria-disabled={Boolean(other)} onClick={() => toggle(kind, member)}><span translate="no">{member.name}</span>{other && <small>En <span translate="no">{other}</span></small>}</button>;
-      })}
-    </div>
+  const rows = (kind: keyof Setup, members: Member[], none: string) => (
+    <ul className="sup-rows">
+      {members.map((member) => (
+        <li key={member.id} data-set={member.group !== null || undefined}>
+          <label htmlFor={`grupo-${member.id}`}><span translate="no">{member.name}</span><em role="status">{saved === member.id && "✓ Guardado"}</em></label>
+          <select id={`grupo-${member.id}`} value={member.group ?? ""} onChange={(event) => move(kind, member, event.target.value || null)}>
+            <option value="">{none}</option>
+            {supplyGroups.map(({ key, name }) => <option key={key} value={key} translate="no">{name}</option>)}
+          </select>
+        </li>
+      ))}
+    </ul>
   );
   const count = (kind: keyof Setup, key: string) => setup?.[kind].filter(({ group }) => group === key).length ?? 0;
   const parts = (key: string) => [[count("suppliers", key), "suplidor", "suplidores"], [count("routes", key), "ruta", "rutas"]].filter(([total]) => total).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(" · ");
-  const suppliers = setup?.suppliers.filter(({ name }) => words.every((word) => plain(name).includes(word))) ?? [];
-  return (
+  const suppliers = setup?.suppliers.filter(({ name, group }) => (!chosen || group === chosen) && words.every((word) => plain(name).includes(word))) ?? [];
+  return <>
     <section className="pub-panel">
-      <div className="pub-head"><div><h2>Grupos</h2><p>Toca un grupo y elige qué suplidores y qué rutas le tocan. Lo de un suplidor con grupo va a ese grupo; lo demás, al grupo de la ruta del pedido.</p></div></div>
-      <div className="pub-groups sup-groups" role="group" aria-label="Grupos">
-        {supplyGroups.map(({ key, name }) => {
-          const group = groups?.find((one) => one.key === key);
-          return (
-            <button key={key} type="button" aria-pressed={key === chosen} data-shut={group && !canPost(group) || undefined} onClick={() => { setChosen(key); setErrorMessage(""); setSaved(""); }}>
-              <strong translate="no">{name}</strong>
-              <span>{!setup ? "…" : parts(key) || "Sin suplidores ni rutas"}</span>
-              <small>{!group ? "Buscando…" : canPost(group) ? "Listo" : group.name === null ? "No está en WhaTicket" : "Falta que alguien escriba"}</small>
-            </button>
-          );
-        })}
-      </div>
-      {status && supplyProblem(status) && <p className="pub-alert sup-gap" role="alert"><strong translate="no">{supplyGroupName(chosen)}</strong>: {supplyProblem(status)}</p>}
+      <div className="pub-head"><div><h2>¿A qué grupo va cada suplidor?</h2><p>Elige el grupo al lado de cada suplidor. Se guarda solo y lo puedes cambiar cuando quieras. Con «Grupo de la ruta», va al grupo de la ruta del pedido.</p></div></div>
       {errorMessage && <p className="pub-alert sup-gap" role="alert">{errorMessage}</p>}
+      {!setup && !errorMessage && <p role="status">Cargando…</p>}
       {setup && <>
-        <div className="sup-title"><h3>Suplidores de <span translate="no">{supplyGroupName(chosen)}</span></h3><em role="status">{saved}</em></div>
-        <input className="sup-search" type="search" aria-label="Buscar suplidor" placeholder="Buscar suplidor" value={search} onChange={(event) => setSearch(event.target.value)} />
-        {suppliers.length === 0 && <p>No hay suplidores con ese nombre.</p>}
-        {chips("suppliers", suppliers)}
-        <div className="sup-title"><h3>Rutas de <span translate="no">{supplyGroupName(chosen)}</span></h3></div>
-        {chips("routes", setup.routes)}
+        <div className="sup-filters">
+          <input className="sup-search" type="search" aria-label="Buscar suplidor" placeholder="Buscar suplidor" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <select aria-label="Ver los suplidores de un grupo" value={chosen} onChange={(event) => setChosen(event.target.value)}>
+            <option value="">Ver todos los suplidores</option>
+            {supplyGroups.map(({ key, name }) => <option key={key} value={key} translate="no">{name}</option>)}
+          </select>
+        </div>
+        {suppliers.length === 0 && <p>{chosen && words.length === 0 ? "Ningún suplidor va a ese grupo todavía." : "No hay suplidores con ese nombre."}</p>}
+        {rows("suppliers", suppliers, "Grupo de la ruta")}
       </>}
     </section>
-  );
+    {setup && <section className="pub-panel">
+      <div className="pub-head"><div><h2>¿A qué grupo va cada ruta?</h2><p>Se usa cuando el suplidor no tiene un grupo elegido.</p></div></div>
+      {rows("routes", setup.routes, "Winkel Pedidos Santiago")}
+    </section>}
+    <section className="pub-panel">
+      <div className="pub-head"><div><h2>Estado de los grupos</h2><p>Si uno no está listo, los pedidos esperan hasta que se arregle.</p></div></div>
+      <ul className="sup-states">
+        {supplyGroups.map(({ key, name }) => {
+          const group = groups?.find((one) => one.key === key);
+          const problem = group ? supplyProblem(group) : "";
+          return <li key={key} data-shut={Boolean(problem) || undefined}><strong translate="no">{name}</strong><span>{!setup ? "…" : parts(key) || "Sin suplidores ni rutas"}</span><small>{!group ? "Buscando…" : problem || "✓ Listo"}</small></li>;
+        })}
+      </ul>
+    </section>
+  </>;
 }

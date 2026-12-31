@@ -8,11 +8,16 @@ import { mixProducts } from "@/lib/mix-products";
 // El nombre de cada orden es también su texto; se traduce en lib/i18n.ts.
 const sorts = ["Variados", "Más nuevos", "Más vendidos", "Precio: menor a mayor", "Precio: mayor a menor", "Nombre: A a la Z", "Nombre: Z a la A"] as const;
 type Sort = (typeof sorts)[number];
-export type CatalogView = { sort: Sort; colors: string[]; sizes: string[]; min: string; max: string; available: boolean };
-export const initialView: CatalogView = { sort: "Variados", colors: [], sizes: [], min: "", max: "", available: false };
+type Stock = "all" | "in" | "out";
+/** "sizes" no tiene botones aquí: se llega desde «Ver artículos parecidos en esa talla». */
+export type CatalogView = { sort: Sort; sizes: string[]; min: string; max: string; stock: Stock; offers: boolean };
+export const initialView: CatalogView = { sort: "Variados", sizes: [], min: "", max: "", stock: "all", offers: false };
 /** En la página principal salen salteados, y en cada sección, del más nuevo al más viejo; si el cliente eligió otro orden, se queda. */
 export const sortFor = (sort: Sort, atHome: boolean): Sort => sort === "Variados" || sort === "Más nuevos" ? (atHome ? "Variados" : "Más nuevos") : sort;
-const withoutFilters = { colors: [], sizes: [], min: "", max: "", available: false };
+const withoutFilters: Omit<CatalogView, "sort"> = { sizes: [], min: "", max: "", stock: "all", offers: false };
+
+const ranges = [["Menos de RD$500", "", "500"], ["RD$500 a RD$1,000", "500", "1000"], ["RD$1,000 a RD$3,000", "1000", "3000"], ["Más de RD$3,000", "3000", ""]] as const;
+const stocks: [Stock, string][] = [["all", "Todo"], ["in", "En existencia"], ["out", "Agotado"]];
 
 const popularity = ["Más vendido", "Se vende rápido", "En tendencia"];
 const rankOf = (product: Product) => {
@@ -25,17 +30,17 @@ const seed = Math.floor(Math.random() * 2 ** 31);
 
 /** Los productos llegan del más nuevo al más viejo; ordenar no cambia ese orden entre iguales. */
 export function applyView(products: Product[], view: CatalogView, priceOf: (product: Product) => number, t: Translate) {
-  const { colors, sizes, sort } = view;
+  const { sizes, sort, stock } = view;
   const shown = products.filter((product) => {
     const price = priceOf(product);
     if (view.min && price < Number(view.min)) return false;
     if (view.max && price > Number(view.max)) return false;
-    if (colors.length === 0 && sizes.length === 0 && !view.available) return true;
-    // La misma opción tiene que cumplirlo todo: no sirve un rojo agotado y otro color disponible.
-    return (product.variants ?? []).some((variant) =>
-      (colors.length === 0 || colors.includes(variant.color)) &&
-      (sizes.length === 0 || sizes.includes(variant.size)) &&
-      (!view.available || variant.stock > 0));
+    if (view.offers && product.offerPrice === undefined) return false;
+    const variants = product.variants ?? [];
+    if (stock === "out") return !variants.some((variant) => variant.stock > 0);
+    if (sizes.length === 0 && stock === "all") return true;
+    // La misma opción tiene que cumplirlo todo: no sirve esa talla agotada y otra disponible.
+    return variants.some((variant) => (sizes.length === 0 || sizes.includes(variant.size)) && (stock === "all" || variant.stock > 0));
   });
   if (sort === "Variados") return mixProducts(shown, seed);
   if (sort === "Más nuevos") return shown;
@@ -51,12 +56,9 @@ export function applyView(products: Product[], view: CatalogView, priceOf: (prod
 }
 
 type Props = {
-  /** Lo que hay en la sección, antes de filtrar: de ahí salen los colores y las tallas. */
-  products: Product[];
   count: number;
   view: CatalogView;
   onChange: (view: CatalogView) => void;
-  categories: readonly string[];
   category: string;
   onCategory: (category: string) => void;
   columns: 3 | 4;
@@ -64,21 +66,9 @@ type Props = {
   t: Translate;
 };
 
-export default function CatalogTools({ products, count, view, onChange, categories, category, onCategory, columns, onColumns, t }: Props) {
+export default function CatalogTools({ count, view, onChange, category, onCategory, columns, onColumns, t }: Props) {
   const [open, setOpen] = useState(false);
-  const options = (field: "color" | "size", chosen: string[]) =>
-    [...new Set([...chosen, ...products.flatMap((product) => (product.variants ?? []).map((variant) => variant[field]))])]
-      .filter(Boolean).sort((first, second) => t(first).localeCompare(t(second), "es", { numeric: true }));
-  const active = view.colors.length + view.sizes.length + (view.min || view.max ? 1 : 0) + (view.available ? 1 : 0) + (category === "Todo" ? 0 : 1);
-  const toggle = (list: string[], name: string) => list.includes(name) ? list.filter((item) => item !== name) : [...list, name];
-  const chips = (label: string, names: string[], chosen: string[], onToggle: (name: string) => void) => names.length > 0 && (
-    <fieldset>
-      <legend>{t(label)}</legend>
-      <div className="catalog-chips">
-        {names.map((name) => <button key={name} type="button" aria-pressed={chosen.includes(name)} onClick={() => onToggle(name)}>{t(name)}</button>)}
-      </div>
-    </fieldset>
-  );
+  const active = view.sizes.length + (view.min || view.max ? 1 : 0) + (view.stock === "all" ? 0 : 1) + (view.offers ? 1 : 0) + (category === "Todo" ? 0 : 1);
 
   return (
     <>
@@ -104,17 +94,36 @@ export default function CatalogTools({ products, count, view, onChange, categori
       </div>
       {open && (
         <div className="catalog-filters" id="catalog-filters">
-          {categories.length > 2 && chips("Categoría", [...categories], [category], onCategory)}
-          {chips("Color", options("color", view.colors), view.colors, (name) => onChange({ ...view, colors: toggle(view.colors, name) }))}
-          {chips("Talla", options("size", view.sizes), view.sizes, (name) => onChange({ ...view, sizes: toggle(view.sizes, name) }))}
+          <fieldset>
+            <legend>{t("Existencia")}</legend>
+            <div className="catalog-chips">{stocks.map(([stock, label]) => <button key={stock} type="button" aria-pressed={view.stock === stock} onClick={() => onChange({ ...view, stock })}>{t(label)}</button>)}</div>
+          </fieldset>
+          <fieldset>
+            <legend>{t("Ofertas")}</legend>
+            <div className="catalog-chips"><button type="button" aria-pressed={view.offers} onClick={() => onChange({ ...view, offers: !view.offers })}>{t("Solo en oferta")}</button></div>
+          </fieldset>
           <fieldset>
             <legend>{t("Precio (RD$)")}</legend>
-            <div className="catalog-prices">
-              <input type="number" inputMode="numeric" min={0} aria-label={t("Desde")} placeholder={t("Desde")} value={view.min} onChange={(event) => onChange({ ...view, min: event.target.value })} />
-              <input type="number" inputMode="numeric" min={0} aria-label={t("Hasta")} placeholder={t("Hasta")} value={view.max} onChange={(event) => onChange({ ...view, max: event.target.value })} />
+            <div className="catalog-prices catalog-chips">
+              {ranges.map(([label, min, max]) => {
+                const chosen = view.min === min && view.max === max;
+                return <button key={label} type="button" aria-pressed={chosen} onClick={() => onChange({ ...view, min: chosen ? "" : min, max: chosen ? "" : max })}>{t(label)}</button>;
+              })}
+              <span>
+                <input type="number" inputMode="numeric" min={0} aria-label={t("Desde")} placeholder={t("Desde")} value={view.min} onChange={(event) => onChange({ ...view, min: event.target.value })} />
+                <input type="number" inputMode="numeric" min={0} aria-label={t("Hasta")} placeholder={t("Hasta")} value={view.max} onChange={(event) => onChange({ ...view, max: event.target.value })} />
+              </span>
             </div>
           </fieldset>
-          <label className="catalog-available"><input type="checkbox" checked={view.available} onChange={(event) => onChange({ ...view, available: event.target.checked })} /> {t("Solo lo que está disponible")}</label>
+          {(category !== "Todo" || view.sizes.length > 0) && (
+            <fieldset>
+              <legend>{t("Elegido")}</legend>
+              <div className="catalog-chips">
+                {category !== "Todo" && <button type="button" aria-pressed="true" onClick={() => onCategory("Todo")}>{t(category)} ✕</button>}
+                {view.sizes.map((size) => <button key={size} type="button" aria-pressed="true" onClick={() => onChange({ ...view, sizes: view.sizes.filter((one) => one !== size) })}>{t("Talla")}: {size} ✕</button>)}
+              </div>
+            </fieldset>
+          )}
           {active > 0 && <button className="catalog-clear" type="button" onClick={() => { onChange({ ...view, ...withoutFilters }); onCategory("Todo"); }}>{t("Quitar filtros")}</button>}
         </div>
       )}

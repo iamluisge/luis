@@ -499,7 +499,6 @@ export default function Storefront() {
   }, [quickViewOpened]);
 
   // En la tienda solo salen las categorías que tienen algún producto.
-  const shownCategories = useMemo<CategoryFilter[]>(() => ["Todo", ...categories.filter((category) => availableProducts.some((product) => product.category === category && activeSection.includes(product)))], [activeSection, availableProducts]);
 
   const visibleProducts = useMemo(() => {
     // Sin tildes y palabra por palabra: «domino madera» encuentra «Dominó de madera».
@@ -943,15 +942,14 @@ export default function Storefront() {
   const shelfCard = (product: Product, best = false) => (
     <ShelfCard
       key={product.id}
-      uses={[product, best, selectionByProduct[product.id], view.colors, favoriteProductIds.has(product.id), ratings[product.id], promotions, unitPrice, t, photoSearchState === "results" && exactPhotoMatches.includes(product.id)]}
+      uses={[product, best, selectionByProduct[product.id], favoriteProductIds.has(product.id), ratings[product.id], promotions, unitPrice, t, photoSearchState === "results" && exactPhotoMatches.includes(product.id)]}
       draw={() => productCard(product, best)}
     />
   );
 
   /** "best": la tarjeta de «Lo más vendido», solo con la foto, el nombre y el precio. */
   function productCard(product: Product, best = false) {
-    // Si se filtró por color, la tarjeta enseña ese color.
-    const selection = selectionFor(product, selectionByProduct[product.id] ?? { color: view.colors.find((color) => product.variants?.some((variant) => variant.color === color)) });
+    const selection = selectionFor(product, selectionByProduct[product.id] ?? {});
     const colorPhotos = photosFor(product, selection);
     const selectedPhoto = colorPhotos[selection.photoIndex];
     const productImage = selectedPhoto?.url ?? productPhotos[product.id];
@@ -1150,11 +1148,9 @@ export default function Storefront() {
       <section className="catalog" id="catalogo">
         {photoSearchState === "idle" && (
           <CatalogTools
-            products={visibleProducts}
             count={shownProducts.length}
             view={view}
             onChange={setView}
-            categories={shownCategories}
             category={activeCategory}
             onCategory={(category) => setActiveCategory(category as CategoryFilter)}
             columns={columns}
@@ -1329,7 +1325,7 @@ export default function Storefront() {
                     })}
                   </div>
                   {quickViewVariant && stateOf([quickViewVariant]) === "Agotado" && (
-                    <p className="size-out">{t("¿Talla agotada?")} <button type="button" onClick={() => { setQuickViewProduct(null); setActiveSection(storeSections[0]); setSearch(""); clearPhotoSearch(); setView({ ...initialView, sizes: [quickViewSelection.size], available: true }); setActiveCategory(quickViewProduct.category); }}>{t("Ver artículos parecidos en esa talla")}</button></p>
+                    <p className="size-out">{t("¿Talla agotada?")} <button type="button" onClick={() => { setQuickViewProduct(null); setActiveSection(storeSections[0]); setSearch(""); clearPhotoSearch(); setView({ ...initialView, sizes: [quickViewSelection.size], stock: "in" }); setActiveCategory(quickViewProduct.category); }}>{t("Ver artículos parecidos en esa talla")}</button></p>
                   )}
                 </fieldset>
               )}
