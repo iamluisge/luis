@@ -5,7 +5,7 @@ import { asksCancelAll, asksChange, asksHowMany, asksMore, asksRemove, asksWhich
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
-import { catalogItems, readCatalogOrder } from "@/lib/customer-catalog";
+import { catalogItems, catalogPath, readCatalogOrder } from "@/lib/customer-catalog";
 import { publicCatalog } from "@/lib/public-catalog";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
@@ -14,7 +14,7 @@ import { lowStockLimit } from "@/lib/limits";
 import { askAboutPhotos } from "@/lib/openai";
 import { itemName, money, reservedDays, reservedUntil } from "@/lib/orders";
 import { receiptLink, type Receipt } from "@/lib/receipt";
-import { mentions, plainWords, readAmount, readCommand, readRemoval, type Removal } from "@/lib/order-words";
+import { mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
 import { answerFromSystem, readSignup } from "@/lib/winky-desk";
 
 /** Solo en el servidor. Winky, el asistente digital de WhatsApp: reconoce la foto que manda el cliente y le aparta el producto. */
@@ -661,6 +661,23 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     return quiet(last, [], "person");
   }
 
+  // Pidió el catálogo: le llega lo mismo que se manda desde el panel. Su pedido y sus datos siguen como estaban.
+  if (!sentOrder && wantsCatalog(written)) {
+    const [owner, language] = await Promise.all([buyerLoad, readLanguage(apiKey, messages)]);
+    if (owner.state !== "blocked") {
+      const sent: Outgoing = { body: assistantTexts(language).catalog(owner.name ?? "", `${publicSite()}${catalogPath}`), exact: true, alone: true };
+      // Si además preguntó algo, también se le contesta.
+      const alsoAsks = /(cu[aá]nto|precio|env[ií]o|horario|d[oó]nde (est|qued)|direcci|konbyen)/i.test(written);
+      const reply = alsoAsks ? await answerFromSystem({
+        client, apiKey, phone, language, catalog: await rpc<Product[]>(client, "assistant_catalog"), about: [], waiting: "", order: "",
+        lines: messages.slice(-20).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) })),
+        note: "También pidió el catálogo, y ya se le está mandando el enlace: no hables de eso, contesta solo lo demás.",
+      }) : null;
+      await send([...(reply ? [{ body: reply.answer, exact: true }] : []), sent]);
+      log.push({ phone, kind: "asked", detail: "Pidió el catálogo: se lo mandé." });
+      return quiet(last, chat.items);
+    }
+  }
   if (handedOver) {
     await chatBack("El cliente pidió hablar con una representante. Ya está avisada y le escribe por aquí en cuanto esté disponible: contéstale con amabilidad lo que dijo y recuérdaselo sin repetir las mismas palabras. Dile también que, si quiere que tú lo ayudes mientras tanto, escriba «Winky».");
     return quiet(last, [], "person");

@@ -1,3 +1,4 @@
+import { catalogMessage } from "@/lib/customer-catalog";
 import type { Language } from "@/lib/i18n";
 
 /** Con lo que empieza cada día de conversación en creol. El saludo en español se cambia en Configuración > Winky. */
@@ -136,9 +137,11 @@ const es = {
   orderNotYet: (order: string) => `📋 Este es tu pedido. *Todavía no está apartado*:\n\n${order}`,
   cancelledAll: "❌ *APARTADO CANCELADO*\n\nYa no tienes nada apartado 👌.",
   placeFailed: "😔 *NO PUDE APARTARLO TODAVÍA*\n\nTu pedido sigue guardado. Escribe *SÍ* en un momento y lo intento otra vez.",
-  goOn: "¡Perfecto! Sigo contigo 🤗\n\n🛍️ Mándame la *foto* del artículo, o escríbeme *qué buscas*.",
+  goOn: "¡Perfecto! Sigo contigo 🤗\n\n🛍️ Mándame la *foto* del artículo, o escríbeme *qué buscas*.\n\n📖 Escribe *CATÁLOGO* y te mando todo lo que hay disponible.",
+  /** El mismo que se manda desde «Enviar catálogo». */
+  catalog: catalogMessage,
   /** Después de apartar, cambiar o cancelar: qué puede hacer ahora. */
-  nextSteps: (hasOrder: boolean) => `👇 *¿QUÉ QUIERES HACER AHORA?*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
+  nextSteps: (hasOrder: boolean) => `👇 *¿QUÉ QUIERES HACER AHORA?*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo\n\n📖 Escribe *CATÁLOGO* para ver todo lo que hay${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
   orderSure: (count: string) => `¡Perfecto! 👌 Son ${count}.`,
   orderChanged: (changes: string[], order: string) => `✅ Listo:\n${list(changes)}\n\nTu pedido queda así:\n\n${order}`,
   orderRemoved: (name: string) => `Retiré ${name}`,
@@ -254,8 +257,9 @@ const ht: typeof es = {
   orderNotYet: (order) => `📋 Men kòmand ou a. *Li poko rezève*:\n\n${order}`,
   cancelledAll: "❌ *REZÈVASYON ANILE*\n\nOu pa gen anyen ki rezève ankò 👌.",
   placeFailed: "😔 *MWEN PA T KA REZÈVE L TOUJOU*\n\nKòmand ou a toujou la. Ekri *WI* talè, m ap eseye ankò.",
-  goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.",
-  nextSteps: (hasOrder) => `👇 *KISA OU VLE FÈ KOUNYE A?*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
+  goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.\n\n📖 Ekri *KATALÒG* epi m ap voye tout sa ki disponib ba ou.",
+  catalog: (name, link) => `Bonjou${name ? `, ${name}` : ""}! 👋 Men katalòg *Winkel* la, ak tout sa ki disponib kounye a pou rezève 🛍️\n\n👉 ${link}\n\n📸 Sere foto ou renmen yo nan telefòn ou.\n✅ Chwazi sa ou vle epi peze *Enviar mi pedido*.`,
+  nextSteps: (hasOrder) => `👇 *KISA OU VLE FÈ KOUNYE A?*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
   orderSure: (count) => `Pafè! 👌 Se ${count}.`,
   orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}`,
   orderRemoved: (name) => `Mwen retire ${name}`,

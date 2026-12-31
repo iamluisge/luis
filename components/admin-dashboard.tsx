@@ -23,6 +23,7 @@ const quickActions = [
   { label: "Clientes", hint: "Registrar y buscar", href: "/admin/clientes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6", roles: ["admin", "seller"] },
   { label: "Nuevo pedido", hint: "Apartar o confirmar", href: "/admin/pedidos/nuevo", icon: "M6 3h12v18H6ZM12 8v8M8 12h8", roles: ["admin", "seller"] },
   { label: "Pedidos", hint: "Ver por estado y ruta", href: "/admin/pedidos", icon: "M6 3h12v18H6ZM9 8h6M9 12h6M9 16h4", roles: ["admin", "seller", "packer"] },
+  { label: "Enviar catálogo", hint: "Por WhatsApp a un cliente", href: "/admin/catalogo", icon: "M21 4 10 15M21 4l-7 17-4-6-6-4Z", roles: ["admin", "seller"] },
   { label: "Clientes por avisar", hint: "Rutas de hoy y apartados", href: "/admin/avisos", icon: "M4 5h16v11H9l-5 4ZM8 9h8M8 12h5", roles: ["admin", "seller"] },
   { label: "Asignar pedidos al delivery", hint: "Por ruta o por pedido", href: "/admin/despacho", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", roles: ["admin"] },
   { label: "Imprimir pre-facturas", hint: "Pasan a Recolectando", href: "/admin/pedidos?estado=confirmed", icon: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7Z", roles: ["packer"] },

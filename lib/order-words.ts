@@ -115,3 +115,17 @@ export function readCommand(text: string): Command | null {
   if (finalizes.test(words)) return "finalize";
   return continues.test(words) ? "continue" : null;
 }
+
+const catalogWord = /\b(?:c|k)at[aeo]l+[aeo]?g(?:o|os|ue|ues)?\b/;
+const askCatalog = /\b(?:mand|envi|pas[ae]|muestr|mostrar|ensen|dame|dejame|compart|quiero|quisiera|deseo|necesito|ver|puedes?|podria|tienen?|hay|link|enlace|donde|voye|montre|vle|bezwen|gen|we)\w*\b/;
+const everything = /^(?:.* )?(?:mand|envi|pas[ae]|muestr|ensen|quiero ver|puedo ver|ver)\w*(?: \w+){0,3} (?:todo lo que (?:hay|tienen?|venden?)|(?:toda )?la mercancia|(?:todos )?los (?:productos|articulos))(?: (?:disponibles?|que (?:hay|tienen?|venden?)|por favor|porfa))*$/;
+/** Hablar del catálogo no es pedirlo: «ya vi el catálogo», «el catálogo no abre». */
+const notAsking = /\b(?:ya (?:lo |la )?(?:vi|tengo|recibi)|no (?:me )?(?:abre|carga|funciona|sirve|sale)|del catalogo|en el catalogo|no (?:quiero|necesito))\b/;
+
+/** Pide que le manden el catálogo. */
+export function wantsCatalog(text: string) {
+  const words = plainWords(text).join(" ");
+  if (!words || words.length > 220) return false;
+  if (!catalogWord.test(words)) return everything.test(words);
+  return !notAsking.test(words) && (words.split(" ").length <= 3 || askCatalog.test(words.replace(catalogWord, "")));
+}
