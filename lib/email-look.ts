@@ -60,7 +60,10 @@ export function receiptEmail({ name, title, summary, receipt, changes, prices, l
   const ticket = receiptTicket(receipt);
   const card = (rows: string) => `<tr><td style="padding:0 16px 16px">${table("border:1px solid #e0dbea;border-radius:18px;background:#ffffff;overflow:hidden", rows, 'bgcolor="#ffffff"')}</td></tr>`;
   const gap = `<tr><td colspan="2" style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr>`;
-  const told = [...changes.map(changeText), ...prices.map(priceText)];
+  const removed = changes.filter(({ quantity }) => quantity < 0).map((change) => changeText(change).replace("Retiramos ", ""));
+  const others = [...changes.filter(({ quantity }) => quantity > 0).map(changeText), ...prices.map(priceText)];
+  /** Lo que cambió va arriba y en su cuadro: es lo primero que el cliente tiene que ver. */
+  const box = (heading: string, lines: string[], border: string, background: string, color: string) => lines.length === 0 ? "" : `<tr><td style="padding:0 16px 16px"><div style="padding:16px 18px;border:2px solid ${border};border-radius:18px;background:${background};${font};color:${color}"><div style="font-size:17px;font-weight:bold;line-height:1.35">${heading}</div>${lines.map((line) => `<div style="margin-top:8px;font-size:16px;line-height:1.45">• ${escapeHtml(line)}</div>`).join("")}</div></td></tr>`;
   const due = ticket.totals.find(({ kind }) => kind === "due")!;
   const details = ticket.details.map(({ label, value }) => `<tr><td style="padding:6px 8px 6px 18px;${font};color:#6a6478;font-size:14px">${escapeHtml(label)}</td><td align="right" style="padding:6px 18px 6px 8px;${font};color:#1a1626;font-size:15px;font-weight:bold">${escapeHtml(value)}</td></tr>`).join("");
   const items = ticket.lines.map(({ name: product, photos, options, quantity, price, total }, index) => {
@@ -73,14 +76,15 @@ export function receiptEmail({ name, title, summary, receipt, changes, prices, l
   const totals = ticket.totals.filter(({ kind }) => kind !== "due").map(({ label, reason, amount, kind }) => `<tr><td style="padding:6px 8px 6px 18px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px">${escapeHtml(label)}${reason ? `<div style="font-size:13px">${escapeHtml(reason)}</div>` : ""}</td><td align="right" style="padding:6px 18px 6px 8px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px;font-weight:bold;white-space:nowrap">${escapeHtml(amount)}</td></tr>`).join("");
   const note = (text: string, background: string, color: string) => `<tr><td style="padding:0 16px 12px"><div style="padding:14px 18px;border-radius:14px;background:${background};${font};color:${color};font-size:13px;line-height:1.5">${escapeHtml(text)}</div></td></tr>`;
   return frame({
-    title, preview: summary, dark: false, image: { file: "factura.jpg", height: 120 },
+    title, preview: removed.length > 0 ? `Retiramos ${removed.join(", ")}. ${summary}` : summary, dark: false, image: { file: "factura.jpg", height: 120 },
     content: `<tr><td align="center" style="padding:26px 22px 22px;${font};text-align:center">
 <span style="display:inline-block;padding:7px 20px;border-radius:999px;background:#e5122d;color:#ffffff;font-size:14px;font-weight:bold;letter-spacing:2px">${ticket.title.toLocaleUpperCase("es")}</span>
 <h1 style="margin:14px 0 4px;color:#1a1626;font-size:30px;line-height:1.2">${ticket.number}</h1>
 ${ticket.order ? `<p style="margin:0 0 4px;color:#6a6478;font-size:15px">${ticket.order}</p>` : ""}
 <p style="margin:16px 0 0;color:#1a1626;font-size:17px;line-height:1.55">Hola, <b>${escapeHtml(name)}</b>. ${escapeHtml(summary)}</p>
-${told.length > 3 ? `<ul style="margin:14px 0 0;padding-left:20px;color:#1a1626;font-size:15px;line-height:1.6;text-align:left">${told.map((change) => `<li>${escapeHtml(change)}</li>`).join("")}</ul>` : ""}
 </td></tr>
+${box("✂️ Esto se retiró de tu pedido", removed, "#e5122d", "#fff0f2", "#7a0a1c")}
+${box("Otros cambios en tu pedido", others, "#d9a441", "#fff8e8", "#5c3700")}
 ${card(`${gap}${details}${gap}`)}
 <tr><td style="padding:4px 22px 10px;${font};color:#1a1626;font-size:18px;font-weight:bold">Tu compra <span style="color:#6a6478;font-size:14px;font-weight:normal">· ${ticket.units}</span></td></tr>
 ${card(items)}

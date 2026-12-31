@@ -10,6 +10,9 @@ import { wholesaleMinimum } from "@/lib/store-rules";
 
 const storePhone = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
 const chosenKey = "winkel-catalogo-elegidos";
+/** Lo último que mandó, por si al final no salió. */
+const sentKey = "winkel-catalogo-enviado";
+const minutesToRecover = 60;
 const price = (amount: number) => pesos(amount, Number.isInteger(amount) ? 0 : 2);
 
 type Chosen = Record<string, number>;
@@ -32,20 +35,20 @@ function fitting(items: CatalogItem[], chosen: Chosen) {
 }
 
 /** Para mandar el pedido. wa.me abre siempre el WhatsApp normal: a WhatsApp Business hay que llamarlo aparte, y cada teléfono lo hace a su manera. */
-function SendOrder({ text }: { text: string }) {
+function SendOrder({ text, onSend }: { text: string; onSend: () => void }) {
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
   const query = `phone=${storePhone}&text=${encodeURIComponent(text)}`;
   const normal = `https://wa.me/${storePhone}?text=${encodeURIComponent(text)}`;
   const isAndroid = /android/i.test(navigator.userAgent);
   const isApple = /iphone|ipad|ipod/i.test(navigator.userAgent) || /macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  if (!isAndroid && !isApple) return <a className="cat-send" href={normal} target="_blank" rel="noreferrer">Enviar mi pedido por WhatsApp</a>;
+  if (!isAndroid && !isApple) return <a className="cat-send" href={normal} target="_blank" rel="noreferrer" onClick={onSend}>Enviar mi pedido por WhatsApp</a>;
   const business = isApple ? `whatsapp-smb://send?${query}` : `intent://send?${query}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${encodeURIComponent(normal)};end`;
-  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied("done"), (error: unknown) => { console.warn("No se pudo copiar el pedido.", error); setCopied("failed"); });
+  const copy = () => navigator.clipboard.writeText(text).then(() => { setCopied("done"); onSend(); }, (error: unknown) => { console.warn("No se pudo copiar el pedido.", error); setCopied("failed"); });
   return (
     <div className="cat-ways">
       <h3>¿Cuál WhatsApp usas?</h3>
-      <a className="cat-send" href={normal} target="_blank" rel="noreferrer">WhatsApp</a>
-      <a className="cat-send is-business" href={business}>WhatsApp Business</a>
+      <a className="cat-send" href={normal} target="_blank" rel="noreferrer" onClick={onSend}>WhatsApp</a>
+      <a className="cat-send is-business" href={business} onClick={onSend}>WhatsApp Business</a>
       <button className="cat-clear" type="button" onClick={() => void copy()}>{copied === "done" ? "✓ Copiado. Pégalo en el chat de Winkel" : copied === "failed" ? "No se pudo copiar" : "¿No se abrió? Copiar mi pedido"}</button>
     </div>
   );
@@ -107,6 +110,10 @@ export default function CustomerCatalog() {
   /** El artículo abierto, o "lista" con lo elegido. */
   const [open, setOpen] = useState<string | null>(null);
   const chosenRef = useRef(chosen);
+  /** Lo que ya mandó: su lista queda vacía, y esto permite recuperarla. */
+  const [sent, setSent] = useState<Chosen | null>(null);
+  /** Cuándo tocó enviar. La lista se vacía al irse a WhatsApp, no antes: si no se abrió, no pierde nada. */
+  const sendingRef = useRef(0);
 
   const save = useCallback((next: Chosen) => {
     chosenRef.current = next;
@@ -136,14 +143,28 @@ export default function CustomerCatalog() {
       const saved: unknown = JSON.parse(window.localStorage.getItem(chosenKey) ?? "{}");
       if (saved && typeof saved === "object" && !Array.isArray(saved)) chosenRef.current = saved as Chosen;
     } catch { /* Lo guardado no sirve: empieza vacío. */ }
+    try {
+      const last = JSON.parse(window.localStorage.getItem(sentKey) ?? "null") as { at: number; chosen: Chosen } | null;
+      if (last?.chosen && Date.now() - last.at < minutesToRecover * 60_000) setSent(last.chosen);
+    } catch { /* Lo guardado no sirve: no hay nada que recuperar. */ }
     void load();
+    const leaves = () => {
+      if (document.visibilityState !== "hidden" || Date.now() - sendingRef.current > 60_000) return;
+      sendingRef.current = 0;
+      const gone = chosenRef.current;
+      if (Object.keys(gone).length === 0) return;
+      try { window.localStorage.setItem(sentKey, JSON.stringify({ at: Date.now(), chosen: gone })); } catch { /* Se puede recuperar mientras la página esté abierta. */ }
+      setSent(gone);
+      save({});
+    };
     // Al volver de WhatsApp o de otro día, se enseña lo que hay ahora.
     const back = () => { if (document.visibilityState === "visible") void load(); };
     const closed = () => setOpen(null);
     document.addEventListener("visibilitychange", back);
+    document.addEventListener("visibilitychange", leaves);
     window.addEventListener("popstate", closed);
-    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("popstate", closed); };
-  }, [load]);
+    return () => { document.removeEventListener("visibilitychange", back); document.removeEventListener("visibilitychange", leaves); window.removeEventListener("popstate", closed); };
+  }, [load, save]);
 
   const show = (id: string) => { window.history.pushState(window.history.state, ""); setOpen(id); };
   const close = useCallback(() => window.history.back(), []);
@@ -153,6 +174,14 @@ export default function CustomerCatalog() {
     else delete next[option];
     setNotice("");
     save(next);
+  };
+  const recover = () => {
+    if (!sent || !items) return;
+    const kept = fitting(items, sent);
+    if (Object.keys(kept).length === 0) setNotice("Lo que habías elegido ya se agotó.");
+    save(kept);
+    setSent(null);
+    try { window.localStorage.removeItem(sentKey); } catch { /* Se borra sola al pasar la hora. */ }
   };
   /** Hasta cuánto puede llegar esa opción, con el máximo por artículo. */
   const maxOf = (item: CatalogItem, option: CatalogOption) => Math.min(option.stock, productLimit - sumOf(item, chosen) + (chosen[option.id] ?? 0));
@@ -167,6 +196,14 @@ export default function CustomerCatalog() {
   const total = lines.reduce((sum, line) => sum + line.quantity * line.item.price, 0);
   const opened = items?.find((item) => item.id === open);
   useEffect(() => { if (open && open !== "lista" && items && !items.some((item) => item.id === open)) close(); }, [open, items, close]);
+
+  const sentNote = sent && items && units === 0 && (
+    <div className="cat-sent" role="status">
+      <strong>✓ Tu lista quedó vacía porque ya enviaste tu pedido</strong>
+      <p>Winky te contesta por WhatsApp.</p>
+      <button className="cat-clear" type="button" onClick={recover}>¿No lo enviaste? Recuperar mi lista</button>
+    </div>
+  );
 
   return (
     <main className={`cat${units > 0 ? " has-bar" : ""}`}>
@@ -184,6 +221,7 @@ export default function CustomerCatalog() {
       </div>}
 
       {notice && <p className="cat-notice" role="status">{notice}</p>}
+      {!open && sentNote}
       {!items && !failed && <p className="cat-empty" role="status">Cargando el catálogo…</p>}
       {!items && failed && <div className="cat-empty" role="alert"><p>No se pudo abrir el catálogo. Revisa tu internet.</p><button className="cat-add" type="button" onClick={() => { setFailed(false); void load(); }}>Intentar otra vez</button></div>}
       {items && listed.length === 0 && <p className="cat-empty">{items.length === 0 ? "Ahora mismo no hay mercancía disponible. Vuelve pronto." : "No encontramos nada con eso."}</p>}
@@ -234,8 +272,8 @@ export default function CustomerCatalog() {
 
       {open === "lista" && (
         <Sheet label="Lo que elegiste" onClose={close}>
-          <h2>Lo que elegiste</h2>
-          {lines.length === 0 ? <p className="cat-about">Tu lista está vacía.</p> : <>
+          <h2>{sentNote ? "Pedido enviado" : "Lo que elegiste"}</h2>
+          {lines.length === 0 ? <>{sentNote || <p className="cat-about">Tu lista está vacía.</p>}<button className="cat-done" type="button" onClick={close}>Volver al catálogo</button></> : <>
             <ul className="cat-options">
               {lines.map(({ item, option, quantity }) => (
                 <li key={option.id}>
@@ -247,7 +285,7 @@ export default function CustomerCatalog() {
             </ul>
             <p className="cat-total"><span>Total al detalle</span><strong>{price(total)}</strong></p>
             {units >= wholesaleMinimum && <p className="cat-about">Llevas {units} artículos: puede salirte al por mayor. Te confirmamos el total por WhatsApp.</p>}
-            <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(item.price * quantity) })), price(total))} />
+            <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(item.price * quantity) })), price(total))} onSend={() => { sendingRef.current = Date.now(); }} />
             <p className="cat-about">Se abre WhatsApp con tu pedido escrito: solo toca enviar. Winky, nuestra asistente, te contesta por ahí para apartártelo.</p>
             <button className="cat-clear" type="button" onClick={() => { save({}); close(); }}>Vaciar la lista</button>
           </>}

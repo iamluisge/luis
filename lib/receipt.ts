@@ -83,6 +83,9 @@ export function changeTitle(number: number, changes: OrderChange[], prices: Pric
   if (prices.length > 0 && changes.length === 0) return `Cambió el precio de ${count(prices.length, "artículos")} de tu pedido N.º ${number}`;
   return `Tu pedido N.º ${number} tuvo cambios`;
 }
+/** Para la factura: lo que se quitó o cambió y todavía no se le había dicho. */
+export const invoiceChanges = (changes: OrderChange[], prices: PriceChange[]) => changes.length + prices.length === 0 ? ""
+  : `\n\nTu pedido tuvo cambios:\n${[...changes.map(changeText), ...prices.map(priceText)].slice(0, listedChanges).map((line) => `• ${line}`).join("\n")}`;
 /** Cómo queda la cuenta después del cambio. */
 function newAccount({ units, total, paid }: Counted) {
   const due = Math.round((Number(total) - Number(paid)) * 100) / 100;

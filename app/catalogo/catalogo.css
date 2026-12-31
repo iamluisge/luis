@@ -17,6 +17,8 @@ body:has(.cat) { background: radial-gradient(70% 420px at 0 260px, #ff10d81a, tr
 .cat-tabs button { min-height: 42px; padding: 0 16px; flex: none; border: 1px solid #d9d4e6; border-radius: 999px; background: #fff; color: #111; font-size: 15px; font-weight: 600; }
 .cat-tabs button[aria-pressed="true"] { border-color: transparent; background: var(--pink) border-box; box-shadow: 0 6px 18px -6px #ff10d8; color: #fff; }
 .cat-notice { margin: 10px 14px !important; padding: 14px 16px; border-radius: 14px; background: #fff3d6; color: #6b4200; }
+.cat-sent { margin: 12px 14px; padding: 18px 16px 8px; display: grid; gap: 6px; border: 1.5px solid #00c4dc; border-radius: 18px; background: #e9fbff; color: #00424f; text-align: center; }
+.cat-sheet .cat-sent { margin: 0; }
 .cat-empty { padding: 60px 24px; color: #504a5e; text-align: center; }
 .cat-empty .cat-add { max-width: 260px; margin: 18px auto 0; }
 .cat-grid { margin: 0; padding: 8px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr)); gap: 12px; list-style: none; }

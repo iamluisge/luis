@@ -4,7 +4,7 @@ import { emailAccount, hasEmail, type EmailFile } from "@/lib/email";
 import { receiptEmail } from "@/lib/email-look";
 import { invoicePhotos } from "@/lib/invoice-photo";
 import { invoiceName } from "@/lib/orders";
-import { changeTitle, invoiceSummary, invoiceText, mergeChanges, mergePrices, noticeSummary, noticeText, priceMessage, priceSummary, receiptLink, type Receipt } from "@/lib/receipt";
+import { changeTitle, invoiceChanges, invoiceSummary, invoiceText, mergeChanges, mergePrices, noticeSummary, noticeText, priceMessage, priceSummary, receiptLink, type Receipt } from "@/lib/receipt";
 import { sendReceipt } from "@/lib/receipt-photo";
 import { hasWhaticket } from "@/lib/whaticket";
 import { queueWhatsApp } from "@/lib/whatsapp-queue";
@@ -69,7 +69,7 @@ export async function sendOrderNotices(client: SupabaseClient, askedPlace?: stri
       // Con cambios nunca se dice solo «confirmamos», aunque la primera pre-factura no le haya llegado.
       const kind = changes.length + prices.length > 0 || notice.kind === "invoiced" ? "changed" : notice.kind;
       const summary = isInvoice ? invoiceSummary(receipt) : noticeSummary(kind, receipt, changes, prices);
-      const text = isInvoice ? invoiceText(name, receipt, placed.public_token) : noticeText(kind, name, notice.order_id === askedPlace ? { ...receipt, located: undefined } : receipt, changes, placed.public_token, prices);
+      const text = isInvoice ? `${invoiceText(name, receipt, placed.public_token)}${invoiceChanges(changes, prices)}` : noticeText(kind, name, notice.order_id === askedPlace ? { ...receipt, located: undefined } : receipt, changes, placed.public_token, prices);
       if (byWhatsApp && phone && !notice.whatsapp_at) {
         const failure = await sendReceipt({ phone, name, body: text, variables: [name, summary, receiptLink(placed.public_token)] }, receipt, { campaign: isInvoice ? "Facturas" : "Prefacturas", template: "order", urgent: true });
         if (!failure) update.whatsapp_at = new Date().toISOString();
@@ -83,7 +83,14 @@ export async function sendOrderNotices(client: SupabaseClient, askedPlace?: stri
           const files = isInvoice ? await invoiceFiles(receipt) : [];
           await emailAccount(client, profile, `${isInvoice ? "factura" : "prefactura"}-${notice.id}`,
             title, text,
-            receiptEmail({ name, title, summary, receipt, changes: isInvoice ? [] : changes, prices: isInvoice ? [] : prices, link: receiptLink(placed.public_token), attached: files.length > 0 }), files);
+            receiptEmail({
+              name, title, receipt,
+              // Lo que cambió va en su propio cuadro: el saludo no lo repite.
+              summary: !isInvoice && kind === "changed" ? `${title}. Así queda tu pre-factura.` : summary,
+              // La factura es la cuenta final: lleva todo lo que se le quitó al pedido, aunque ya se le hubiera avisado.
+              changes: isInvoice ? mergeChanges(receipt.changes) : changes, prices: isInvoice ? mergePrices(receipt.price_changes ?? []) : prices,
+              link: receiptLink(placed.public_token), attached: files.length > 0,
+            }), files);
           update.email_at = new Date().toISOString();
         } catch (cause) {
           pending = true;

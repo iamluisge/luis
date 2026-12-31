@@ -1154,6 +1154,8 @@ body { background: #fff; }
 .my-orders li { padding: 12px 0; display: grid; gap: 5px; border-top: 1px solid #ececef; font-size: 14px; }
 .my-orders li > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
 .my-orders small { color: #5c5c66; font-size: 12px; }
+.my-orders-more { margin: 12px 0 4px; display: grid; gap: 8px; }
+.my-orders-more .staff-button { width: 100%; }
 .order-state { padding: 2px 9px; border-radius: 999px; background: #ececef; color: #222; font-size: 12px; font-weight: 600; }
 .order-state.is-payment_review { background: #fff1cc; color: #6b4a00; }
 .order-state.is-payment_rejected, .order-state.is-cancelled { background: #fde3e6; color: #8f0a1c; }

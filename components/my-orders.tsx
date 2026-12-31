@@ -58,6 +58,9 @@ const statusNames: Record<MyOrder["status"], string> = {
   voided: "Anulado",
   cancelled: "Cancelado",
 };
+/** Cuántos pedidos salen de entrada, y cuántos más cada vez que toca «Ver más». */
+const firstOrders = 3;
+const moreOrders = 10;
 const canResend = (order: MyOrder) => order.status === "payment_rejected" && order.payment_due_at !== null && (Number(order.paid) > Number(order.credit_applied) || new Date(order.payment_due_at) > new Date());
 
 function useMyOrders(visible = true) {
@@ -152,6 +155,10 @@ export default function MyOrders({ t }: { t: Translate }) {
       else setCredit(Number(data));
     });
   }, []);
+  const [extra, setExtra] = useState(0);
+  // Lo que está en camino o espera un pago sale siempre, aunque no sea de los últimos.
+  const shown = (orders ?? []).filter((order, index) => index < firstOrders + extra || onTheWay.includes(order.status) || canResend(order));
+  const left = (orders?.length ?? 0) - shown.length;
   const changesOf = (order: MyOrder) => mergeChanges(extras?.changes.filter((change) => change.order_id === order.id) ?? []);
   return (
     <section className="my-orders">
@@ -162,7 +169,7 @@ export default function MyOrders({ t }: { t: Translate }) {
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}
       {orders?.length === 0 && <p>{t("Todavía no has hecho pedidos.")}</p>}
       <ul>
-        {orders?.map((order) => (
+        {shown.map((order) => (
           <li key={order.id}>
             <div><strong>N.º {order.number}</strong><span className={`order-state is-${order.status}`}>{t(statusNames[order.status])}</span></div>
             <small>{shortDate(order.created_at)} · {t("{count} artículos", { count: order.units })} · {money(Number(order.total))}{order.invoice_number && ` · ${t("Factura")} ${invoiceName(order.invoice_number)}`}</small>
@@ -176,6 +183,12 @@ export default function MyOrders({ t }: { t: Translate }) {
           </li>
         ))}
       </ul>
+      {(left > 0 || extra > 0) && (
+        <div className="my-orders-more">
+          {left > 0 && <button className="staff-button is-light" type="button" onClick={() => setExtra(extra + moreOrders)}>{t("Ver más pedidos ({count})", { count: left })}</button>}
+          {extra > 0 && <button className="staff-button is-light" type="button" onClick={() => setExtra(0)}>{t("Ver menos")}</button>}
+        </div>
+      )}
       {extras && (extras.returns.length > 0 || orders?.some((order) => order.invoice_number)) && (
         <div className="my-returns">
           <h3>{t("Cambios y devoluciones")}</h3>
