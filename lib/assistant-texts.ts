@@ -102,8 +102,18 @@ const es = {
   more: "Si quieres algo más, mándame su foto, que yo no me canso 🤖. Si ya terminaste con tu apartado, dímelo.",
   saved: ({ number, units, total }: OrderFigures, until: string | null) =>
     `Listo, tu apartado N.º ${number} queda guardado: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${until ? ` Guardamos los apartados por 9 días: el tuyo, hasta el ${until}.` : ""}\n\nSi quieres agregar algo más, mándame su foto. Cuando quieras finalizar tu pedido para que te lo enviemos, dímelo.`,
-  finalize: ({ number, units, total }: OrderFigures, link: string) =>
-    `Esta es la factura de tu apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.\n\nRevisa que todo esté en orden y finaliza tu pedido aquí: ${link}\n\nAl confirmar, ahí mismo podrás enviarnos la ubicación donde lo vas a recibir.`,
+  finalize: ({ number, units, total }: OrderFigures) =>
+    `Esta es la factura de tu apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.\n\nRevisa que todo esté en orden 👀`,
+  /** Se confirma por aquí mismo, sin enlace. Lleva el total: si cambia antes del «sí», se vuelve a preguntar. */
+  askConfirm: (total: string) => `🚨 *¿CONFIRMAS TU PEDIDO?* 🚨\n\n🧾 Total: *${total}*\n\n✅ Escribe *SÍ* y lo confirmo\n\n✂️ Escribe *QUITAR* y el nombre, si no quieres algo\n\n❌ Escribe *NO* y lo dejo apartado`,
+  totalChanged: "⚠️ El total de tu pedido cambió. Míralo otra vez antes de confirmarlo.",
+  confirmLater: "👌 ¡Sin prisa! No lo confirmé: tu apartado sigue guardado. Cuando estés listo, escribe *FINALIZAR PEDIDO*.",
+  confirmed: (number: number, total: string) => `✅ *¡PEDIDO CONFIRMADO!* 🎉\n\nTu pedido N.º ${number}, por ${total}, ya está en marcha.`,
+  sendPlace: (link: string, known: boolean) => known
+    ? `📍 *TU UBICACIÓN*\n\nYa tenemos una ubicación tuya. Si lo vas a recibir en otro lugar, mándanos la nueva aquí:\n\n👉 ${link}`
+    : `📍 *¿DÓNDE LO VAS A RECIBIR?*\n\nMándanos la ubicación con este enlace:\n\n👉 ${link}\n\n⏰ ¿No estás allá ahora? Guarda este mensaje y envíala cuando llegues, antes de que salga tu pedido. También puedes marcar el lugar en el mapa.`,
+  confirmFailed: "😔 *NO PUDE CONFIRMARLO TODAVÍA*\n\nTu apartado sigue guardado. Escribe *FINALIZAR PEDIDO* en un momento y lo intento otra vez.",
+  confirmBlocked: "😔 *NO PUDE CONFIRMAR TU PEDIDO*\n\nYa le avisé a una representante para que lo revise contigo.",
   detail: ({ number, units, total }: OrderFigures, lines: string[]) =>
     `¡Marchando! 📋 Esto es lo que llevas en tu apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi quieres agregar algo más, mándame su foto. Cuando quieras finalizar tu pedido, dímelo.`,
   nothing: "Ahora mismo no tienes nada apartado 👀. Mándame la foto del artículo que te guste y la cantidad, y empezamos.",
@@ -227,8 +237,17 @@ const ht: typeof es = {
   more: "Si ou vle lòt bagay, voye foto li ban mwen. Si ou fini ak rezèvasyon ou, di m sa.",
   saved: ({ number, units, total }, until) =>
     `Dakò, rezèvasyon ou Nº ${number} anrejistre: ${units} atik, pou ${total}.${until ? ` Nou kenbe rezèvasyon yo pandan 9 jou: pa ou a, jiska ${until}.` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou pou nou voye l ba ou, di m sa.`,
-  finalize: ({ number, units, total }, link) =>
-    `Men fakti rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}.\n\nVerifye si tout bagay an lòd epi finalize kòmand ou isit la: ${link}\n\nLè ou konfime, w ap ka voye pou nou menm kote a adrès kote ou pral resevwa l.`,
+  finalize: ({ number, units, total }) =>
+    `Men fakti rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}.\n\nVerifye si tout bagay an lòd 👀`,
+  askConfirm: (total) => `🚨 *ÈSKE OU KONFIME KÒMAND OU?* 🚨\n\n🧾 Total: *${total}*\n\n✅ Ekri *WI* epi m ap konfime l\n\n✂️ Ekri *RETIRE* ak non an, si gen yon bagay ou pa vle\n\n❌ Ekri *NON* epi m ap kite l rezève`,
+  totalChanged: "⚠️ Total kòmand ou chanje. Gade l ankò anvan ou konfime l.",
+  confirmLater: "👌 Pa gen prese! Mwen pa konfime l: rezèvasyon ou toujou la. Lè ou pare, ekri *FINALIZE KÒMAND MWEN*.",
+  confirmed: (number, total) => `✅ *KÒMAND OU KONFIME!* 🎉\n\nKòmand ou Nº ${number}, pou ${total}, deja ap prepare.`,
+  sendPlace: (link, known) => known
+    ? `📍 *KOTE OU YE*\n\nNou deja gen yon kote pou ou. Si w ap resevwa l yon lòt kote, voye nouvo a isit la:\n\n👉 ${link}`
+    : `📍 *KI KOTE OU PRAL RESEVWA L?*\n\nVoye kote a ban nou ak lyen sa a:\n\n👉 ${link}\n\n⏰ Ou pa la kounye a? Kenbe mesaj sa a epi voye l lè ou rive, anvan kòmand ou soti. Ou ka make kote a sou kat la tou.`,
+  confirmFailed: "😔 *MWEN POKO KA KONFIME L*\n\nRezèvasyon ou toujou la. Ekri *FINALIZE KÒMAND MWEN* nan yon ti moman, m ap eseye ankò.",
+  confirmBlocked: "😔 *MWEN PA KA KONFIME KÒMAND OU*\n\nMwen deja avize yon reprezantan pou l gade sa avè w.",
   detail: ({ number, units, total }, lines) =>
     `Men sa ou gen nan rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}. 📋${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou, di m sa.`,
   nothing: "Kounye a ou pa gen anyen ki rezève 👀. Voye foto atik ou renmen an ak kantite a, epi n ap kòmanse.",
@@ -298,6 +317,8 @@ export const asksMore = (text: string) => /¿Quieres? ver más\?|Èske ou vle w�
 export const asksCancelAll = (text: string) => /CANCELO TODO TU APARTADO\?|ANILE TOUT REZÈVASYON OU\?/.test(text);
 export const assistantTexts = (language: Language) => language === "ht" ? ht : es;
 export type { DataField };
+/** Le preguntó si confirma su apartado. */
+export const asksConfirm = (text: string) => /CONFIRMAS TU PEDIDO\?|KONFIME KÒMAND OU\?/.test(text);
 /** Le preguntó si está seguro de quitar algo que ya tiene apartado. */
 export const asksRemove = (text: string) => /QUE TE QUITO ESTO\?|OU VLE M RETIRE SA\?/.test(text);
 /** Le preguntó cuál de varios artículos quiere retirar, o cuántas unidades. */

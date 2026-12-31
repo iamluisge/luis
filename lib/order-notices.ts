@@ -24,8 +24,8 @@ async function invoiceFiles(receipt: Receipt): Promise<EmailFile[]> {
   }
 }
 
-/** Envía las pre-facturas y las facturas pendientes. "client" usa la clave de servicio. */
-export async function sendOrderNotices(client: SupabaseClient) {
+/** Envía las pre-facturas y las facturas pendientes. "client" usa la clave de servicio. "askedPlace": el pedido al que Winky ya le mandó el enlace de la ubicación. */
+export async function sendOrderNotices(client: SupabaseClient, askedPlace?: string) {
   const byWhatsApp = hasWhaticket();
   const byEmail = hasEmail();
   if (!byWhatsApp && !byEmail) return { sent: 0, failed: 0 };
@@ -69,7 +69,7 @@ export async function sendOrderNotices(client: SupabaseClient) {
       // Con cambios nunca se dice solo «confirmamos», aunque la primera pre-factura no le haya llegado.
       const kind = changes.length + prices.length > 0 || notice.kind === "invoiced" ? "changed" : notice.kind;
       const summary = isInvoice ? invoiceSummary(receipt) : noticeSummary(kind, receipt, changes, prices);
-      const text = isInvoice ? invoiceText(name, receipt, placed.public_token) : noticeText(kind, name, receipt, changes, placed.public_token, prices);
+      const text = isInvoice ? invoiceText(name, receipt, placed.public_token) : noticeText(kind, name, notice.order_id === askedPlace ? { ...receipt, located: undefined } : receipt, changes, placed.public_token, prices);
       if (byWhatsApp && phone && !notice.whatsapp_at) {
         const failure = await sendReceipt({ phone, name, body: text, variables: [name, summary, receiptLink(placed.public_token)] }, receipt, { campaign: isInvoice ? "Facturas" : "Prefacturas", template: "order", urgent: true });
         if (!failure) update.whatsapp_at = new Date().toISOString();

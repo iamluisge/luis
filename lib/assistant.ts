@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { winBackMark } from "@/lib/win-back";
-import { asksCancelAll, asksChange, asksHowMany, asksMore, asksRemove, asksWhichOf, assistantTexts, creoleGreeting, dataFields, dataMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
+import { asksCancelAll, asksChange, asksConfirm, asksHowMany, asksMore, asksRemove, asksWhichOf, assistantTexts, creoleGreeting, dataFields, dataMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
@@ -13,8 +13,9 @@ import { samePhoto } from "@/lib/same-photo";
 import { lowStockLimit } from "@/lib/limits";
 import { askAboutPhotos } from "@/lib/openai";
 import { itemName, money, reservedDays, reservedUntil } from "@/lib/orders";
-import { receiptLink, type Receipt } from "@/lib/receipt";
+import { type Receipt } from "@/lib/receipt";
 import { mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
+import { getSupabaseClient } from "@/lib/supabase-server";
 import { answerFromSystem, readSignup } from "@/lib/winky-desk";
 
 /** Solo en el servidor. Winky, el asistente digital de WhatsApp: reconoce la foto que manda el cliente y le aparta el producto. */
@@ -506,6 +507,8 @@ const justNo = (text: string) => /^[^\p{L}\p{N}]*(no+|nop|non)(?!\p{L})[^\p{L}\p
 const nothingElse = (text: string) => justNo(text) && /(?<!\p{L})(nada|m[aá]s|as[ií]|bien|anyen)(?!\p{L})/iu.test(text);
 /** «Retirar», sin decir cuál. */
 const justRemove = (text: string) => /^[^\p{L}\p{N}]*((s[ií]|quiero|deseo|mwen|vle|retir(ar|o|a)|retire|quit(ar|o|a)|sacar|algun[oa]s?|algo|un[oa]|youn|m[aá]s|wi)(?!\p{L})[^\p{L}\p{N}]*)+$/iu.test(text.trim()) && /(retir|quit|sacar)/i.test(text);
+/** «Todavía no», «luego», «ahora no»: no es que lo cancele. */
+const notYet = (text: string) => /^(?:(?:no|pero|ahora|si) )*(?:todavia(?: no)?|aun no|ahora no|luego|despues|mas tarde|manana|poko|pita)(?: (?:lo|te|confirmo|aviso|gracias|no|digo|le|mejor))*$/.test(plainWords(text).join(" "));
 /** El pedido se compara sin tildes, mayúsculas ni signos. */
 const sameWords = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -518,7 +521,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   loaded?: Message[];
   /** Ya se esperó a que mandara las demás fotos. */
   settled?: boolean;
-}): Promise<{ handled: string | null; items: Item[]; log: LogEntry[]; data: Chat["data_state"] }> {
+}): Promise<{ handled: string | null; items: Item[]; log: LogEntry[]; data: Chat["data_state"]; confirmed?: string }> {
   const log: LogEntry[] = [];
   let messages: Message[] = [];
   /** Los nombres de los artículos y sus opciones, que no se pueden cambiar. */
@@ -587,7 +590,9 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     }
   };
   const say = (body: string) => send([{ body }]);
-  const quiet = (handled: string | null, items: Item[] = [], data = chat.data_state) => ({ handled, items: [...items.filter((item) => !item.order), ...(order ? [order] : [])], log, data });
+  /** El pedido que acaba de confirmar: su pre-factura sale al terminar de responderle. */
+  let confirmed: string | undefined;
+  const quiet = (handled: string | null, items: Item[] = [], data = chat.data_state) => ({ handled, items: [...items.filter((item) => !item.order), ...(order ? [order] : [])], log, data, confirmed });
   const page = loaded ?? (await whaticket<{ messages: Message[] }>(`/tickets/${ticketId}/messages`)).messages;
   // Con varias fotos, los 20 últimos mensajes pueden no llegar a lo que pidió el cliente.
   const first = page.length >= 20 ? page.reduce((one, other) => one.createdAt < other.createdAt ? one : other) : null;
@@ -729,10 +734,62 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       { body: texts.nextSteps(true), exact: true, alone: true },
     ];
   };
+  /** Le enseña la factura y le pregunta si lo confirma. */
+  const askToConfirm = (placed: Order, language: Language): Outgoing[] => {
+    const texts = assistantTexts(language);
+    const total = money(Number(placed.total));
+    return [
+      { body: texts.finalize({ number: placed.number, units: placed.units, total, shipping: null }), exact: true, ...receiptPictures(client, placed.public_token) },
+      { body: texts.askConfirm(total), exact: true, alone: true },
+    ];
+  };
+  /** Dijo que sí: se confirma aquí mismo y se le manda el enlace de la ubicación. "question": lo que se le preguntó, con el total que vio. */
+  const confirmOrder = async (question: string, language: Language): Promise<Outgoing[]> => {
+    const texts = assistantTexts(language);
+    const placed = await openOrder(client, phone);
+    if (!placed) return [{ body: texts.nothing, exact: true }];
+    const again = async () => {
+      const now = await openOrder(client, phone);
+      return [{ body: texts.totalChanged, exact: true }, ...(now ? askToConfirm(now, language) : [])];
+    };
+    if (!question.includes(`*${money(Number(placed.total))}*`)) return again();
+    // Con la clave pública, igual que cuando lo confirma en la página: su enlace es el permiso.
+    const visitor = getSupabaseClient();
+    const { data: result, error } = visitor ? await visitor.rpc("confirm_receipt", { p_token: placed.public_token, p_total: Number(placed.total) }) : { data: null, error: new Error("Falta la clave pública.") };
+    if (error) {
+      console.error("Winky no pudo confirmar el pedido.", error);
+      log.push({ phone, kind: "seller", order_id: placed.id, detail: "Quiere confirmar su pedido y no pude. Mira su chat." });
+      return [{ body: texts.confirmFailed, exact: true }];
+    }
+    if (result === "changed") return again();
+    if (result !== "confirmed") {
+      log.push({ phone, kind: "seller", order_id: placed.id, detail: result === "blocked" ? "Quiere confirmar su pedido, pero le falta un dato o su código está cancelado." : "Quiere confirmar su pedido, pero el apartado ya venció o se cerró." });
+      return [{ body: texts.confirmBlocked, exact: true }];
+    }
+    confirmed = placed.id;
+    log.push({ phone, kind: "asked", order_id: placed.id, detail: "Confirmó su pedido. Le mandé el enlace para enviar su ubicación." });
+    const receipt = await rpc<Receipt | null>(client, "order_receipt", { p_token: placed.public_token }).catch((cause) => { console.error("Winky no pudo leer el pedido confirmado.", cause); return null; });
+    return [
+      { body: texts.confirmed(placed.number, money(Number(receipt?.total ?? placed.total))), exact: true },
+      { body: texts.sendPlace(`${publicSite()}/ubicacion/${placed.public_token}`, receipt?.located === true), exact: true, alone: true },
+    ];
+  };
   /** Lo acaba de confirmar, pero no está registrado: se le piden los datos. */
   let confirmsOrder = false;
   /** Lo que pidió con todas sus letras: cancelar, ver o finalizar. */
   const command = fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) ? null : readCommand(written);
+  // Contesta a «¿confirmas tu pedido?».
+  const earlier = messages.slice(0, messages.indexOf(fresh[0]));
+  const question = earlier.slice(earlier.findLastIndex((message) => !message.fromMe) + 1).map((message) => message.body ?? "").join("\n");
+  if (registered && !sentOrder && asksConfirm(question) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? ""))) {
+    const accepts = justYes(written) || command === "finalize";
+    if (accepts || justNo(written) || notYet(written)) {
+      const language = await readLanguage(apiKey, messages);
+      const texts = assistantTexts(language);
+      await send(accepts ? await confirmOrder(question, language) : [{ body: texts.confirmLater, exact: true }, { body: texts.nextSteps(true), exact: true, alone: true }]);
+      return quiet(last, chat.items);
+    }
+  }
   // Mientras se registra solo se le atiende si cancela o quita algo: lo demás son sus datos.
   const refersToOrder = !handedOver && Boolean(order) && (order!.stage !== "ready" || order!.cancelling || command === "cancel" || /^\W*(quiero |deseo )?(retir|quit)/i.test(written.trim())) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) && (hasWords(written) || justYes(written));
   if (buyer.state !== "blocked" && (sentOrder || refersToOrder)) {
@@ -1511,7 +1568,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     }
   }
 
-  // El enlace solo va cuando pide finalizar. Si queda algo por contestar, primero eso.
+  // La factura y la pregunta de confirmar solo van cuando pide finalizar. Si queda algo por contestar, primero eso.
   if (request.wish === "change") {
     parts.push({ body: texts.change, exact: true });
     log.push({ phone, kind: "seller", detail: "Quiere cambiar o cancelar algo de su apartado." });
@@ -1524,7 +1581,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     // Tampoco se ve a qué foto suya se refiere.
     if (photos.length === 0 && parts.length === 0) parts.push({ body: texts.sendAgain });
   } else if (request.wish === "show") {
-    // Solo quiere verlo: va la foto de la factura, sin el enlace de confirmar.
+    // Solo quiere verlo: va la foto de la factura, sin preguntarle si lo confirma.
     const order = await openOrder(client, phone);
     if (order) {
       const { receipt, photo, pages } = await receiptPicture(client, order.public_token);
@@ -1539,8 +1596,12 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (order) {
       const figures = { number: order.number, units: order.units, total: money(Number(order.total)), shipping: null };
       if (request.wish === "finalize") {
-        parts.push({ body: texts.finalize(figures, receiptLink(order.public_token)), ...receiptPictures(client, order.public_token) });
-        log.push({ phone, kind: "asked", order_id: order.id, detail: "Quiere finalizar su pedido: le mandé la factura para que lo confirme." });
+        // Ya se le había preguntado y lo aceptó con otras palabras: «sí, mándenmelo mañana».
+        if (asksConfirm(lastWords) && !saysNo(written)) parts.push(...await confirmOrder(lastWords, language));
+        else {
+          parts.push(...askToConfirm(order, language));
+          log.push({ phone, kind: "asked", order_id: order.id, detail: "Quiere finalizar su pedido: le mandé la factura y le pregunté si lo confirma." });
+        }
       } else {
         // Un apartado con un abono no vence.
         const until = Number(order.paid) > 0 ? null : new Intl.DateTimeFormat(language === "ht" ? "fr-HT" : "es-DO", { ...(language === "ht" ? { dateStyle: "short" } : { weekday: "long", day: "numeric", month: "long" }), timeZone: "America/Santo_Domingo" }).format(reservedUntil(order.created_at));
@@ -1574,6 +1635,11 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     // Nadie se queda sin respuesta, mande lo que mande.
     const reply = await banter(apiKey, messages, language);
     parts.push(reply ? { body: reply, exact: true } : { body: `${called ? `${anyOf(texts.back)} ` : ""}${anyOf(texts.help)}` });
+  }
+  // Preguntó otra cosa antes de decir si confirma: se le contesta y se le vuelve a preguntar.
+  if (asksConfirm(lastWords) && parts.length > 0 && !steps && !changing && (request.wish === "question" || request.wish === "chat")) {
+    const placed = await openOrder(client, phone);
+    if (placed) parts.push({ body: texts.askConfirm(money(Number(placed.total))), exact: true, alone: true });
   }
   if (parts.length > 0) {
     await send([...parts, ...(steps ? [{ body: assistantTexts(language).nextSteps(steps === "order"), exact: true, alone: true }] : [])]);
@@ -1620,7 +1686,7 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
       chat.items = [...chat.items.filter((item) => !offers.some((offer) => offer.product_id === item.product_id)), ...offers];
       chat.data_state = null;
     }
-    let result: Awaited<ReturnType<typeof answer>> = { handled: null, items: chat.items, log: [], data: chat.data_state };
+    let result: Awaited<ReturnType<typeof answer>> = { handled: null, items: chat.items, log: [], data: chat.data_state, confirmed: undefined };
     try {
       // El aviso puede llegar antes que el mensaje: si todavía no aparece, se vuelve a mirar.
       for (const wait of [0, 0.4, 1.2]) {
@@ -1631,9 +1697,18 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
     } catch (error) {
       console.error("Asistente: no se pudo atender el chat.", error);
       // Sin repetir: puede que ya haya apartado o respondido.
-      result = { handled: new Date().toISOString(), items: [], data: chat.data_state, log: [{ phone, kind: "seller", detail: "Algo falló al atenderlo. Revisa su chat." }] };
+      result = { handled: new Date().toISOString(), items: [], data: chat.data_state, confirmed: undefined, log: [{ phone, kind: "seller", detail: "Algo falló al atenderlo. Revisa su chat." }] };
     }
     await rpc(client, "assistant_finish", { p_ticket: ticketId, p_handled: result.handled, p_items: result.items, p_data_state: result.data, p_log: result.log });
+    // Si falla, la repite la tarea que manda las pre-facturas pendientes.
+    if (result.confirmed) {
+      try {
+        const { sendOrderNotices } = await import("@/lib/order-notices");
+        await sendOrderNotices(client, result.confirmed);
+      } catch (error) {
+        console.error("No se pudo enviar la pre-factura confirmada.", error);
+      }
+    }
     return;
   }
 }
