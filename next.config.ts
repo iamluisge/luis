@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     { source: "/p/:code(\\d{13})", destination: "/admin/despacho?paquete=:code", permanent: false },
     { source: "/:path((?!api/).*)", has: [{ type: "host", value: "winkel.com.do" }], destination: "https://www.winkel.com.do/:path", permanent: false }],
   images: {
+    // Cada foto se guarda con un nombre único y no cambia: una vez achicada, queda lista un mes. Sin esto se achicaba otra vez cada hora.
+    minimumCacheTTL: 2678400,
     remotePatterns: [
       {
         protocol: "https",

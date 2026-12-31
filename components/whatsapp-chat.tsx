@@ -10,6 +10,8 @@ const phone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "");
 type Props = {
   product: { id: string; name: string } | null;
   articles: ChatArticle[];
+  signedIn: boolean;
+  wholesale: boolean;
   onSee: (id: string) => void;
   onPhoto: () => void;
   onAccount: () => void;
@@ -18,7 +20,7 @@ type Props = {
 };
 
 /** La ayuda de la tienda: Winky contesta al momento y, desde su ventana, se pasa a WhatsApp con una persona. */
-export function WhatsAppChat({ product, articles, onSee, onPhoto, onAccount, language, t }: Props) {
+export function WhatsAppChat({ product, articles, signedIn, wholesale, onSee, onPhoto, onAccount, language, t }: Props) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -39,7 +41,7 @@ export function WhatsAppChat({ product, articles, onSee, onPhoto, onAccount, lan
   return (
     <div className="whatsapp-chat">
       {open
-        ? <WinkyChat product={product} articles={articles} phone={phone} onSee={(id) => leaving(() => onSee(id))()} onPhoto={leaving(onPhoto)} onAccount={leaving(onAccount)} onClose={() => { setOpen(false); buttonRef.current?.focus(); }} language={language} t={t} />
+        ? <WinkyChat product={product} articles={articles} phone={phone} signedIn={signedIn} wholesale={wholesale} onSee={(id) => leaving(() => onSee(id))()} onPhoto={leaving(onPhoto)} onAccount={leaving(onAccount)} onClose={() => { setOpen(false); buttonRef.current?.focus(); }} language={language} t={t} />
         : (
           <button ref={buttonRef} className="winky-button" type="button" aria-label={t("Pregúntale a Winky")} onClick={() => setOpen(true)}>
             <span>{t("Pregúntale a Winky")}</span>

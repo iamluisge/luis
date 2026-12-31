@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isLanguage } from "@/lib/greeting";
-import { askWinky, storeFacts, type Article, type StoreFacts, type Turn } from "@/lib/winky-web";
+import { getAccessToken } from "@/lib/supabase-server";
+import { accountFacts, type Account } from "@/lib/winky-desk";
+import { askWinky, storeFacts, type Article, type StoreFacts, type Turn, type Visitor } from "@/lib/winky-web";
 import { sealOf } from "@/lib/winky-speaker";
 import { winkyFlowIsOn } from "@/lib/whaticket";
 
@@ -19,6 +21,23 @@ function readTurns(value: unknown): Turn[] | null {
   return turns as Turn[];
 }
 
+/** Quién pregunta, según su sesión: así Winky no le pide registrarse a quien ya entró. */
+async function whoAsks(client: SupabaseClient, token: string | undefined): Promise<{ visitor: Visitor; prices: Account["prices"] }> {
+  if (!token) return { visitor: { kind: "guest" }, prices: {} };
+  const { data: auth, error: authError } = await client.auth.getUser(token);
+  if (authError || !auth.user) return { visitor: { kind: "guest" }, prices: {} };
+  const unknown = { visitor: { kind: "signed-in" as const }, prices: {} };
+  const { data: buyer, error } = await client.from("customers").select("code, phone").eq("profile_id", auth.user.id).maybeSingle();
+  if (error) console.error("Winky no pudo saber qué cliente pregunta.", error);
+  if (!buyer?.phone) return unknown;
+  const { data, error: accountError } = await client.rpc("assistant_account", { p_phone: buyer.phone });
+  if (accountError) console.error("Winky no pudo leer la cuenta del cliente.", accountError);
+  const account = data as Account | null;
+  if (!account?.customer || account.customer.code !== buyer.code) return unknown;
+  const wholesale = account.customer.active && account.customer.price_type === "wholesale";
+  return { visitor: { kind: "customer", account: accountFacts(account.customer, true), wholesale }, prices: wholesale ? account.prices : {} };
+}
+
 /** Las preguntas de los clientes en la página. No hace falta cuenta: la base de datos pone el tope de cada persona. */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as { turns?: unknown; language?: unknown } | null;
@@ -32,10 +51,11 @@ export async function POST(request: Request) {
 
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const origin = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
-  const [{ data, error }, { data: products, error: productsError }, flowIsOn] = await Promise.all([
+  const [{ data, error }, { data: products, error: productsError }, flowIsOn, { visitor, prices }] = await Promise.all([
     client.rpc("web_question", { p_sender: createHash("sha256").update(origin).digest("hex") }),
     client.from("inventory_products").select("id, name, category, retail_price, inventory_variants(stock)").eq("is_listed", true).order("created_at", { ascending: false }).limit(200),
     winkyFlowIsOn(),
+    whoAsks(client, getAccessToken(request)),
   ]);
   if (error) {
     console.error("Winky no pudo leer los datos de la tienda.", error);
@@ -47,7 +67,8 @@ export async function POST(request: Request) {
   const articles: Article[] = (products ?? []).map((product) => ({
     id: String(product.id), name: String(product.name), category: String(product.category), price: Number(product.retail_price),
     available: product.inventory_variants.some((variant) => Number(variant.stock) > 0),
+    ...(prices[product.id]?.wholesale?.length === 4 ? { tiers: prices[product.id].wholesale!.map(Number) } : {}),
   }));
-  const reply = await askWinky({ apiKey, turns, language: body.language, facts: storeFacts(facts, facts.winky && flowIsOn), articles });
+  const reply = await askWinky({ apiKey, turns, language: body.language, facts: storeFacts(facts, facts.winky && flowIsOn), articles, visitor });
   return reply ? NextResponse.json({ ...reply, spoken: reply.spoken.map((text) => ({ text, seal: sealOf(text, language) })) }) : jsonError("Winky no pudo contestar.", 502);
 }

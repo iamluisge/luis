@@ -96,6 +96,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "¿Cómo trabajan?": ["How do you work?", "Kijan nou travay?"],
   "¿Cuándo llega mi pedido?": ["When will my order arrive?", "Kilè kòmand mwen ap rive?"],
   "¿Cómo compro al por mayor?": ["How do I buy wholesale?", "Kijan pou m achte an gwo?"],
+  "¿Cuál es mi código?": ["What is my code?", "Ki kòd mwen?"],
   "¿Cómo me sale más barato?": ["How can I pay less?", "Kijan pou l koute m mwens?"],
   "¿Cómo puedo pagar?": ["How can I pay?", "Kijan mwen ka peye?"],
   "¿Cómo aparto mercancía?": ["How do I reserve items?", "Kijan pou m rezève machandiz?"],

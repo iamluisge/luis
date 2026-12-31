@@ -968,7 +968,7 @@ export default function Storefront() {
           if (see) cardActions.current.openFromPhoto(product, options[0]?.kind, see);
         }}>
           {productImage
-            ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 50vw, 25vw" priority={false} />
+            ? <Image src={productImage} alt={[product.name, selection.color].filter(Boolean).map((text) => t(text)).join(", ")} fill sizes="(max-width: 760px) 28vw, 25vw" loading={best ? "lazy" : "eager"} />
             : <span className="product-emoji">{product.emoji}</span>}
           {slides.length > 1 && <CardSlides key={slides[0].name} slides={slides} />}
           {photoSearchState === "results" && exactPhotoMatches.includes(product.id)
@@ -1430,6 +1430,8 @@ export default function Storefront() {
       <WhatsAppChat
         product={quickViewProduct}
         articles={availableProducts.map((product) => { const { photo, price } = pickOf(product); return { id: product.id, name: product.name, photo, price }; })}
+        signedIn={signedIn}
+        wholesale={customer?.price_type === "wholesale"}
         onSee={(id) => { const product = availableProducts.find((item) => item.id === id); if (product) showProduct(product); }}
         onPhoto={() => photoInputRef.current?.click()}
         onAccount={openAccount}

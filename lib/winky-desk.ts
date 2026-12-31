@@ -58,7 +58,7 @@ ${Object.entries(zones).map(([province, places]) => `${province}: ${places.join(
   return { kind: (data.kind === "wholesale" || data.kind === "retail" ? data.kind : null) as Kind, data: found, gives: data.gives === true, asks: data.asks === true, wants: data.wants === true, refuses: data.refuses === true };
 }
 
-type Account = {
+export type Account = {
   customer: {
     code: string; name: string; price_type: "wholesale" | "retail" | null; active: boolean; needs_data: boolean; points: number;
     province: string | null; municipality: string | null; sector: string | null; address: string | null;
@@ -67,10 +67,12 @@ type Account = {
   prices: Record<string, { retail: number; wholesale: number[] | null }>;
 };
 
-function accountFacts(customer: Account["customer"]) {
+/** "web": en la página no se mandan comprobantes por el chat. */
+export function accountFacts(customer: Account["customer"], web = false) {
   if (!customer) return "Este cliente NO está registrado todavía. Winky lo registra por aquí mismo, gratis: le pide nombre, apellido, provincia, municipio, sector y dirección.";
+  const proof = web ? "sube el comprobante en Mi cuenta, en esta página, o se lo manda por WhatsApp a una representante" : "manda el comprobante por este mismo chat y una representante lo atiende, o lo sube en su cuenta de la página si compra por ahí";
   const orders = customer.orders.map((order) => `- Pedido N.º ${order.number}: ${orderStatuses[order.status] ?? order.status}, ${order.units} artículos, total ${money(Number(order.total))}${Number(order.paid) > 0 ? `, abonado ${money(Number(order.paid))}` : ""}, hecho el ${shortDate(order.created_at)}${order.delivery_date ? `, entrega prevista ${order.delivery_date}` : ""}`);
-  return `SÍ está registrado${customer.needs_data ? ", pero le faltan datos" : ""}. Nombre: ${customer.name}. Código de cliente: ${customer.code}${customer.active ? "" : " (CANCELADO: no puede comprar ni hacer apartados. La única forma de activarlo es depositar RD$390 y que administración confirme el pago: manda el comprobante por este mismo chat y una representante lo atiende, o lo sube en su cuenta de la página si compra por ahí)"}.
+  return `SÍ está registrado${customer.needs_data ? ", pero le faltan datos" : ""}. Nombre: ${customer.name}. Código de cliente: ${customer.code}${customer.active ? "" : " (CANCELADO: no puede comprar ni hacer apartados. La única forma de activarlo es depositar RD$390 y que administración confirme el pago: ${proof})"}.
 Precios: ${customer.price_type === "wholesale" ? "compra al por mayor siempre, aunque sea un solo artículo" : customer.price_type === "retail" ? "al detalle; desde 6 artículos en un pedido pregunta a una representante por el precio al por mayor" : "todavía no ha hecho su primera compra: si lleva 6 artículos o más, iguales o variados, le sale al por mayor y desde ahí siempre"}.
 Dirección de entrega: ${[customer.address, customer.sector, customer.municipality, customer.province].filter(Boolean).join(", ") || "falta"}.
 Winky puntos: ${customer.points}.

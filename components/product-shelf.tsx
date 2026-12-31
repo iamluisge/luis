@@ -11,7 +11,7 @@ export const ShelfCard = memo(
 /** Cuántas tarjetas salen de una vez; divisible entre 2, 3 y 4 para no dejar filas a medias. */
 const batch = 24;
 
-/** Pone las tarjetas por tandas, antes de que el cliente llegue al final. "view": lo que está mirando; si cambia, empieza otra vez desde arriba. */
+/** Pone las tarjetas por tandas, mucho antes de que el cliente llegue al final, para que sus fotos ya estén cuando baje. "view": lo que está mirando; si cambia, empieza otra vez desde arriba. */
 export default function ProductShelf<Item>({ items, view, className, draw }: { items: Item[]; view: string; className: string; draw: (item: Item) => ReactNode }) {
   const end = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState({ view, count: batch });
@@ -22,7 +22,7 @@ export default function ProductShelf<Item>({ items, view, className, draw }: { i
     if (!more || !end.current) return;
     const watcher = new IntersectionObserver((entries) => {
       if (entries.some(({ isIntersecting }) => isIntersecting)) setShown({ view, count: count + batch });
-    }, { rootMargin: "1400px 0px" });
+    }, { rootMargin: "4000px 0px" });
     watcher.observe(end.current);
     return () => watcher.disconnect();
   }, [count, more, view]);

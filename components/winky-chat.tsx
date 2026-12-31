@@ -6,6 +6,7 @@ import WinkyFigure from "@/components/winky-figure";
 import WinkyName from "@/components/winky-name";
 import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import type { Language, Translate } from "@/lib/i18n";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 function WhatsAppIcon() {
   return (
@@ -19,14 +20,18 @@ type Reply = { answer: string; spoken: { text: string; seal: string }[]; action:
 type Line = { from: "customer" | "winky"; text: string; action?: Reply["action"]; articles?: string[] };
 export type ChatArticle = { id: string; name: string; photo?: string; price: string };
 
-const questions = ["¿Cómo trabajan?", "¿Cuándo llega mi pedido?", "¿Cómo compro al por mayor?", "¿Cómo me sale más barato?", "¿Cómo puedo pagar?", "¿Cómo aparto mercancía?", "¿Cuánto cuesta el envío?"];
+const wholesaleQuestion = "¿Cómo compro al por mayor?";
+const questions = ["¿Cómo trabajan?", "¿Cuándo llega mi pedido?", wholesaleQuestion, "¿Cómo me sale más barato?", "¿Cómo puedo pagar?", "¿Cómo aparto mercancía?", "¿Cuánto cuesta el envío?"];
 
 /** Winky en la página: contesta lo que preguntan siempre. La conversación se queda en este teléfono y se borra al cerrar la página. */
-export default function WinkyChat({ product, articles, phone, onSee, onPhoto, onAccount, onClose, language, t }: {
+export default function WinkyChat({ product, articles, phone, signedIn, wholesale, onSee, onPhoto, onAccount, onClose, language, t }: {
   /** El que está mirando: va en el mensaje a la representante. */
   product: { id: string; name: string } | null;
   articles: ChatArticle[];
   phone?: string;
+  signedIn: boolean;
+  /** Ya compra al por mayor: no se le sugiere preguntar cómo se hace. */
+  wholesale: boolean;
   onSee: (id: string) => void;
   onPhoto: () => void;
   onAccount: () => void;
@@ -63,9 +68,11 @@ export default function WinkyChat({ product, articles, phone, onSee, onPhoto, on
     setBusy(true);
     hush();
     try {
+      // Con su sesión, Winky sabe quién le escribe.
+      const session = (await getSupabaseBrowserClient()?.auth.getSession())?.data.session;
       const response = await fetch("/api/winky", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
         signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ language, turns: next.slice(-10).map(({ from, text: said }) => ({ from, text: said })) }),
       });
@@ -114,7 +121,7 @@ export default function WinkyChat({ product, articles, phone, onSee, onPhoto, on
           </div>
         ))}
         {busy && <p className="is-winky winky-typing" role="status" aria-label={t("Winky está escribiendo")}><i /><i /><i /></p>}
-        {lines.length === 0 && <div className="winky-questions">{questions.map((question) => <button key={question} type="button" onClick={() => void ask(t(question))}>{t(question)}</button>)}</div>}
+        {lines.length === 0 && <div className="winky-questions">{[...(signedIn ? ["¿Cuál es mi código?"] : []), ...questions.filter((question) => !wholesale || question !== wholesaleQuestion)].map((question) => <button key={question} type="button" onClick={() => void ask(t(question))}>{t(question)}</button>)}</div>}
         <div ref={endRef} />
       </div>
       {phone && <a className="winky-whatsapp" href={toWhatsApp()} target="_blank" rel="noreferrer"><WhatsAppIcon /><span><strong>{t("Hablar con una representante")}</strong>{t("Por WhatsApp")}</span></a>}
