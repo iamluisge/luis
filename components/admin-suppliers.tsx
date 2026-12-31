@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -29,7 +30,7 @@ export default function AdminSuppliers() {
     if (!supabase) return;
     const { data, error } = await supabase.from("suppliers").select("id, name, phone, is_active").is("deleted_at", null).order("name");
     if (error) {
-      console.error("No se pudieron cargar los suplidores.", error);
+      reportBackground("No se pudieron cargar los suplidores.", error);
       setErrorMessage("No se pudieron cargar los suplidores. Recarga la página.");
       return;
     }

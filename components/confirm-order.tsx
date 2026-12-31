@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { orderErrorText } from "@/lib/order-errors";
@@ -25,7 +26,7 @@ export default function ConfirmOrder({ order, onClose, onDone }: { order: Order;
       if (!active) return;
       const current = data as ServerCart | null;
       if (error) {
-        console.error("No se pudo cargar el apartado.", error);
+        reportBackground("No se pudo cargar el apartado.", error);
         setErrorMessage("No se pudo cargar el pedido. Cierra e inténtalo otra vez.");
       } else if (current?.id !== order.id) {
         setCart(null);

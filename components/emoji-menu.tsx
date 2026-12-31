@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { emojiGroups } from "@/lib/emojis";
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -30,7 +31,7 @@ export default function EmojiMenu({ onPick, isChosen }: { onPick: (emoji: string
 
   function look() {
     setFailed(false);
-    loadNames().then(setNamed, (error: unknown) => { console.error("No se pudo cargar el buscador de emojis.", error); setFailed(true); });
+    loadNames().then(setNamed, (error: unknown) => { reportBackground("No se pudo cargar el buscador de emojis.", error); setFailed(true); });
   }
   return (
     <div className="pub-emoji-menu">

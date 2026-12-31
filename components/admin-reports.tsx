@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { money } from "@/lib/orders";
 import { addDays, dayName, periods, rangeOf, today, type Period } from "@/lib/periods";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -90,7 +91,7 @@ export default function AdminReports() {
     setFailed(false);
     void getSupabaseBrowserClient()!.rpc("sales_report", { p_from: from, p_to: to }).then(({ data, error }) => {
       if (!active) return;
-      if (error) console.error("No se pudo cargar el reporte.", error);
+      if (error) reportBackground("No se pudo cargar el reporte.", error);
       setFailed(Boolean(error));
       if (!error) setLoaded({ from, to, report: data as Report });
     });

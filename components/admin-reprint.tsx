@@ -5,6 +5,7 @@ import { useStaff } from "@/components/admin-shell";
 import { logPrint } from "@/components/order-history";
 import { PackageJob, warmPrinter } from "@/components/print";
 import ReprintCode from "@/components/reprint-code";
+import { reportBackground } from "@/lib/background-error";
 import { customerName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -33,7 +34,7 @@ export default function AdminReprint() {
     const { data, error } = await getSupabaseBrowserClient()!.from("customer_orders").select(orderColumns).eq("number", Number(number)).maybeSingle<Order>();
     setBusy(false);
     if (error) {
-      console.error("No se pudo buscar el pedido.", error);
+      reportBackground("No se pudo buscar el pedido.", error);
       return setErrorMessage("No se pudo buscar el pedido. Inténtalo otra vez.");
     }
     if (!data) return setErrorMessage(`No hay un pedido empacado con el número ${number}.`);

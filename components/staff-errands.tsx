@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { clock } from "@/lib/attendance";
 import { staffRoleNames, type StaffRole } from "@/lib/staff";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -20,7 +21,7 @@ export default function StaffErrands() {
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("admin_errands");
     if (error) {
-      console.error("No se pudo cargar quién está fuera de la computadora.", error);
+      reportBackground("No se pudo cargar quién está fuera de la computadora.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261229150000_staff_errands.sql." : "No se pudo cargar. Recarga la página.");
     }
     setPeople(data as Person[]);

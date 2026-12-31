@@ -7,6 +7,7 @@ import { useStaff } from "@/components/admin-shell";
 import PayDialog, { type PayOrder } from "@/components/pay-dialog";
 import PayrollBoard, { PaidWith, PayCuts, type PayContact } from "@/components/payroll-board";
 import StaffDebts, { type StaffDebt } from "@/components/staff-debts";
+import { reportBackground } from "@/lib/background-error";
 import { clockField, dayStates, faultsText, hoursText, marksText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, dayMarks, type DayMark, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { money, shortDate } from "@/lib/orders";
@@ -55,16 +56,16 @@ export default function AdminPayroll() {
     const [{ data, error }, owed, reports] = await Promise.all([supabase.rpc("admin_payroll", { p_starts: starts }), supabase.rpc("admin_staff_debts", { p_starts: starts }), supabase.rpc("admin_pay_reports", { p_starts: starts })]);
     if (request !== lastRequest.current) return;
     if (error) {
-      console.error("No se pudo cargar la nómina.", error);
+      reportBackground("No se pudo cargar la nómina.", error);
       return setErrorMessage(needsDatabase(error) ? missingDatabase : "No se pudo cargar la nómina. Recarga la página.");
     }
     // Sin las deudas, "A pagar" saldría sin el abono descontado: se avisa.
     if (owed.error) {
-      console.error("No se pudieron cargar las deudas de los empleados.", owed.error);
+      reportBackground("No se pudieron cargar las deudas de los empleados.", owed.error);
       setErrorMessage(needsDatabase(owed.error) ? "Falta un paso: ejecuta en Supabase el código de deudas de empleados." : "No se pudieron cargar las deudas de los empleados. Recarga la página antes de pagar.");
     }
     setDebts(owed.error ? null : { starts, list: owed.data as StaffDebt[] });
-    if (reports.error) console.error("No se pudo saber a quién se le envió su reporte.", reports.error);
+    if (reports.error) reportBackground("No se pudo saber a quién se le envió su reporte.", reports.error);
     if (reports.error && needsDatabase(reports.error)) setErrorMessage("Falta un paso: ejecuta en Supabase el código de reportes de pago para poder pagar y enviar los desgloses.");
     setContacts(reports.error ? null : { starts, list: reports.data as PayContact[] });
     setPayroll(data as Payroll);
@@ -251,12 +252,12 @@ export default function AdminPayroll() {
     if (!supabase || !person) return;
     if (person.remote_days?.includes(next.day)) {
       const { data, error } = await supabase.rpc("remote_day_signature", { p_account: person.id, p_day: next.day });
-      if (error) console.error("No se pudo cargar la firma de ese día.", error);
+      if (error) reportBackground("No se pudo cargar la firma de ese día.", error);
       else setSignature(data as string | null);
       return;
     }
     const { data, error } = await supabase.rpc("admin_attendance_photos", { p_account: person.id, p_day: next.day });
-    if (error) console.error("No se pudieron cargar las fotos de ese día.", error);
+    if (error) reportBackground("No se pudieron cargar las fotos de ese día.", error);
     else setPhotos(data as Photos | null);
   }
 

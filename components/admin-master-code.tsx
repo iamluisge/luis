@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { NumberBarcode } from "@/components/barcode";
 import { BarcodeLabel, PrintJob } from "@/components/print";
+import { reportBackground } from "@/lib/background-error";
 import { masterCodeMissing } from "@/lib/master-code";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -28,7 +29,7 @@ export default function AdminMasterCode() {
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("owner_master_code");
     if (error) {
-      console.error("No se pudo cargar el código máster.", error);
+      reportBackground("No se pudo cargar el código máster.", error);
       return setErrorMessage(error.code === "PGRST202" ? masterCodeMissing : "No se pudo cargar el código máster. Recarga la página.");
     }
     setSecret(data as typeof secret);

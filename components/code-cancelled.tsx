@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
 import WinkyStage from "@/components/winky-stage";
+import { reportBackground } from "@/lib/background-error";
 import { chosenLanguage } from "@/lib/language";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { arrivalMs } from "@/lib/winky-arrivals";
@@ -27,7 +28,7 @@ export default function CodeCancelled({ status, customer, customerId, code, reas
   useEffect(() => {
     let active = true;
     void getSupabaseBrowserClient()!.rpc("pending_code_deposits").then(({ data, error }) => {
-      if (error) console.error("No se pudo saber si ya depositó.", error);
+      if (error) reportBackground("No se pudo saber si ya depositó.", error);
       else if (active) setPaid((data as string[]).includes(customerId));
     });
     return () => { active = false; };

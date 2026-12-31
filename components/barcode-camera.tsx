@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { prepareBarcodeReader } from "@/lib/barcode-reader";
 
 const cameraErrors: Record<string, string> = {
@@ -61,7 +62,7 @@ export default function BarcodeCamera({ onCode, result, onClose, hint = "Apunta 
     read().catch((error: unknown) => {
       stream?.getTracks().forEach((track) => track.stop());
       if (!active) return;
-      console.error("No se pudo leer con la cámara.", error);
+      reportBackground("No se pudo leer con la cámara.", error);
       const name = error instanceof DOMException ? error.name : "";
       setProblem(cameraErrors[name] ?? (error instanceof Error && error.message.includes("lector") ? error.message : "No se pudo abrir la cámara. Inténtalo otra vez o usa el lector."));
     });

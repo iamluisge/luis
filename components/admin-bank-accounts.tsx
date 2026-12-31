@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { bankAccountColumns, type BankAccount } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -20,7 +21,7 @@ export default function AdminBankAccounts() {
     if (!supabase) return;
     const { data, error } = await supabase.from("bank_accounts").select(bankAccountColumns).order("created_at").returns<BankAccount[]>();
     if (error) {
-      console.error("No se pudieron cargar las cuentas.", error);
+      reportBackground("No se pudieron cargar las cuentas.", error);
       setErrorMessage("No se pudieron cargar las cuentas. Recarga la página.");
     } else setAccounts(data);
   }, [supabase]);

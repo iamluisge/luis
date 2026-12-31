@@ -7,6 +7,7 @@ import { DeliveryExpenseList, NewDeliveryExpense, type DeliveryExpense } from "@
 import { DeliveryDepositList, NewDeliveryDeposit, type DeliveryDeposit } from "@/components/delivery-deposits";
 import ProofPhoto from "@/components/proof-photo";
 import RevokeCollection, { loadRevoked, type Revoked } from "@/components/revoke-collection";
+import { reportBackground } from "@/lib/background-error";
 import { attemptText, type Attempt } from "@/lib/deliveries";
 import { invoiceName, money, shortDate } from "@/lib/orders";
 import type { ReturnRequest } from "@/lib/returns";
@@ -81,7 +82,7 @@ export default function AdminSettlements() {
     if (!isAdmin || !supabase) return;
     void supabase.from("profiles").select("id, full_name").eq("role", "delivery").order("full_name").then(({ data, error }) => {
       if (error) {
-        console.error("No se pudieron cargar los delivery.", error);
+        reportBackground("No se pudieron cargar los delivery.", error);
         setErrorMessage("No se pudieron cargar los delivery. Recarga la página.");
       }
       setDrivers(data ?? []);
@@ -92,7 +93,7 @@ export default function AdminSettlements() {
   const loadToReview = useCallback(async () => {
     if (!supabase || !isAdmin) return;
     const { data, error } = await supabase.rpc("delivery_expenses_to_review");
-    if (error) console.error("No se pudieron cargar los recibos por revisar.", error);
+    if (error) reportBackground("No se pudieron cargar los recibos por revisar.", error);
     else setToReview(data as DeliveryExpense[]);
   }, [isAdmin, supabase]);
   useEffect(() => { void loadToReview(); }, [loadToReview]);
@@ -103,7 +104,7 @@ export default function AdminSettlements() {
     const [{ data, error }, unexplained] = await Promise.all([supabase.rpc("delivery_report", { p_driver: driver || null }), loadRevoked(driver)]);
     if (request !== lastRequest.current) return;
     if (error) {
-      console.error("No se pudo cargar el cuadre.", error);
+      reportBackground("No se pudo cargar el cuadre.", error);
       setErrorMessage("No se pudo cargar el cuadre. Recarga la página.");
     } else {
       setReport(data as Report);

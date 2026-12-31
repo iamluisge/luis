@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState, type ReactNode } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type VariantPhotos = {
@@ -27,7 +28,7 @@ export default function ItemPhoto({ variantId, paths, name, onClose, children }:
       .select("color, design, inventory_products(inventory_variant_images(color, storage_path, sort_order))")
       .eq("id", variantId!).single<VariantPhotos>();
     if (error) {
-      console.error("No se pudo cargar la foto del artículo.", error);
+      reportBackground("No se pudo cargar la foto del artículo.", error);
       setFailed(true);
       return;
     }

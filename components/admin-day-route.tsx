@@ -68,7 +68,7 @@ export default function AdminDayRoute() {
     if (!isAdmin || !supabase) return;
     void supabase.from("profiles").select("id, full_name").eq("role", "delivery").order("full_name").then(({ data, error }) => {
       if (error) {
-        console.error("No se pudieron cargar los delivery.", error);
+        reportBackground("No se pudieron cargar los delivery.", error);
         setErrorMessage("No se pudieron cargar los delivery. Recarga la página.");
       }
       setDrivers(data ?? []);
@@ -187,7 +187,7 @@ export default function AdminDayRoute() {
       const results = await response.json() as { display_name: string; lat: string; lon: string }[];
       setFound(results.map((result) => ({ name: result.display_name, lat: Number(result.lat), lng: Number(result.lon) })));
     } catch (error) {
-      console.error("No se pudo buscar el punto de partida.", error);
+      reportBackground("No se pudo buscar el punto de partida.", error);
       setStartError("No se pudo buscar ese lugar. Toca el mapa para marcarlo.");
     } finally {
       setBusy(false);

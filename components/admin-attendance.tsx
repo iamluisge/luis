@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import AttendanceToday from "@/components/attendance-today";
 import IdleList from "@/components/idle-list";
 import StaffErrands from "@/components/staff-errands";
+import { reportBackground } from "@/lib/background-error";
 import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type StoreNetwork } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { shortDate } from "@/lib/orders";
@@ -41,7 +42,7 @@ export default function AdminAttendance() {
     ]);
     const error = own.error ?? all?.error ?? allowed?.error;
     if (error) {
-      console.error("No se pudo cargar la asistencia.", error);
+      reportBackground("No se pudo cargar la asistencia.", error);
       return setErrorMessage(needsDatabase(error) ? missingDatabase : "No se pudo cargar la asistencia. Recarga la página.");
     }
     setHere(device);

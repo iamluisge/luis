@@ -6,6 +6,7 @@ import { barcodeBars } from "@/components/barcode";
 import ItemPhoto from "@/components/item-photo";
 import { PrintJob, ProductLabel } from "@/components/print";
 import Thumb from "@/components/thumb";
+import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; product_id: string; color: string; design: string; size: string; stock: number; barcode: string; inventory_products: { name: string; inventory_variant_images: { color: string; storage_path: string; sort_order: number }[] } };
@@ -100,7 +101,7 @@ export default function AdminBarcodes() {
       const { data, error } = await query.order("product_id").order("color").order("design").order("size").limit(mostVariants).returns<Variant[]>();
       if (!active) return;
       if (error) {
-        console.error("No se pudieron cargar los códigos de barra.", error);
+        reportBackground("No se pudieron cargar los códigos de barra.", error);
         setErrorMessage("No se pudieron cargar los códigos. Recarga la página.");
         return;
       }

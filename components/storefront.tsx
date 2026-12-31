@@ -17,6 +17,7 @@ import ProductShelf, { ShelfCard } from "@/components/product-shelf";
 import { CategoryTiles, Diagonal, HomeBanner, PromoBar } from "@/components/store-home";
 import StoreFooter from "@/components/store-footer";
 import StoreMenu from "@/components/store-menu";
+import { reportBackground } from "@/lib/background-error";
 import { bannerOf, isGender, storeSections, type StoreSection } from "@/lib/store-sections";
 import { useRatings } from "@/lib/reviews";
 import RemoveButton from "@/components/remove-button";
@@ -575,7 +576,7 @@ export default function Storefront() {
   }, [accountCode, closeStore, codeCancelled]);
   const loadStockAlerts = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_stock_alerts");
-    if (error) console.error("No se pudieron cargar los avisos de disponibilidad.", error);
+    if (error) reportBackground("No se pudieron cargar los avisos de disponibilidad.", error);
     else setStockAlerts(data as StockAlert[]);
   }, []);
   useEffect(() => {
@@ -589,7 +590,7 @@ export default function Storefront() {
     if (!accountCode) return;
     let active = true;
     void getSupabaseBrowserClient()!.rpc("my_orders").then(({ data, error }) => {
-      if (error) console.error("No se pudo saber si el cliente ya compró.", error);
+      if (error) reportBackground("No se pudo saber si el cliente ya compró.", error);
       else if (active) setHasOrdered((data as { status: string }[]).some((order) => order.status !== "cancelled" && order.status !== "voided"));
     });
     return () => { active = false; };

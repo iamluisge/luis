@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { clock, hoursText } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -18,7 +19,7 @@ export default function IdleList({ isOwner, remote = false }: { isOwner: boolean
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_idle_list");
     if (error) {
-      console.error("No se pudo cargar el tiempo sin actividad.", error);
+      reportBackground("No se pudo cargar el tiempo sin actividad.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261228220000_idle_watch.sql." : "No se pudo cargar. Recarga la página.");
     }
     setRows(data as Idle[]);

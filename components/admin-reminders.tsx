@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import NoticeCard from "@/components/notice-card";
 import InactiveCustomers from "@/components/inactive-customers";
 import WinBack from "@/components/win-back";
+import { reportBackground } from "@/lib/background-error";
 import { daysText } from "@/lib/calendar";
 import { formatPhone } from "@/lib/dominican-republic";
 import { clockTime, daysSince, money, reservedDays, shortDate } from "@/lib/orders";
@@ -119,7 +120,7 @@ export default function AdminReminders() {
 
   const load = useCallback(async () => {
     const [lists] = await Promise.all([
-      loadReminders().catch((error: unknown) => { console.error("No se pudieron cargar los clientes por avisar.", error); return null; }),
+      loadReminders().catch((error: unknown) => { reportBackground("No se pudieron cargar los clientes por avisar.", error); return null; }),
       getSupabaseBrowserClient()!.rpc("whatsapp_queue_state").then(({ data, error }) => {
         if (error) console.warn("No se pudo ver cómo va el envío por WhatsApp.", error);
         else setQueue(data as Queue);

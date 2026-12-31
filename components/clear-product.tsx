@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { money, orderStatuses, statusColors, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -62,7 +63,7 @@ export default function ClearProduct({ product, scanned, reasons, onClose, onCha
     // Ya se eligió otra parte: esto es de la anterior.
     if (mine !== turn.current) return;
     if (error) {
-      console.error("No se pudo saber quién tiene este producto.", error);
+      reportBackground("No se pudo saber quién tiene este producto.", error);
       return setErrorMessage(error.code === "PGRST202" ? missingStep : "No se pudo saber qué clientes lo tienen. Ciérralo e inténtalo otra vez.");
     }
     setHolders(data as Holders);

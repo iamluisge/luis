@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import type { Translate } from "@/lib/i18n";
 import { bankAccountColumns, type BankAccount } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -14,7 +15,7 @@ export default function BankAccounts({ amount, t }: { amount?: string; t: Transl
   useEffect(() => {
     let active = true;
     void getSupabaseBrowserClient()?.from("bank_accounts").select(bankAccountColumns).eq("is_active", true).order("created_at").returns<BankAccount[]>().then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las cuentas bancarias.", error);
+      if (error) reportBackground("No se pudieron cargar las cuentas bancarias.", error);
       if (!active) return;
       setFailed(Boolean(error) || data?.length === 0);
       setAccounts(data ?? []);

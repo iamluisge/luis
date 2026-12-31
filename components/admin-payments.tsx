@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import { CodeDepositList, type CodeDeposit } from "@/components/code-deposits";
 import { DeliveryDepositList, type DeliveryDeposit } from "@/components/delivery-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { dueOf, money, orderStatuses, shortDate, type OrderStatus } from "@/lib/orders";
 import type { VoucherReading } from "@/lib/payments";
@@ -75,16 +76,16 @@ export default function AdminPayments() {
     ]);
     if (!isCurrent()) return;
     if (error) {
-      console.error("No se pudieron cargar los pagos.", error);
+      reportBackground("No se pudieron cargar los pagos.", error);
       return setErrorMessage("No se pudieron cargar los pagos. Recarga la página.");
     }
     setErrorMessage("");
     if (tab === "credits") setCredits(data as Credit[]);
     else {
       setPayments(data as typeof payments);
-      if (slips?.error) console.error("No se pudieron cargar los depósitos de los delivery.", slips.error);
+      if (slips?.error) reportBackground("No se pudieron cargar los depósitos de los delivery.", slips.error);
       setDeposits(!slips || slips.error ? [] : slips.data as DeliveryDeposit[]);
-      if (paidCodes?.error) console.error("No se pudieron cargar los depósitos para activar códigos.", paidCodes.error);
+      if (paidCodes?.error) reportBackground("No se pudieron cargar los depósitos para activar códigos.", paidCodes.error);
       setCodes(!paidCodes || paidCodes.error ? [] : paidCodes.data as CodeDeposit[]);
     }
   }, [isAdmin, limit, search, source, tab]);

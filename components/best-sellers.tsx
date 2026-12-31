@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { money } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -13,7 +14,7 @@ export default function BestSellers() {
   useEffect(() => {
     let active = true;
     void getSupabaseBrowserClient()!.rpc("staff_best_sellers").then(({ data, error }) => {
-      if (error) console.error("No se pudo cargar lo más vendido.", error);
+      if (error) reportBackground("No se pudo cargar lo más vendido.", error);
       if (!active) return;
       setFailed(Boolean(error));
       setProducts(data as BestSeller[] | null);

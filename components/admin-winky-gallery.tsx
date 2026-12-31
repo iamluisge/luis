@@ -6,6 +6,7 @@ import { arrive, bark, fetchVoice, useWinkyVoice } from "@/components/use-winky-
 import WinkyFigure from "@/components/winky-figure";
 import WinkyRunner from "@/components/winky-runner";
 import WinkyStage from "@/components/winky-stage";
+import { reportBackground } from "@/lib/background-error";
 import { currentDayPart, firstNameOf, greetingOf, welcomesOf } from "@/lib/greeting";
 import type { Language } from "@/lib/i18n";
 import { emptyCartLines } from "@/lib/winky-cart";
@@ -41,7 +42,7 @@ export default function AdminWinkyGallery() {
   useEffect(() => {
     if (!isOwner) return;
     void getSupabaseBrowserClient()!.rpc("winky_off").then(({ data, error }) => {
-      if (error) { console.error("No se pudo saber qué animaciones están desactivadas.", error); return setErrorMessage("No se pudo saber qué animaciones están desactivadas. Recarga la página."); }
+      if (error) { reportBackground("No se pudo saber qué animaciones están desactivadas.", error); return setErrorMessage("No se pudo saber qué animaciones están desactivadas. Recarga la página."); }
       saveOff(data as string[]);
       setOff(data as string[]);
     });

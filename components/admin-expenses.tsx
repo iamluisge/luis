@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { longDay } from "@/lib/calendar";
 import { money } from "@/lib/orders";
 import { dayName, monthBefore, periods, rangeOf, today, type Period } from "@/lib/periods";
@@ -88,7 +89,7 @@ export default function AdminExpenses() {
     ]);
     if (request !== lastRequest.current) return;
     if (current.error) {
-      console.error("No se pudieron cargar los gastos.", current.error);
+      reportBackground("No se pudieron cargar los gastos.", current.error);
       setFailure(current.error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el código de gastos y ganancias." : "No se pudieron cargar los gastos. Recarga la página.");
       return;
     }

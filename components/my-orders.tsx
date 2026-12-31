@@ -6,6 +6,7 @@ import BankAccounts from "@/components/bank-accounts";
 import { VoucherField } from "@/components/delivery-fields";
 import MyPoints from "@/components/my-points";
 import ReturnForm from "@/components/return-form";
+import { reportBackground } from "@/lib/background-error";
 import { longDay } from "@/lib/calendar";
 import type { Translate } from "@/lib/i18n";
 import { dueOf, invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
@@ -64,7 +65,7 @@ function useMyOrders(visible = true) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_orders");
-    if (error) console.error("No se pudieron cargar los pedidos del cliente.", error);
+    if (error) reportBackground("No se pudieron cargar los pedidos del cliente.", error);
     setFailed(Boolean(error));
     if (!error) setOrders(data as MyOrder[]);
   }, []);
@@ -140,14 +141,14 @@ export default function MyOrders({ t }: { t: Translate }) {
   const [requested, setRequested] = useState<number | null>(null);
   const loadExtras = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_order_extras");
-    if (error) console.error("No se pudieron cargar los cambios del cliente.", error);
+    if (error) reportBackground("No se pudieron cargar los cambios del cliente.", error);
     else setExtras(data as Extras | null);
   }, []);
   useEffect(() => { void loadExtras(); }, [loadExtras]);
   const [credit, setCredit] = useState(0);
   useEffect(() => {
     void getSupabaseBrowserClient()!.rpc("my_credit").then(({ data, error }) => {
-      if (error) console.error("No se pudo cargar el saldo a favor.", error);
+      if (error) reportBackground("No se pudo cargar el saldo a favor.", error);
       else setCredit(Number(data));
     });
   }, []);

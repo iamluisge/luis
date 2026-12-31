@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import { reportBackground } from "@/lib/background-error";
 import { canReadFaces, forgetFace, hasFace, saveFace } from "@/lib/device-face";
 import type { Translate } from "@/lib/i18n";
 import { isMyPassword, setRememberSession } from "@/lib/supabase-browser";
@@ -29,7 +30,7 @@ export default function FaceAccess({ email, t }: { email: string; t: Translate }
       if (await isMyPassword(email, password)) setStep("camera");
       else setErrorMessage("La contraseña no es correcta.");
     } catch (error) {
-      console.error("No se pudo comprobar la contraseña.", error);
+      reportBackground("No se pudo comprobar la contraseña.", error);
       setErrorMessage("No se pudo activar. Inténtalo otra vez.");
     }
     setPassword("");

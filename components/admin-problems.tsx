@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -49,7 +50,7 @@ export default function AdminProblems() {
     const query = getSupabaseBrowserClient()!.from("problem_reports").select("id, number, body, contact, customer_name, page, device, created_at, resolved_at, resolved_by_name");
     const { data, error } = await (showResolved ? query.not("resolved_at", "is", null) : query.is("resolved_at", null)).order("number", { ascending: false }).limit(200).returns<Problem[]>();
     if (error) {
-      console.error("No se pudieron cargar los reportes.", error);
+      reportBackground("No se pudieron cargar los reportes.", error);
       setErrorMessage("No se pudieron cargar los reportes. Recarga la página.");
     } else setProblems(data);
   }, [showResolved]);

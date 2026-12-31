@@ -8,6 +8,7 @@ import AssignOrders from "@/components/assign-orders";
 import BarcodeCamera from "@/components/barcode-camera";
 import ProofPhoto from "@/components/proof-photo";
 import SignaturePad from "@/components/signature-pad";
+import { reportBackground } from "@/lib/background-error";
 import { codeOf } from "@/lib/barcode-reader";
 import { beep } from "@/lib/beep";
 import { orderStatuses, shortDate, type OrderStatus } from "@/lib/orders";
@@ -62,7 +63,7 @@ export default function AdminDispatch() {
     if (!supabase) return;
     const { data, error } = await supabase.rpc("dispatch_drivers");
     if (error) {
-      console.error("No se pudieron cargar los delivery.", error);
+      reportBackground("No se pudieron cargar los delivery.", error);
       setErrorMessage("No se pudieron cargar los delivery. Recarga la página.");
     } else setDrivers(data as Driver[]);
   }, [supabase]);
@@ -73,7 +74,7 @@ export default function AdminDispatch() {
     const { data, error } = await supabase.rpc("dispatch_report", { p_driver: driver });
     if (request !== lastRequest.current) return;
     if (error) {
-      console.error("No se pudieron cargar los pedidos del delivery.", error);
+      reportBackground("No se pudieron cargar los pedidos del delivery.", error);
       setErrorMessage("No se pudieron cargar los pedidos. Recarga la página.");
     } else setReport(data as Report);
   }, [driver, supabase]);

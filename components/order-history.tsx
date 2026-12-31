@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { groupHistory, historyTime, type HistoryEntry, type HistoryGroup } from "@/lib/order-history";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -14,7 +15,7 @@ export default function OrderHistory({ order, onClose }: { order: { id: string; 
     void getSupabaseBrowserClient()!.rpc("order_history", { p_order: order.id }).then(({ data, error }) => {
       if (!active) return;
       if (error) {
-        console.error("No se pudo cargar el historial del pedido.", error);
+        reportBackground("No se pudo cargar el historial del pedido.", error);
         return setErrorMessage(error.code === "PGRST202" ? "Falta activar el historial en la base de datos." : "No se pudo cargar el historial. Inténtalo otra vez.");
       }
       setGroups(groupHistory(data as HistoryEntry[]));

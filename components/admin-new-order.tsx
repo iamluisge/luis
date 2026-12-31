@@ -16,6 +16,7 @@ import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import ProductHolders, { heldStatuses, holderColumns, stateOfHolder, type Holder } from "@/components/product-holders";
 import RemoveButton from "@/components/remove-button";
 import Thumb from "@/components/thumb";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { orderCharges, promotionPercent, rateFor, useDeliveryRates } from "@/lib/charges";
@@ -125,7 +126,7 @@ export default function AdminNewOrder() {
         .select(customerColumns)
         .ilike("search_text", like(query)).order("first_name").limit(12).returns<Customer[]>();
       if (!active) return;
-      if (error) console.error("No se pudieron buscar los clientes.", error);
+      if (error) reportBackground("No se pudieron buscar los clientes.", error);
       setErrorMessage(error ? "No se pudieron buscar los clientes. Inténtalo otra vez." : "");
       setCustomers(data ?? []);
       // Con el código cancelado, la alerta sale sola. Un número corto puede ser el principio de otro: espera a que deje de escribir.
@@ -150,8 +151,8 @@ export default function AdminNewOrder() {
         supabase.rpc("product_marks"),
       ]);
       if (!active) return;
-      if (error) console.error("No se pudieron buscar los productos.", error);
-      if (marksError) console.error("No se pudo saber qué está reservado.", marksError);
+      if (error) reportBackground("No se pudieron buscar los productos.", error);
+      if (marksError) reportBackground("No se pudo saber qué está reservado.", marksError);
       setReserved(new Set((marks as { reserved: string[] } | null)?.reserved));
       setHot(new Set((marks as { hot: string[] } | null)?.hot));
       setProducts(scanned ? scanned.ids.flatMap((id) => data?.find((product) => product.id === id) ?? []) : data ?? []);
@@ -165,7 +166,7 @@ export default function AdminNewOrder() {
     if (!supabase || !productIds) return;
     let active = true;
     void supabase.from("inventory_variant_images").select("product_id, color, storage_path, sort_order").in("product_id", productIds.split(",")).returns<Photo[]>().then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las fotos.", error);
+      if (error) reportBackground("No se pudieron cargar las fotos.", error);
       else if (active) setPhotos(data);
     });
     return () => { active = false; };
@@ -280,7 +281,7 @@ export default function AdminNewOrder() {
     const { data, error } = await supabase.from("customer_order_items").select(holderColumns)
       .in("variant_id", product.inventory_variants.map((variant) => variant.id)).in("customer_orders.status", heldStatuses).returns<Holder[]>();
     if (error) {
-      console.error("No se pudo saber quién tiene el producto.", error);
+      reportBackground("No se pudo saber quién tiene el producto.", error);
       setErrorMessage("No se pudo cargar quién tiene apartado este producto.");
     }
     setHolders(data ?? []);

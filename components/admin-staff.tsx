@@ -6,6 +6,7 @@ import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { tenDigits, WhatsappCode } from "@/components/staff-whatsapp";
+import { reportBackground } from "@/lib/background-error";
 import { prepareFaceReader } from "@/lib/face-reader";
 import { hoursText, missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -91,13 +92,13 @@ export default function AdminStaff() {
     setWhatsapps(Object.fromEntries(phones.map((person) => [person.id, person.whatsapp])));
     setUnconfirmed(phones.filter(({ confirmed }) => confirmed === false).map(({ id }) => id));
     if (error) {
-      console.error("No se pudieron cargar las cuentas.", error);
+      reportBackground("No se pudieron cargar las cuentas.", error);
       setErrorMessage("No se pudieron cargar las cuentas. Recarga la página.");
       return;
     }
     setAccounts(data as Account[]);
     if (pay.error) {
-      console.error("No se pudieron cargar los sueldos.", pay.error);
+      reportBackground("No se pudieron cargar los sueldos.", pay.error);
       setErrorMessage(needsDatabase(pay.error) ? missingDatabase : "No se pudieron cargar los sueldos. Recarga la página.");
     }
     setFiles(pay.error ? null : pay.data as Files);

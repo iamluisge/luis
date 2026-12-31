@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import SearchPicker from "@/components/search-picker";
+import { reportBackground } from "@/lib/background-error";
 import { weekdays, weekOrder, type DeliveryDay } from "@/lib/calendar";
 import { provinces, zones } from "@/lib/dominican-republic";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -61,7 +62,7 @@ export default function AdminRoutes() {
       supabase.from("delivery_days").select("province, sector, weekday"),
     ]);
     if (error || areaError || rateError || confirmError || dayError) {
-      console.error("No se pudieron cargar las rutas.", error ?? areaError ?? rateError ?? confirmError ?? dayError);
+      reportBackground("No se pudieron cargar las rutas.", error ?? areaError ?? rateError ?? confirmError ?? dayError);
       setMessage("No se pudieron cargar las rutas. Recarga la página.");
       return;
     }

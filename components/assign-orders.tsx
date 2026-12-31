@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Candidate = { id: string; number: number; packages: number; customer: string; place: string | null; route: string; driver: string | null };
@@ -18,7 +19,7 @@ export default function AssignOrders({ driver, name, onAssigned }: { driver: str
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("orders_to_assign", { p_driver: driver });
     if (error) {
-      console.error("No se pudieron cargar los pedidos por asignar.", error);
+      reportBackground("No se pudieron cargar los pedidos por asignar.", error);
       return setErrorMessage("No se pudieron cargar los pedidos por asignar. Recarga la página.");
     }
     const answer = data as { orders: Candidate[]; returned: number };

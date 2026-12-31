@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { productLimit } from "@/lib/limits";
 import { orderErrorText } from "@/lib/order-errors";
@@ -40,7 +41,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
   useEffect(() => {
     let active = true;
     void getSupabaseBrowserClient()?.from("inventory_variants").select("id, stock").in("id", order.customer_order_items.map((item) => item.variant_id)).then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las existencias.", error);
+      if (error) reportBackground("No se pudieron cargar las existencias.", error);
       else if (active) setLines((current) => current.map((line) => ({ ...line, max: roomOf(line.before, data.find((variant) => variant.id === line.variant_id)?.stock ?? 0) })));
     });
     return () => { active = false; };
@@ -57,7 +58,7 @@ export default function EditOrder({ order, onClose, onSaved }: { order: Order; o
       const { data, error } = await (scanned ? query.in("product_id", scanned.ids) : /^\d{8,}$/.test(text) ? query.eq("barcode", text) : query.ilike("inventory_products.name", `%${text.replace(/[%_\\]/g, "\\$&")}%`)).returns<Found[]>();
       if (!active) return;
       if (error) {
-        console.error("No se pudo buscar el artículo.", error);
+        reportBackground("No se pudo buscar el artículo.", error);
         setErrorMessage("No se pudo buscar. Inténtalo otra vez.");
       } else if (scanned) {
         // El de la foto va primero y, dentro de él, su color o diseño.

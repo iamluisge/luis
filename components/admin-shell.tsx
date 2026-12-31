@@ -196,7 +196,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       const { data, error } = await client.auth.getSession();
       if (!active) return;
       if (error) {
-        console.error("No se pudo recuperar la sesión del sistema interno.", error);
+        reportBackground("No se pudo recuperar la sesión del sistema interno.", error);
         setStatus("unavailable");
         return;
       }
@@ -218,7 +218,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       ]);
       if (!active) return;
       if (profileError) {
-        console.error("No se pudo comprobar el rol del sistema interno.", profileError);
+        reportBackground("No se pudo comprobar el rol del sistema interno.", profileError);
         if (!saved) setStatus("unavailable");
         return;
       }

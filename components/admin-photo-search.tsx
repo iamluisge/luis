@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { reportBackground } from "@/lib/background-error";
 import { offerColumns, offerNames, offerOf, type OfferKind, type WholesaleOffers } from "@/lib/offers";
 import { money } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -49,16 +50,16 @@ export default function AdminPhotoSearch() {
       staff.role === "admin" ? supabase.from("inventory_product_costs").select("product_id, cost_price, suppliers(name)").in("product_id", found.ids).returns<Bought[]>() : null,
     ]);
     if (current !== turn.current) return;
-    if (costs?.error) console.error("No se pudieron cargar el costo y el suplidor.", costs.error);
+    if (costs?.error) reportBackground("No se pudieron cargar el costo y el suplidor.", costs.error);
     else if (costs) setBought(Object.fromEntries(costs.data!.map((item) => [item.product_id, item])));
-    if (pricesError) console.error("No se pudieron cargar los precios al por mayor.", pricesError);
+    if (pricesError) reportBackground("No se pudieron cargar los precios al por mayor.", pricesError);
     else {
       const { prices: tiers, offers } = prices as { prices: Record<string, number[]>; offers?: WholesaleOffers };
       setWholesale(tiers);
       setWholesaleOffers(offers ?? {});
     }
     if (error) {
-      console.error("No se pudieron cargar los productos de la foto.", error);
+      reportBackground("No se pudieron cargar los productos de la foto.", error);
       return setErrorMessage("No se pudieron cargar los productos. Inténtalo otra vez.");
     }
     // Primero lo que ya se puede vender y lo que queda; lo que está por completar va al final.

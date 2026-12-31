@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import CountryFlag from "@/components/country-flag";
+import { reportBackground } from "@/lib/background-error";
 import { regionCodes, regions, type Language } from "@/lib/i18n";
 import { chooseRegion, useLanguage, useRegion } from "@/lib/language";
 import { translatorFor, type Dictionary } from "@/lib/panel-translate";
@@ -80,7 +81,7 @@ export function PanelTranslation() {
         for (const [node, { from, to }] of texts) if (node.data === to) node.data = from;
         for (const [element, names] of named) for (const [name, { from, to }] of names) if (element.getAttribute(name) === to) element.setAttribute(name, from);
       };
-    }).catch((error: unknown) => console.error("No se pudo cargar el idioma del panel.", error));
+    }).catch((error: unknown) => reportBackground("No se pudo cargar el idioma del panel.", error));
     return () => { active = false; stop(); };
   }, [language]);
 

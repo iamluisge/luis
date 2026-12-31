@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
 import Thumb from "@/components/thumb";
+import { reportBackground } from "@/lib/background-error";
 import { changeText, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -50,7 +51,7 @@ export default function OrderReceipt({ token }: { token: string }) {
       if (result === "confirmed" || result === "changed") {
         // Con el pedido finalizado cambian el estado, el saldo y la fecha de entrega.
         const { data, error } = await getSupabaseBrowserClient()!.rpc("order_receipt", { p_token: token });
-        if (error) console.error("No se pudo volver a cargar la pre-factura.", error);
+        if (error) reportBackground("No se pudo volver a cargar la pre-factura.", error);
         if (data) setReceipt(data as Receipt);
         else if (result === "confirmed") setReceipt({ ...seen, status: "confirmed" });
         if (result === "changed") setErrorMessage("El total de tu pedido cambió. Revísalo otra vez y, si todo está bien, confírmalo.");

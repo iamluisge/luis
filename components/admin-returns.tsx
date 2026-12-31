@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import ReturnForm from "@/components/return-form";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { formatPhone } from "@/lib/dominican-republic";
 import { invoiceName, itemName, shortDate } from "@/lib/orders";
@@ -80,7 +81,7 @@ function useReturns(customerId?: string) {
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("list_returns", { p_customer: customerId ?? null });
-    if (error) console.error("No se pudieron cargar los cambios.", error);
+    if (error) reportBackground("No se pudieron cargar los cambios.", error);
     else setRequests(data as ReturnRequest[]);
     setFailed(Boolean(error));
   }, [customerId]);

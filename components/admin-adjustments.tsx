@@ -7,6 +7,7 @@ import AdjustRow, { type AdjustItem } from "@/components/adjust-row";
 import BarcodeCamera from "@/components/barcode-camera";
 import ClearProduct, { type ClearableProduct } from "@/components/clear-product";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -47,14 +48,14 @@ export default function AdminAdjustments() {
       setItems(result.products.flatMap((product) => product.inventory_variants.map((variant) => ({ id: variant.id, productId: product.id, name: product.name, option: optionOf(variant), barcode: variant.barcode, stock: variant.stock, photo: photoOf(product, variant) })))
         .sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true }) || first.option.localeCompare(second.option, "es", { numeric: true })));
     } catch (error) {
-      console.error("No se pudo cargar el inventario.", error);
+      reportBackground("No se pudo cargar el inventario.", error);
       setErrorMessage("No se pudo cargar el inventario. Recarga la página.");
     }
   }, []);
   const loadPast = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("admin_stock_adjustments");
     if (error) {
-      console.error("No se pudieron cargar los ajustes.", error);
+      reportBackground("No se pudieron cargar los ajustes.", error);
       return setErrorMessage(error.code === "PGRST202" ? missingStep : "No se pudieron cargar los ajustes hechos. Recarga la página.");
     }
     setPast(data as Adjustment[]);

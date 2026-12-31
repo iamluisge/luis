@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import NoticeCard from "@/components/notice-card";
+import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
 import { inactiveText } from "@/lib/reminders";
@@ -21,7 +22,7 @@ export default function InactiveCustomers() {
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("inactive_status");
     if (error) {
-      console.error("No se pudieron cargar los clientes sin comprar.", error);
+      reportBackground("No se pudieron cargar los clientes sin comprar.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261226350000_points_and_coupons.sql." : "No se pudieron cargar los clientes sin comprar.");
     }
     setStatus(data as Status);

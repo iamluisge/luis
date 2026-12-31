@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Purchase = {
@@ -39,7 +40,7 @@ export default function AdminPurchaseHistory() {
       .limit(limit)
       .returns<Purchase[]>();
     if (error) {
-      console.error("No se pudo cargar el historial de compras.", error);
+      reportBackground("No se pudo cargar el historial de compras.", error);
       setErrorMessage("No se pudo cargar el historial. Recarga la página.");
       return;
     }

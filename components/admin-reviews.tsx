@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { Stars } from "@/components/stars";
+import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -22,7 +23,7 @@ export default function AdminReviews() {
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("staff_reviews");
     if (error) {
-      console.error("No se pudieron cargar las opiniones.", error);
+      reportBackground("No se pudieron cargar las opiniones.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el código de las opiniones." : "No se pudieron cargar las opiniones. Recarga la página.");
     }
     setErrorMessage("");

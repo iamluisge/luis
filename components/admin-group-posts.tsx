@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import EmojiMenu from "@/components/emoji-menu";
 import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { canPost, defaultEmojis, groupOffer, maxGroups, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, type FoundGroup, type GroupKey, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
@@ -93,7 +94,7 @@ export default function AdminGroupPosts() {
   const loadState = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("group_posts_state");
     if (error) {
-      console.error("No se pudo saber cómo va la publicación.", error);
+      reportBackground("No se pudo saber cómo va la publicación.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261230080000_group_posts.sql." : "No se pudo saber cómo va la publicación. Recarga la página.");
     }
     setState(data as State);
@@ -107,7 +108,7 @@ export default function AdminGroupPosts() {
     void loadState();
     const client = getSupabaseBrowserClient()!;
     void Promise.all([client.rpc("product_marks"), client.rpc("idle_products")]).then(([labels, idle]) => {
-      if (labels.error || idle.error) console.error("No se pudo saber qué mercancía se vende más o menos.", labels.error ?? idle.error);
+      if (labels.error || idle.error) reportBackground("No se pudo saber qué mercancía se vende más o menos.", labels.error ?? idle.error);
       if (active) setMarks({ hot: labels.data?.hot ?? [], low: labels.data?.low ?? [], idle: idle.data ?? [] });
     });
     let timer = 0;

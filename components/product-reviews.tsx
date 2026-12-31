@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Stars, StarPicker } from "@/components/stars";
+import { reportBackground } from "@/lib/background-error";
 import type { Translate } from "@/lib/i18n";
 import { shortDate } from "@/lib/orders";
 import { reviewsChanged, type MyReview, type Rating, type Review } from "@/lib/reviews";
@@ -45,7 +46,7 @@ function useMyReviews(enabled: boolean) {
   const [mine, setMine] = useState<MyReview[]>([]);
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("my_reviews");
-    if (error) console.error("No se pudieron cargar tus opiniones.", error);
+    if (error) reportBackground("No se pudieron cargar tus opiniones.", error);
     else setMine(data as MyReview[]);
   }, []);
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function ProductReviews({ productId, rating, signedIn, t }: { pro
   useEffect(() => {
     let active = true;
     const load = () => void getSupabaseBrowserClient()?.rpc("reviews_of", { p_product: productId }).then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las opiniones.", error);
+      if (error) reportBackground("No se pudieron cargar las opiniones.", error);
       else if (active) setReviews(data as Review[]);
     });
     setReviews(null);

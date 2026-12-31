@@ -3,6 +3,7 @@
 import { useState } from "react";
 import RemoveButton from "@/components/remove-button";
 import VoucherCheck from "@/components/voucher-check";
+import { reportBackground } from "@/lib/background-error";
 import { uploadVoucher, voucherErrorText, type CheckedVoucher } from "@/lib/payments";
 import { dueOf, money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -30,7 +31,7 @@ export default function OrderDeposits({ order, canEdit, onChanged }: { order: { 
     const { data, error } = await supabase.from("customer_order_deposits").select("id, amount, method, created_at, created_by_name")
       .eq("order_id", order.id).is("removed_at", null).order("created_at").returns<Deposit[]>();
     if (error) {
-      console.error("No se pudieron cargar los abonos.", error);
+      reportBackground("No se pudieron cargar los abonos.", error);
       setErrorMessage("No se pudieron cargar los abonos. Cierra y ábrelo otra vez.");
     } else setDeposits(data);
   }

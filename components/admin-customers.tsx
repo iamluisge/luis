@@ -6,6 +6,7 @@ import { reactivationDeposit } from "@/components/code-cancelled";
 import { SendCodeDeposit } from "@/components/code-deposits";
 import CompleteData from "@/components/complete-data";
 import CustomerFields from "@/components/customer-fields";
+import { reportBackground } from "@/lib/background-error";
 import { customerPhone, emptyCustomer, formatPhone, type CustomerForm } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
 import { keep, recall } from "@/lib/panel-memory";
@@ -92,18 +93,18 @@ export default function AdminCustomers() {
     const { data, error, count } = await clientQuery.order("created_at", { ascending: false }).order("code", { ascending: false }).limit(limit);
     if (request !== lastRequest.current) return;
     if (error) {
-      console.error("No se pudieron cargar los clientes.", error);
+      reportBackground("No se pudieron cargar los clientes.", error);
       setErrorMessage("No se pudieron cargar los clientes. Recarga la página.");
       return;
     }
     setCustomers(data as unknown as Customer[]);
     setTotal(count ?? data.length);
     void supabase.rpc("customer_web_emails", { p_customers: (data as unknown as Customer[]).map(({ id }) => id) }).then(({ data: found, error: emailError }) => {
-      if (emailError) console.error("No se pudieron cargar los correos de los clientes.", emailError);
+      if (emailError) reportBackground("No se pudieron cargar los correos de los clientes.", emailError);
       else setWebEmails((current) => ({ ...current, ...found as Record<string, string> }));
     });
     void supabase.rpc("pending_code_deposits").then(({ data: paid, error: paidError }) => {
-      if (paidError) console.error("No se pudieron cargar los depósitos de los códigos.", paidError);
+      if (paidError) reportBackground("No se pudieron cargar los depósitos de los códigos.", paidError);
       else if (request === lastRequest.current) setPaidCodes(paid as string[]);
     });
     if (!query && !onlyIncomplete && limit === pageSize) {

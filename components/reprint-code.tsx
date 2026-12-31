@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import MasterCodeField from "@/components/master-code-field";
+import { reportBackground } from "@/lib/background-error";
 import { masterCodeErrors, reprintCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import type { Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -21,7 +22,7 @@ export default function ReprintCode({ orders, onClose, onAllowed }: { orders: Or
     if (!error && data === "ok") return onAllowed();
     setCode("");
     if (!error) return setErrorMessage(masterCodeErrors[data as Exclude<MasterCodeResult, "ok">]);
-    console.error("No se pudo comprobar el código máster.", error);
+    reportBackground("No se pudo comprobar el código máster.", error);
     setErrorMessage(error.code === "PGRST202" ? reprintCodeMissing : error.message.includes("WRONG_STATUS") ? "Ese pedido ya cambió de estado." : "No se pudo comprobar el código. Inténtalo otra vez.");
   }
 

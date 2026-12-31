@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import PhotoScan from "@/components/photo-scan";
+import { reportBackground } from "@/lib/background-error";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -38,7 +39,7 @@ export default function PhotoLookup({ onFound, sellable = false, disabled = fals
       notify.current({ ids: result.productIds, exactIds: result.exactIds ?? [], photo: result.photo ?? null });
     } catch (error) {
       if (turn !== lastSearch.current) return;
-      console.error("No se pudo buscar por foto.", error);
+      reportBackground("No se pudo buscar por foto.", error);
       setErrorMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : "No hay conexión. Inténtalo otra vez.");
     }
     setSearching(false);

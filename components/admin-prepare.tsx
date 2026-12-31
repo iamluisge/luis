@@ -9,6 +9,7 @@ import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import { PackageJob, warmPrinter } from "@/components/print";
 import ReprintCode from "@/components/reprint-code";
+import { reportBackground } from "@/lib/background-error";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
 import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
@@ -72,7 +73,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
     if (!supabase) return;
     const { data, error } = await supabase.from("customer_orders").select(orderColumns).eq("id", id).maybeSingle<Order>();
     if (error || !data) {
-      if (error) console.error("No se pudo cargar el pedido.", error);
+      if (error) reportBackground("No se pudo cargar el pedido.", error);
       setErrorMessage(error ? "No se pudo cargar el pedido. Recarga la página." : "Ese pedido no existe.");
       return;
     }

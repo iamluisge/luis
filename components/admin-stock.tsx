@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BestSellers from "@/components/best-sellers";
 import ItemPhoto from "@/components/item-photo";
+import { reportBackground } from "@/lib/background-error";
 import { lowStockLimit } from "@/lib/limits";
 import { money, shortDate } from "@/lib/orders";
 import type { IdleProduct } from "@/lib/staff-news";
@@ -36,7 +37,7 @@ export default function AdminStock() {
     if (!canUse) return;
     let active = true;
     void getSupabaseBrowserClient()!.rpc("stock_watch").then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las existencias.", error);
+      if (error) reportBackground("No se pudieron cargar las existencias.", error);
       if (!active) return;
       setFailed(Boolean(error));
       if (!error) setStock(data as typeof stock);
@@ -47,7 +48,7 @@ export default function AdminStock() {
     if (!isAdmin) return;
     let active = true;
     void getSupabaseBrowserClient()!.rpc("idle_products").then(({ data, error }) => {
-      if (error) console.error("No se pudo cargar lo que no se vende.", error);
+      if (error) reportBackground("No se pudo cargar lo que no se vende.", error);
       if (!active) return;
       setIdleFailed(Boolean(error));
       if (!error) setIdle(data as IdleProduct[]);

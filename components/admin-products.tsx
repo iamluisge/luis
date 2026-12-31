@@ -11,6 +11,7 @@ import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGrou
 import ProductEditor from "@/components/product-editor";
 import ProductPrices, { noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
+import { reportBackground } from "@/lib/background-error";
 import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
 import { colorSamples } from "@/lib/colors";
@@ -135,7 +136,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       }
       const { data, error } = await supabase.auth.getSession();
       if (error) {
-        console.error("No se pudo recuperar la sesión del inventario.", error);
+        reportBackground("No se pudo recuperar la sesión del inventario.", error);
         if (active) setStatus("unavailable");
         return;
       }
@@ -156,7 +157,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         .eq("id", data.session.user.id)
         .maybeSingle();
       if (profileError) {
-        console.error("No se pudo comprobar el acceso al inventario.", profileError);
+        reportBackground("No se pudo comprobar el acceso al inventario.", profileError);
         if (active) setStatus("unavailable");
         return;
       }
@@ -170,7 +171,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       const { data: supplierRows, error: suppliersError } = await suppliersLoading;
       if (!active) return;
       if (suppliersError) {
-        console.error("No se pudieron cargar los suplidores.", suppliersError);
+        reportBackground("No se pudieron cargar los suplidores.", suppliersError);
         setErrorMessage("No se pudieron cargar los suplidores. Recarga la página.");
       } else {
         setSuppliers(supplierRows);
@@ -179,7 +180,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       const response = await productsLoading.catch(() => null);
       const result: unknown = await response?.json().catch(() => null);
       if (!response?.ok || !isRecord(result) || !Array.isArray(result.products)) {
-        console.error("No se pudo cargar el inventario.", result);
+        reportBackground("No se pudo cargar el inventario.", result);
         if (active) setErrorMessage(
           isRecord(result) && typeof result.error === "string"
             ? result.error
@@ -236,7 +237,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   /** Si un producto ya guardado usa estas fotos. Sin poder saberlo (null), no se borran: sobrar no hace daño, faltar sí. */
   async function photosInUse(paths: string[]): Promise<boolean | null> {
     const { data, error } = await supabase!.from("inventory_variant_images").select("id").in("storage_path", paths).limit(1);
-    if (error) console.error("No se pudo comprobar si las fotos ya están en uso.", error);
+    if (error) reportBackground("No se pudo comprobar si las fotos ya están en uso.", error);
     return error ? null : data.length > 0;
   }
 

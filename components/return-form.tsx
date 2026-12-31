@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { reportBackground } from "@/lib/background-error";
 import type { Translate } from "@/lib/i18n";
 import { invoiceName, itemName, shortDate } from "@/lib/orders";
 import { returnDays, returnKinds, type ReturnableInvoice } from "@/lib/returns";
@@ -34,7 +35,7 @@ export default function ReturnForm({ isCustomer = false, customerId, onSaved, t 
     setBusy(false);
     const next = data as ReturnableInvoice | null;
     if (error) {
-      console.error("No se pudo buscar la factura.", error);
+      reportBackground("No se pudo buscar la factura.", error);
       setErrorMessage(t("No se pudo buscar la factura. Inténtalo otra vez."));
     } else if (!next) setErrorMessage(t(isCustomer ? "No encontramos una factura entregada tuya con ese número." : "No existe una factura entregada con ese número."));
     else if (customerId && next.customer_id !== customerId) setErrorMessage(`Esa factura es de ${next.customer}, no de este cliente.`);

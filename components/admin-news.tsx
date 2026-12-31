@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, useRef } from "react";
 import { useStaff } from "@/components/admin-shell";
 import NewsCenter, { glowOf } from "@/components/news-center";
 import NewsIcon from "@/components/news-icon";
+import { reportBackground } from "@/lib/background-error";
 import { isCreditAlert, lookOf, messageKind, messageKinds } from "@/lib/news-looks";
 import ItemPhoto from "@/components/item-photo";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -38,6 +39,7 @@ export default function AdminNews() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const loadedRef = useRef(false);
   const isAdmin = staff.role === "admin";
 
   const load = useCallback(async () => {
@@ -46,10 +48,13 @@ export default function AdminNews() {
     const { data, error } = await (done ? query.not("done_at", "is", null) : query.is("done_at", null))
       .order("created_at", { ascending: false }).limit(100).returns<Message[]>();
     if (error) {
-      console.error("No se pudieron cargar las novedades.", error);
-      setErrorMessage("No se pudieron cargar las novedades. Recarga la página.");
+      reportBackground("No se pudieron cargar las novedades.", error);
+      // Con los mensajes ya en pantalla no se avisa: se piden otra vez solos.
+      if (!loadedRef.current) setErrorMessage("No se pudieron cargar las novedades. Recarga la página.");
       return;
     }
+    if (!loadedRef.current) setErrorMessage("");
+    loadedRef.current = true;
     const shown = done ? data : data.filter(({ body }) => !isCreditAlert(body));
     setMessages(shown);
     if (!done) setWaiting(shown.length);
@@ -64,7 +69,7 @@ export default function AdminNews() {
   useEffect(() => {
     if (!isAdmin || !supabase) return;
     void supabase.from("profiles").select("id, full_name, role").neq("role", "customer").neq("id", staff.id).order("full_name").returns<typeof employees>().then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar los empleados.", error);
+      if (error) reportBackground("No se pudieron cargar los empleados.", error);
       setEmployees(data ?? []);
     });
   }, [isAdmin, staff.id, supabase]);

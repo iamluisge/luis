@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { reportBackground } from "@/lib/background-error";
 import type { Translate } from "@/lib/i18n";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -26,7 +27,7 @@ export function useProfilePhoto(accountId: string) {
       const { data: files } = await photos.list(accountId);
       if (!active || !files?.some((file) => file.name === "perfil.jpg")) return;
       const { data, error } = await photos.download(`${accountId}/perfil.jpg`);
-      if (error) console.error("No se pudo cargar la foto de perfil.", error);
+      if (error) reportBackground("No se pudo cargar la foto de perfil.", error);
       else if (active) show(data);
     })();
     return () => {

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import ItemPhoto from "@/components/item-photo";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { money, orderStatuses, statusColors, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -40,7 +41,7 @@ export default function AdjustRow({ item, reasons, onClear, onSaved }: { item: A
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("admin_product_holders", { p_product: item.productId, p_variants: [item.id] });
     if (error) {
-      console.error("No se pudo saber quién tiene este artículo.", error);
+      reportBackground("No se pudo saber quién tiene este artículo.", error);
       return setMessage({ text: "No se pudo saber qué clientes lo tienen. Ciérralo e inténtalo otra vez.", failed: true });
     }
     // Lo que ya va con el delivery no está en la tienda: no se cuenta.

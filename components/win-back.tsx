@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import NoticeCard from "@/components/notice-card";
+import { reportBackground } from "@/lib/background-error";
 import { cleanLink, defaultGroupLink, readWinBackList, winBackText } from "@/lib/win-back";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -29,7 +30,7 @@ export default function WinBack() {
   const load = useCallback(async (first = false) => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("win_back_state");
     if (error) {
-      console.error("No se pudo cargar el mensaje a los clientes anteriores.", error);
+      reportBackground("No se pudo cargar el mensaje a los clientes anteriores.", error);
       return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20261228150000_win_back.sql." : "No se pudo cargar. Recarga la página.");
     }
     const next = data as State;

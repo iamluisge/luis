@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { readStaffWhatsapps } from "@/lib/staff-whatsapps";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -68,7 +69,7 @@ export function WhatsappCode({ phone, mine = false, account, onPassed, onStuck }
     const { data, error } = await getSupabaseBrowserClient()!.rpc("confirm_staff_whatsapp", { p_id: open.id, p_code: typed, p_mine: mine });
     setBusy(false);
     if (!error && data === "passed") return onPassed();
-    if (error) console.error("No se pudo comprobar el código de WhatsApp.", error);
+    if (error) reportBackground("No se pudo comprobar el código de WhatsApp.", error);
     setCode("");
     setProblem(error ? "No se pudo comprobar el código. Inténtalo otra vez." : problems[data as string]);
     if (data === "expired") setSent(null);

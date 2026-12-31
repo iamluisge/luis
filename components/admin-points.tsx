@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { couponValue, pointsMoveNames, type Coupon, type PointsMove } from "@/lib/benefits";
 import { stateOfDates } from "@/lib/offers";
 import { money, shortDate } from "@/lib/orders";
@@ -42,7 +43,7 @@ function Coupons() {
   const load = useCallback(async () => {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("admin_coupons");
     if (error) {
-      console.error("No se pudieron cargar los cupones.", error);
+      reportBackground("No se pudieron cargar los cupones.", error);
       return setErrorMessage(error.code === "PGRST202" ? missingFile : "No se pudieron cargar los cupones. Recarga la página.");
     }
     setCoupons(data as Coupon[]);
@@ -131,7 +132,7 @@ function Points() {
     const { data, error } = await getSupabaseBrowserClient()!.rpc("admin_points", { p_search: search });
     if (!isCurrent()) return;
     if (error) {
-      console.error("No se pudieron cargar los puntos.", error);
+      reportBackground("No se pudieron cargar los puntos.", error);
       return setErrorMessage(error.code === "PGRST202" ? missingFile : "No se pudieron cargar los Winky puntos. Recarga la página.");
     }
     setErrorMessage("");

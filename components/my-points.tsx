@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { pointsMoveNames, type PointsMove } from "@/lib/benefits";
 import type { Translate } from "@/lib/i18n";
 import { money, shortDate } from "@/lib/orders";
@@ -11,7 +12,7 @@ export default function MyPoints({ t }: { t: Translate }) {
   const [points, setPoints] = useState<{ balance: number; minimum: number; movements: PointsMove[] } | null>(null);
   useEffect(() => {
     void getSupabaseBrowserClient()!.rpc("my_points").then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar los puntos.", error);
+      if (error) reportBackground("No se pudieron cargar los puntos.", error);
       else setPoints(data as typeof points);
     });
   }, []);

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
+import { reportBackground } from "@/lib/background-error";
 import { forgetAccount, getSavedAccounts, getSupabaseBrowserClient, isMyPassword, saveAccount, setRememberSession, shouldRememberSession, signOutOfDevice, type SavedAccount } from "@/lib/supabase-browser";
 import { askSavedPassword, offerToSavePassword } from "@/lib/browser-passwords";
 import CustomerFields, { AddressFields, Must, type MissingField } from "@/components/customer-fields";
@@ -214,7 +215,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
     let active = true;
     const loadProfile = async (accountId: string) => {
       const { data: codeStatus, error: codeError } = await supabase.rpc("my_code_status");
-      if (codeError) console.error("No se pudo comprobar el código del cliente.", codeError);
+      if (codeError) reportBackground("No se pudo comprobar el código del cliente.", codeError);
       if (codeStatus === "cancelled" || codeStatus === "permanent") {
         if (active) onCancelled();
         return;
@@ -225,7 +226,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         .eq("id", accountId)
         .maybeSingle();
       if (error) {
-        console.error("No se pudo cargar el perfil de Winkel.", error);
+        reportBackground("No se pudo cargar el perfil de Winkel.", error);
         return;
       }
       if (!active) return;
@@ -248,7 +249,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (error) {
-        console.error("No se pudo recuperar la sesión de Winkel.", error);
+        reportBackground("No se pudo recuperar la sesión de Winkel.", error);
         return;
       }
       if (!active) return;
@@ -431,7 +432,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         const wanted = username.trim().toLowerCase();
         if (wanted) {
           const { data: available, error: usernameError } = await supabase.rpc("username_available", { p_username: wanted });
-          if (usernameError) console.error("No se pudo comprobar el usuario.", usernameError);
+          if (usernameError) reportBackground("No se pudo comprobar el usuario.", usernameError);
           if (usernameError || !available) {
             showError(usernameError ? "No se pudo comprobar el usuario. Inténtalo otra vez o déjalo vacío." : usernameErrors[available === null ? "INVALID_USERNAME" : "USERNAME_TAKEN"]);
             return;
@@ -494,7 +495,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         // Con usuario o teléfono: el correo del cliente solo llega si la contraseña es la suya. Si no es de un cliente, es del personal.
         if (email.trim() && !email.includes("@")) {
           const { data: found, error: usernameError } = await supabase.rpc("login_email", { p_username: email, p_password: password });
-          if (usernameError) console.error("No se pudo buscar el usuario.", usernameError);
+          if (usernameError) reportBackground("No se pudo buscar el usuario.", usernameError);
           if (found === "WAIT") {
             showError("Hubo demasiados intentos. Entra con tu correo o espera 15 minutos.");
             return;

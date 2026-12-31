@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import CustomerFields, { Must } from "@/components/customer-fields";
+import { reportBackground } from "@/lib/background-error";
 import { areaCodes, customerPhone, emptyCustomer, formatPhone, zones } from "@/lib/dominican-republic";
 import type { Translate } from "@/lib/i18n";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -161,7 +162,7 @@ export default function EditAccount({ onName, onEmail, onSaved, t }: { onName: (
     void getSupabaseBrowserClient()!.rpc("my_account_data").then(({ data, error }) => {
       if (!active) return;
       if (error || !data) {
-        console.error("No se pudieron cargar los datos de la cuenta.", error);
+        reportBackground("No se pudieron cargar los datos de la cuenta.", error);
         return setProblem("No se pudieron cargar tus datos.");
       }
       const found = data as Saved;

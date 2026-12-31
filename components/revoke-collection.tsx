@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { invoiceName, money } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -9,7 +10,7 @@ export type Revoked = { order_id: string; number: number; reason: string; cash: 
 
 export async function loadRevoked(driver?: string): Promise<Revoked[]> {
   const { data, error } = await getSupabaseBrowserClient()!.rpc("revoked_collections", { p_driver: driver || null });
-  if (error && error.code !== "PGRST202") console.error("No se pudieron cargar las facturas revocadas.", error);
+  if (error && error.code !== "PGRST202") reportBackground("No se pudieron cargar las facturas revocadas.", error);
   return error ? [] : data as Revoked[];
 }
 

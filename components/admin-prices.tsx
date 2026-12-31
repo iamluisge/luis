@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -124,7 +125,7 @@ export default function AdminPrices() {
       setFresh(true);
       keep(staff.id, catalogScreen, result.products);
     } catch (error) {
-      console.error("No se pudo cargar la lista de precios.", error);
+      reportBackground("No se pudo cargar la lista de precios.", error);
       setErrorMessage("No se pudo cargar la lista de precios. Recarga la página.");
     }
   }, [staff.id, supabase]);

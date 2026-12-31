@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BestSellers from "@/components/best-sellers";
+import { reportBackground } from "@/lib/background-error";
 import { lowStockLimit } from "@/lib/limits";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -58,7 +59,7 @@ export default function AdminDashboard() {
         keep(staff.id, catalogScreen, result.products);
         if (active) setInventory(result.products);
       } catch (error) {
-        console.error("No se pudo cargar el resumen del inventario.", error);
+        reportBackground("No se pudo cargar el resumen del inventario.", error);
         if (active) setFailed(true);
       }
     }

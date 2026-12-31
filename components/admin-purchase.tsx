@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import SearchPicker from "@/components/search-picker";
+import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -65,7 +66,7 @@ export default function AdminPurchase() {
       keep(staff.id, catalogScreen, result.products);
       keep(staff.id, "suplidores", supplierRows.data);
     } catch (error) {
-      console.error("No se pudieron cargar los datos para registrar la compra.", error);
+      reportBackground("No se pudieron cargar los datos para registrar la compra.", error);
       setErrorMessage("No se pudieron cargar los productos y suplidores. Recarga la página.");
     }
   }, [staff.id, supabase]);

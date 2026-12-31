@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { reportBackground } from "@/lib/background-error";
 import { money, shortDate } from "@/lib/orders";
 import { bankAccountColumns, voucherBucket, type BankAccount, type CheckedVoucher, type VoucherReading } from "@/lib/payments";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -44,7 +45,7 @@ export default function VoucherCheck({ path, paymentId, expected, saved, readOnl
       else if (active) setUrl(data.signedUrl);
     });
     void supabase.from("bank_accounts").select(bankAccountColumns).returns<BankAccount[]>().then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar las cuentas.", error);
+      if (error) reportBackground("No se pudieron cargar las cuentas.", error);
       else if (active) setAccounts(data);
     });
     if (!wasRead.current) void (async () => {
@@ -59,7 +60,7 @@ export default function VoucherCheck({ path, paymentId, expected, saved, readOnl
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         result = await response.json() as typeof result;
       } catch (error) {
-        console.error("No se pudo leer el comprobante.", error);
+        reportBackground("No se pudo leer el comprobante.", error);
       }
       if (!active) return;
       setHash(result.hash);

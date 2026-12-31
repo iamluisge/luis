@@ -19,6 +19,7 @@ import ItemPhoto from "@/components/item-photo";
 import SendAccount from "@/components/send-account";
 import StatusIcon from "@/components/status-icon";
 import { OrderSlip, PackageJob, PrintJob, warmPrinter } from "@/components/print";
+import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
 import { attemptText } from "@/lib/deliveries";
@@ -145,7 +146,7 @@ export default function AdminOrders() {
     ]);
     if (request !== lastRequest.current) return;
     if (error || countError) {
-      console.error("No se pudieron cargar los pedidos.", error ?? countError);
+      reportBackground("No se pudieron cargar los pedidos.", error ?? countError);
       setErrorMessage("No se pudieron cargar los pedidos. Recarga la página.");
       return;
     }
@@ -163,7 +164,7 @@ export default function AdminOrders() {
   useEffect(() => {
     if (!isAdmin || !supabase) return;
     void supabase.from("profiles").select("id, full_name").eq("role", "delivery").order("full_name").then(({ data, error }) => {
-      if (error) console.error("No se pudieron cargar los delivery.", error);
+      if (error) reportBackground("No se pudieron cargar los delivery.", error);
       setDrivers(data ?? []);
     });
   }, [isAdmin, supabase]);

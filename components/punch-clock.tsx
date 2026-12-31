@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { fetchVoice, useWinkyVoice } from "@/components/use-winky-voice";
+import { reportBackground } from "@/lib/background-error";
 import { clock, dayMarks, hoursText, type DayMark, type StoreNetwork } from "@/lib/attendance";
 import { beep } from "@/lib/beep";
 import { chosenLanguage } from "@/lib/language";
@@ -74,7 +75,7 @@ export default function PunchClock() {
       setOwn(Boolean(account));
       setStatus(account?.remote ? "remote" : !answer.name && !account ? "forbidden" : answer.network === "unset" ? "unset" : answer.network === "other" ? "away" : account && !account.hasFace ? "faceless" : "ready");
     } catch (error) {
-      console.error("No se pudo comprobar este dispositivo.", error);
+      reportBackground("No se pudo comprobar este dispositivo.", error);
       setStatus("unavailable");
     }
   }, []);

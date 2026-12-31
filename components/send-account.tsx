@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
+import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { customerName, itemName, money, type Order } from "@/lib/orders";
 import { receiptDue, receiptLink, type Receipt } from "@/lib/receipt";
@@ -29,7 +30,7 @@ export default function SendAccount({ order, onClose }: { order: Order; onClose:
         return;
       }
       const { data: receipt, error: receiptError } = error ? { data: null, error } : await supabase.rpc("order_receipt", { p_token: order.public_token });
-      if (receiptError) console.error("No se pudo cargar la cuenta.", receiptError);
+      if (receiptError) reportBackground("No se pudo cargar la cuenta.", receiptError);
       if (!active) return;
       if (receiptError) setErrorMessage("No se pudo cargar la cuenta. Cierra e inténtalo otra vez.");
       else setAccount({ cart: cart!, receipt: receipt as Receipt | null });
