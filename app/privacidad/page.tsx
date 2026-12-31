@@ -18,9 +18,9 @@ export default function Page() {
         <li><strong>Tus compras:</strong> pedidos, facturas, pagos, comprobantes que subes, devoluciones, saldo a favor, Winky puntos y opiniones con sus fotos.</li>
         <li><strong>Tu ubicación:</strong> solo si tú la compartes para la entrega. No te seguimos ni la leemos cuando no usas la aplicación.</li>
         <li><strong>Lo que nos escribes:</strong> mensajes de WhatsApp y de la página, reportes de problemas y las fotos que mandas para buscar un artículo.</li>
-        <li><strong>Datos técnicos:</strong> tipo de equipo y navegador cuando reportas un problema, y la dirección de internet, que usamos para la seguridad.</li>
+        <li><strong>Datos técnicos:</strong> tipo de equipo y navegador cuando reportas un problema, y la dirección de internet, que usamos para la seguridad y para saber desde qué país nos visitas.</li>
       </ul>
-      <p>La cámara se usa solo cuando tú la abres. Si activas la entrada con tu rostro, las medidas de tu rostro se quedan en tu equipo y no nos llegan.</p>
+      <p>La cámara se usa solo cuando tú la abres. Si activas la entrada con tu rostro, las medidas de tu rostro se quedan en tu equipo y no nos llegan. El micrófono solo lo usa la administración para dictar: OpenAI convierte la voz en texto y no guardamos la grabación.</p>
 
       <h2>Para qué los usamos</h2>
       <p>Para abrir tu cuenta, preparar y entregar tus pedidos, comprobar tus pagos, atenderte, avisarte de tus pedidos y de ofertas, y evitar fraudes. No vendemos tus datos ni mostramos publicidad de otras empresas.</p>
@@ -38,7 +38,7 @@ export default function Page() {
       <p>La persona que te entrega ve tu nombre, teléfono y dirección. También podemos entregar datos si una autoridad lo exige por ley. Algunos de estos servicios guardan la información fuera de República Dominicana.</p>
 
       <h2>El personal de Winkel</h2>
-      <p>De nuestros empleados guardamos además su asistencia, su sueldo, su firma y, para marcar la entrada en la tienda, la foto y las medidas de su rostro. Eso se usa solo para el trabajo y se borra cuando se elimina su registro.</p>
+      <p>De nuestros empleados guardamos además su cédula, su asistencia, su actividad en el sistema, su sueldo y sus deudas con la tienda, su firma y, para marcar la entrada en la tienda, la foto y las medidas de su rostro. Eso se usa solo para el trabajo y se borra cuando se elimina su registro.</p>
 
       <h2>Cuánto tiempo</h2>
       <p>Mientras tengas tu cuenta. Si pides que la eliminemos, borramos tus datos personales. Las facturas y los pagos se conservan el tiempo que exige la ley, sin usarse para nada más.</p>
