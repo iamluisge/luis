@@ -5,7 +5,7 @@ import "./catalogo.css";
 export const metadata: Metadata = {
   title: "Catálogo",
   robots: { index: false, follow: false },
-  openGraph: { title: "Catálogo de Winkel", description: "Todo lo que hay disponible para apartar. Elige y envíaselo a la vendedora.", images: ["/winkel-insignia.png"] },
+  openGraph: { title: "Catálogo de Winkel", description: "Todo lo que hay disponible para apartar. Elige y envíanos tu pedido.", images: ["/winkel-insignia.png"] },
 };
 
 export default function Page() {

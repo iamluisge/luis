@@ -18,7 +18,7 @@ const linesOf = (text: string) => {
   }
   return lines;
 };
-const lights: Record<CutKind, string> = { absent: "#ff5a72", late: "#ff5a72", lunch: "#ff6bd0", early: "#ffb52e", no_return: "#ff6bd0", no_exit: "#ffb52e", remote: "#5e9bff", short: "#ffb52e", idle: "#c08bff", before: "#a9a7c9", extra: "#2ff08a", adjust: "#a9a7c9" };
+const lights: Record<CutKind, string> = { absent: "#ff5ae1", late: "#ff5ae1", lunch: "#ff6bd0", early: "#ffb52e", no_return: "#ff6bd0", no_exit: "#ffb52e", remote: "#5e9bff", short: "#ffb52e", idle: "#c08bff", before: "#a9a7c9", extra: "#2ff08a", adjust: "#a9a7c9" };
 /** La letra no trae los espacios finos que pone el formato de las horas. */
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
@@ -58,10 +58,10 @@ export async function payReportPhoto(person: PayrollEmployee, payroll: Payroll, 
     <div style={{ height: 296, padding: "32px 38px", display: "flex", flexDirection: "column", justifyContent: "space-between", borderRadius: 42, border: "2px solid #2ff08a", background: "linear-gradient(130deg, #0fa958, #0a6b3a 55%, #06331d)" }}>
       <div style={{ display: "flex", fontSize: 31 }}>{person.paid_at ? "Total pagado" : "Total a cobrar"}</div>
       <div style={{ display: "flex", fontSize: 106, fontWeight: 800, letterSpacing: -3, lineHeight: 1 }}>{plain(money(net))}</div>
-      <div style={{ width: inner - 80, height: 18, display: "flex", borderRadius: 18, overflow: "hidden", background: "#ff5a72" }}><div style={{ width: `${share * 100}%`, height: 18, background: "linear-gradient(90deg, #2ff08a, #d6ffe8)" }} /></div>
+      <div style={{ width: inner - 80, height: 18, display: "flex", borderRadius: 18, overflow: "hidden", background: "#ff5ae1" }}><div style={{ width: `${share * 100}%`, height: 18, background: "linear-gradient(90deg, #2ff08a, #d6ffe8)" }} /></div>
     </div>
   ));
-  add(136, <div style={{ display: "flex", justifyContent: "space-between" }}>{tile("Sueldo", money(salary), "#2f6bff", "#12318c")}{tile("Descuentos", money(person.discount ?? 0), "#e0143a", "#6b0a1f")}{tile("Cuenta pendiente", money(debt?.balance ?? 0), "#d0179a", "#5e0a45")}</div>);
+  add(136, <div style={{ display: "flex", justifyContent: "space-between" }}>{tile("Sueldo", money(salary), "#2f6bff", "#12318c")}{tile("Descuentos", money(person.discount ?? 0), "#db00b3", "#b30092")}{tile("Cuenta pendiente", money(debt?.balance ?? 0), "#d0179a", "#5e0a45")}</div>);
 
   if (cuts.length === 0) add(124, <div style={{ height: 124, padding: "0 34px", display: "flex", alignItems: "center", gap: 24, borderRadius: 32, border: "2px solid #2ff08a88", background: "linear-gradient(120deg, #2ff08a3d, #12101f 80%)" }}><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#2ff08a" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l5 5L20 6" /></svg><div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>No tienes descuentos. ¡Buen trabajo!</div></div>);
   else {
@@ -115,7 +115,7 @@ export async function payReportPhoto(person: PayrollEmployee, payroll: Payroll, 
   const gap = 20;
   const height = Math.ceil(parts.reduce((sum, part) => sum + part.height, 0) + gap * (parts.length - 1) + side * 2);
   const response = new ImageResponse(
-    <div style={{ width, height, padding: side, display: "flex", flexDirection: "column", gap, color: "#fff", fontFamily: "Outfit", fontWeight: 500, backgroundColor: "#0a0814", backgroundImage: "radial-gradient(circle at 0 0, #7a1038 0, transparent 760px), radial-gradient(circle at 1080px 200px, #3b1fa8 0, transparent 820px)" }}>
+    <div style={{ width, height, padding: side, display: "flex", flexDirection: "column", gap, color: "#fff", fontFamily: "Outfit", fontWeight: 500, backgroundColor: "#0a0814", backgroundImage: "radial-gradient(circle at 0 0, #b30092 0, transparent 760px), radial-gradient(circle at 1080px 200px, #3b1fa8 0, transparent 820px)" }}>
       {parts.map(({ height: tall, view }, index) => <div key={index} style={{ width: inner, height: tall, flexShrink: 0, display: "flex", flexDirection: "column" }}>{view}</div>)}
     </div>,
     { width, height, fonts: [{ name: "Outfit", data: medium, weight: 500 }, { name: "Outfit", data: heavy, weight: 800 }] },

@@ -36,4 +36,30 @@ export const catalogMessage = (name: string, link: string) => `¡Hola${name ? `,
 👉 ${link}
 
 📸 Guarda en tu galería las fotos que quieras.
-✅ Elige lo que te guste y toca *Enviar a la vendedora*.`;
+✅ Elige lo que te guste y toca *Enviar mi pedido*.`;
+
+const orderTitle = "PEDIDO DEL CATÁLOGO";
+const oneLine = (text: string) => text.replace(/[*\s]+/g, " ").trim();
+
+/** Lo que el cliente manda por WhatsApp desde el catálogo. Sin emojis: al abrir WhatsApp desde el navegador llegan rotos. Winky lo lee con "readCatalogOrder": si cambia uno, cambia el otro. */
+export const catalogOrderText = (lines: { name: string; option: string; quantity: number; amount: string }[], total: string) =>
+  `*${orderTitle}*\n\n${lines.map(({ name, option, quantity, amount }, index) => `*${index + 1}. ${oneLine(name)}*\n${option ? `${oneLine(option)}\n` : ""}Cantidad: ${quantity} | ${amount}`).join("\n\n")}\n\n*TOTAL AL DETALLE: ${total}*`;
+
+export type CatalogOrderLine = { name: string; option: string; quantity: number };
+/** Los artículos de ese mensaje, o null si no es un pedido del catálogo. Lee también como se escribía antes, por quien dejó la página abierta. */
+export function readCatalogOrder(body: string | null): CatalogOrderLine[] | null {
+  if (!body || !body.includes(orderTitle) && !body.includes("Quiero apartar esto del catálogo:")) return null;
+  const lines: CatalogOrderLine[] = [];
+  for (const row of body.split("\n").map(oneLine)) {
+    const old = row.match(/^(?:\S+ )?(\d{1,3}) × (.+)$/);
+    const start = row.match(/^\d{1,3}\. (.+)$/);
+    const amount = row.match(/^Cantidad: (\d{1,3})(?!\d)/);
+    const last = lines.at(-1);
+    if (old) lines.push({ name: old[2], option: "", quantity: Number(old[1]) });
+    else if (start) lines.push({ name: start[1], option: "", quantity: 0 });
+    else if (amount && last) last.quantity = Number(amount[1]);
+    else if (row && last && !last.option && !/^(RD\$|TOTAL )/i.test(row)) last.option = row;
+  }
+  const read = lines.filter(({ quantity }) => quantity > 0);
+  return read.length > 0 ? read : null;
+}

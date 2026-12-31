@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CatalogItem, CatalogOption } from "@/lib/customer-catalog";
+import { catalogOrderText, type CatalogItem, type CatalogOption } from "@/lib/customer-catalog";
 import { productLimit } from "@/lib/limits";
 import { pesos } from "@/lib/orders";
 import { savePhotos } from "@/lib/save-photos";
@@ -31,10 +31,24 @@ function fitting(items: CatalogItem[], chosen: Chosen) {
   return kept;
 }
 
-/** «Representante» hace que Winky se aparte: el pedido lo atiende una persona. */
-function orderText(lines: Line[], total: number) {
-  const list = lines.map(({ item, option, quantity }) => `▪️ *${quantity} × ${item.name}*${option.name ? `\n     ${option.name}` : ""}\n     ${price(item.price)}${quantity > 1 ? " cada uno" : ""}`);
-  return `Hola, representante 👋 Quiero apartar esto del catálogo:\n\n${list.join("\n")}\n\n*Total al detalle: ${price(total)}*`;
+/** Para mandar el pedido. wa.me abre siempre el WhatsApp normal: a WhatsApp Business hay que llamarlo aparte, y cada teléfono lo hace a su manera. */
+function SendOrder({ text }: { text: string }) {
+  const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  const query = `phone=${storePhone}&text=${encodeURIComponent(text)}`;
+  const normal = `https://wa.me/${storePhone}?text=${encodeURIComponent(text)}`;
+  const isAndroid = /android/i.test(navigator.userAgent);
+  const isApple = /iphone|ipad|ipod/i.test(navigator.userAgent) || /macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  if (!isAndroid && !isApple) return <a className="cat-send" href={normal} target="_blank" rel="noreferrer">Enviar mi pedido por WhatsApp</a>;
+  const business = isApple ? `whatsapp-smb://send?${query}` : `intent://send?${query}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${encodeURIComponent(normal)};end`;
+  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied("done"), (error: unknown) => { console.warn("No se pudo copiar el pedido.", error); setCopied("failed"); });
+  return (
+    <div className="cat-ways">
+      <h3>¿Cuál WhatsApp usas?</h3>
+      <a className="cat-send" href={normal} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="cat-send is-business" href={business}>WhatsApp Business</a>
+      <button className="cat-clear" type="button" onClick={() => void copy()}>{copied === "done" ? "✓ Copiado. Pégalo en el chat de Winkel" : copied === "failed" ? "No se pudo copiar" : "¿No se abrió? Copiar mi pedido"}</button>
+    </div>
+  );
 }
 
 function Stepper({ name, quantity, max, onChange }: { name: string; quantity: number; max: number; onChange: (quantity: number) => void }) {
@@ -159,7 +173,7 @@ export default function CustomerCatalog() {
       <header className="cat-head">
         <Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority />
         <h1>Catálogo disponible</h1>
-        <p>Toca lo que te guste, elige la cantidad y envíaselo a la vendedora.</p>
+        <p>Toca lo que te guste, elige la cantidad y envíanos tu pedido.</p>
       </header>
 
       {items && items.length > 0 && <div className="cat-tools">
@@ -232,15 +246,15 @@ export default function CustomerCatalog() {
               ))}
             </ul>
             <p className="cat-total"><span>Total al detalle</span><strong>{price(total)}</strong></p>
-            {units >= wholesaleMinimum && <p className="cat-about">Llevas {units} artículos: puede salirte al por mayor. La vendedora te confirma el total.</p>}
-            <a className="cat-send" href={`https://wa.me/${storePhone}?text=${encodeURIComponent(orderText(lines, total))}`} target="_blank" rel="noreferrer">Enviar a la vendedora por WhatsApp</a>
-            <p className="cat-about">Se abre WhatsApp con tu lista escrita: solo toca enviar. Queda apartado cuando la vendedora te lo confirme.</p>
+            {units >= wholesaleMinimum && <p className="cat-about">Llevas {units} artículos: puede salirte al por mayor. Te confirmamos el total por WhatsApp.</p>}
+            <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(item.price * quantity) })), price(total))} />
+            <p className="cat-about">Se abre WhatsApp con tu pedido escrito: solo toca enviar. Winky, nuestra asistente, te contesta por ahí para apartártelo.</p>
             <button className="cat-clear" type="button" onClick={() => { save({}); close(); }}>Vaciar la lista</button>
           </>}
         </Sheet>
       )}
 
-      {units > 0 && !open && <button className="cat-bar" type="button" onClick={() => show("lista")}><span><strong>{units} {units === 1 ? "artículo" : "artículos"}</strong>{price(total)}</span><b>Enviar a la vendedora</b></button>}
+      {units > 0 && !open && <button className="cat-bar" type="button" onClick={() => show("lista")}><span><strong>{units} {units === 1 ? "artículo" : "artículos"}</strong>{price(total)}</span><b>Enviar mi pedido</b></button>}
     </main>
   );
 }
