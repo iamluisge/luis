@@ -4405,3 +4405,58 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .staff-card .catalog-sent { padding: 14px 16px; border-radius: 14px; background: #e4f5ea; color: #0b5c2d; font-weight: 600; }
 .undo-removal { margin: 0 0 18px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-radius: 16px; background: #fff3d6; color: #6b4200; font-size: 16px; font-weight: 600; }
 .undo-removal span { font-variant-numeric: tabular-nums; }
+
+/* Mi cuenta con la sesión abierta: aspecto futurista con los colores de la tienda */
+.account-drawer.is-in { --title: "Sora", "Outfit", sans-serif; --wine: #8f0a1c; --glow: #ff3b57; background: linear-gradient(#11111209 1px, transparent 1px) 0 0 / 26px 26px, linear-gradient(90deg, #11111209 1px, transparent 1px) 0 0 / 26px 26px, #f6f6f8; }
+.is-in .account-hero { padding-bottom: 34px; border-radius: 0 0 34px 34px; background: linear-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 0 0 / 28px 28px, radial-gradient(90% 120% at 100% 0, #b30d26 0, #5a0713 38%, #0b0b0c 76%); box-shadow: 0 18px 40px #4a06104d; }
+.is-in .account-hero::before { content: ""; height: 2px; position: absolute; inset: auto 0 0; background: linear-gradient(90deg, transparent, var(--glow) 30%, #fff 50%, var(--glow) 70%, transparent); background-size: 200% 100%; animation: account-beam 5s linear infinite; }
+@keyframes account-beam { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.is-in .account-hero > button { border-radius: 14px; }
+.is-in .account-person small { padding: 5px 11px; display: inline-block; border: 1px solid #ffffff38; border-radius: 9px; background: #ffffff14; color: #fff; font-size: 13px; font-weight: 600; }
+.is-in .account-person h2 { margin-top: 9px; font-family: var(--title); font-size: 30px; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 0 26px #ff3b5780; }
+.is-in .profile-photo > button:first-child { border: 3px solid transparent; background: linear-gradient(#26070c, #26070c) padding-box, linear-gradient(135deg, #fff, var(--glow) 45%, #5a0713) border-box; box-shadow: 0 0 0 5px #ffffff14, 0 0 28px #ff3b5773; font-family: var(--title); }
+.is-in .profile-photo-camera { border-radius: 11px; }
+
+/* Botones */
+.account-drawer.is-in :is(.account-shop, .my-orders li > a, .my-orders-more .staff-button, .my-returns > .staff-button) { width: 100%; position: relative; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 0; color: #fff; font-family: var(--title); font-weight: 700; text-decoration: none; transition: transform .2s, box-shadow .2s, background .2s; }
+.is-in .account-shop { min-height: 68px; padding: 0 18px 0 10px; border-radius: 22px; background: linear-gradient(110deg, #0b0b0c 8%, #6d0816 62%, #b30d26); box-shadow: inset 0 1px 0 #ffffff47, 0 14px 30px #8f0a1c59; font-size: 17px; }
+.is-in .account-shop:hover { background: linear-gradient(110deg, #0b0b0c, #8f0a1c 55%, #c9112d); }
+.is-in .account-shop .account-icon:first-child { width: 48px; height: 48px; padding: 12px; border-radius: 16px; background: #fff; color: var(--wine); }
+.is-in .account-shop::after { content: ""; width: 34%; position: absolute; inset: 0 auto 0 -60%; background: linear-gradient(100deg, transparent, #ffffff47, transparent); animation: account-shine 5s ease-in-out infinite; pointer-events: none; }
+@keyframes account-shine { 0%, 62% { left: -60%; } 90%, 100% { left: 130%; } }
+.account-drawer.is-in .my-orders li > a { min-height: 50px; margin-top: 8px; padding: 0 18px; border-radius: 16px; background: linear-gradient(110deg, #0b0b0c 30%, #4a0610); box-shadow: inset 0 1px 0 #ffffff33; font-size: 15px; }
+.is-in .my-orders li > a::after { content: "↗"; margin-left: auto; font-size: 18px; }
+.account-drawer.is-in :is(.my-orders-more, .my-returns) > .staff-button { min-height: 56px; padding: 0 20px; justify-content: center; border-radius: 18px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(110deg, #111, #b30d26) border-box; border: 2px solid transparent; color: #111; box-shadow: 0 8px 20px #0000000f; font-size: 15px; }
+.is-in :is(.account-shop, .my-orders li > a, .my-orders-more .staff-button, .my-returns > .staff-button):hover { transform: translateY(-2px); }
+.account-drawer.is-in :is(.my-orders-more, .my-returns) > .staff-button:hover { background: linear-gradient(110deg, #111, #b30d26) border-box; color: #fff; }
+.is-in :is(.account-shop, .my-orders li > a, .my-orders-more .staff-button, .my-returns > .staff-button):active { transform: scale(.98); }
+.is-in :is(a, button, summary):focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
+
+/* Puntos y pedidos */
+.is-in .my-points { border-radius: 26px; background: linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 22px 22px, radial-gradient(80% 130% at 100% 0, #a80c23, #3a050d 48%, #0b0b0c); box-shadow: inset 0 0 0 1px #ffffff24, 0 18px 36px #4a06104d; }
+.account-drawer.is-in .my-points h3 { display: flex; align-items: center; gap: 10px; color: #fff; font-family: var(--title); font-size: 16px; }
+.is-in .my-points h3 span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: linear-gradient(135deg, #ffe9b8, #ffb629); color: #4a2b00; font-size: 18px; box-shadow: 0 0 20px #ffc85780; }
+.is-in .my-points p strong { margin-right: 4px; font-family: var(--title); font-size: 56px; font-weight: 800; letter-spacing: -.04em; text-shadow: 0 0 30px #ff3b5799; }
+.is-in .my-points progress { height: 12px; box-shadow: 0 0 0 1px #ffffff2e; }
+.is-in :is(.my-orders, .my-reviews) h3 { font-family: var(--title); font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.is-in .my-orders > ul { gap: 14px; }
+.is-in .my-orders > ul > li { --state: #55555d; padding: 18px 18px 18px 24px; position: relative; gap: 7px; overflow: hidden; border-radius: 24px; box-shadow: 0 10px 26px #1111120f; }
+.is-in .my-orders > ul > li::before { content: ""; width: 6px; position: absolute; inset: 0 auto 0 0; background: var(--state); box-shadow: 0 0 18px var(--state); }
+.is-in .my-orders > ul > li > div:first-child { align-items: center; }
+.is-in .my-orders > ul > li > div:first-child > strong { font-family: var(--title); font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+.is-in .my-orders > ul > li small { color: #4c4c55; font-size: 14px; }
+.is-in .my-orders .order-state { padding: 7px 12px; display: inline-flex; align-items: center; gap: 7px; border-radius: 11px; background: color-mix(in srgb, var(--state) 12%, #fff); color: color-mix(in srgb, var(--state) 82%, #000); font-size: 13px; font-weight: 700; }
+.is-in .order-state::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--state); box-shadow: 0 0 8px var(--state); }
+.is-in .my-orders > ul > li:is(.is-reserved, .is-payment_review, .is-confirmed, .is-collecting, .is-preparing) { --state: #a86400; }
+.is-in .my-orders > ul > li:is(.is-packed, .is-shipped) { --state: #0b62b8; }
+.is-in .my-orders > ul > li:is(.is-received, .is-delivered) { --state: #13813f; }
+.is-in .my-orders > ul > li:is(.is-payment_rejected, .is-cancelled) { --state: #b30d26; }
+.is-in .my-returns { padding-top: 22px; }
+.is-in .account-menu { border-radius: 24px; box-shadow: 0 10px 26px #1111120f; }
+.is-in .account-menu > :is(button, .problem-button, .account-delete), .is-in .account-menu summary { min-height: 62px; font-weight: 600; }
+.is-in .account-menu :is(summary, button) > .account-icon:first-child { width: 38px; height: 38px; padding: 9px; border-radius: 12px; background: linear-gradient(135deg, #111, #6d0816); color: #fff; }
+@media (max-width: 480px) { .is-in .account-person h2 { font-size: 27px; } }
+@media (prefers-reduced-motion: reduce) { .is-in .account-hero::before, .is-in .account-shop::after { animation: none; } .is-in .account-shop::after { display: none; } }
+.is-in .account-menu summary > svg:first-child:not(.account-icon) { width: 38px; height: 38px; padding: 8px; flex: none; border-radius: 12px; background: linear-gradient(135deg, #111, #6d0816); color: #fff; }
+.is-in .account-menu > .problem-button::before { width: 38px; height: 38px; margin: 0; border: 0; border-radius: 12px; background: linear-gradient(135deg, #111, #6d0816); color: #fff; font-size: 18px; }
+.is-in .account-menu > .account-delete { padding-left: 68px; }

@@ -21,7 +21,7 @@ export default function MyPoints({ t }: { t: Translate }) {
   const missing = points.minimum - points.balance;
   return (
     <div className="my-points">
-      <h3>⭐ {t("Mis Winky puntos")}</h3>
+      <h3><span aria-hidden="true">★</span> {t("Mis Winky puntos")}</h3>
       <p><strong>{count(points.balance)}</strong> {t("Winky puntos")}</p>
       <progress aria-label={t("Mis Winky puntos")} max={points.minimum} value={Math.min(points.balance, points.minimum)} />
       <small>{missing > 0 ? t("Te faltan {missing} para poder usarlos.", { missing: count(missing) }) : t("Ya puedes usarlos en tu carrito: valen {amount} de descuento.", { amount: money(points.balance) })}</small>

@@ -794,7 +794,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
   return (
     <div className="drawer-backdrop account-backdrop">
       <button className="backdrop-dismiss" type="button" aria-label={t("Cerrar cuenta")} onClick={onClose} />
-      <aside className="cart-drawer account-drawer" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <aside className={`cart-drawer account-drawer${signedIn ? " is-in" : ""}`} role="dialog" aria-modal="true" aria-labelledby="account-title">
         <header className="account-hero">
           <Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} />
           <button type="button" aria-label={t("Cerrar")} onClick={onClose}><Icon name="close" /></button>

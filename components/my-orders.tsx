@@ -170,7 +170,7 @@ export default function MyOrders({ t }: { t: Translate }) {
       {orders?.length === 0 && <p>{t("Todavía no has hecho pedidos.")}</p>}
       <ul>
         {shown.map((order) => (
-          <li key={order.id}>
+          <li key={order.id} className={`is-${order.status}`}>
             <div><strong>N.º {order.number}</strong><span className={`order-state is-${order.status}`}>{t(statusNames[order.status])}</span></div>
             <small>{shortDate(order.created_at)} · {t("{count} artículos", { count: order.units })} · {money(Number(order.total))}{order.invoice_number && ` · ${t("Factura")} ${invoiceName(order.invoice_number)}`}</small>
             {Number(order.paid) > 0 && !["received", "delivered"].includes(order.status) && <small>{t("Abonaste {paid}. Te falta pagar {due}.", { paid: money(Number(order.paid)), due: money(dueOf(order)) })}</small>}
