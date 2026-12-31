@@ -29,6 +29,10 @@ const kindsText = (kinds: OptionKind[], names: Record<OptionKind, string>, or: s
 const esKinds = { color: "el color", design: "el diseño", size: "la talla" };
 const htKinds = { color: "koulè a", design: "desen an", size: "gwosè a" };
 
+/** Winky nunca manda a nadie donde una vendedora por su cuenta: le pregunta qué prefiere. */
+const keepOrPerson = "🤖 Escribe *SEGUIR* y sigo atendiéndote yo\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres una persona";
+const keepOrPersonHt = "🤖 Ekri *KONTINYE* epi m ap kontinye ede ou\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun";
+
 const es = {
   offerPerson: "¿Prefieres una persona? Escribe «representante».",
   person: "¡Entendido! Te paso con una representante de carne y hueso 🙋‍♀️. Te atenderá por aquí en cuanto esté disponible.\n\nSi me extrañas, escribe «Winky» y vuelvo corriendo 🏃",
@@ -36,13 +40,13 @@ const es = {
   /** Si vuelve a saludar el mismo día. */
   greet: ["¡Hola, hola! 🤗 Qué alegría verte otra vez.", "¡Volviste! 🥳 Ya te estaba extrañando.", "¡Mira quién está de vuelta! 😄", "¡Hola de nuevo! 👋 Aquí sigo, firme en mi puesto.", "¡Qué bueno que regresaste! 💃"],
   help: ["¿En qué te puedo servir? 😊", "Dime, ¿en qué te ayudo? 😊", "¿Qué necesitas hoy? 😊"],
-  answerLater: "Eso te lo contesta mejor una representante 🙋‍♀️. Ya le avisé y te atiende por aquí en cuanto esté disponible.",
-  voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbeme lo que necesitas, o mándame la foto del artículo y la cantidad. Si lo prefieres, una representante la escuchará por aquí.",
-  registering: "¡Aquí estoy! 🙌 Para apartarte algo, una representante tiene que terminar de registrarte. Ya le avisé y te atenderá por aquí.",
+  answerLater: `Eso no lo sé con seguridad 🤔, y prefiero no inventarte.\n\n${keepOrPerson}`,
+  voice: "Las notas de voz todavía no las puedo oír 🙉. Escríbeme lo que necesitas, o mándame la foto del artículo y la cantidad.",
+  registering: `No pude guardar tus datos 😔. Mándamelos otra vez en un momento y lo intento de nuevo.\n\n${keepOrPerson}`,
   retry: "¡Se me fue la señal un segundito! 📡 ¿Me lo repites, por favor?",
   tooMany: (count: number) => `¡Wao, cuántas fotos! 😅 Atendí las primeras ${count}. Mándame otra vez las demás y seguimos.`,
   several: "¡Ahí hay de todo, como en botica! 😄 Mándame una foto de cada artículo que te interese y te lo aparto.",
-  unknownPhoto: "¡Me llegó tu foto! 📸 Una representante la revisará por aquí. Si es de un artículo que quieres, mándame una donde se vea bien de cerca y te lo busco.",
+  unknownPhoto: "¡Me llegó tu foto! 📸 Si es de un artículo, no lo distingo bien: mándame una de cerca, o escríbeme su nombre. Si es un comprobante de pago, queda para revisión.",
   missing: "Este lo busqué hasta debajo de la mesa 🔎 y no lo tenemos en nuestra tienda.",
   similar: (name: string, many: boolean) => `Pero no te me pongas triste, que tenemos uno parecido: ${name} 😉. ${many ? "Te mando las fotos de los que hay disponibles. Déjame saber si te interesa alguno." : "Déjame saber si te interesa y cuántas unidades, y te lo aparto."}`,
   also: (options: string) => `También hay: ${options}.`,
@@ -71,12 +75,12 @@ const es = {
   willNotify: "Ya lo anoté en tu lista de espera: cuando vuelva, te escribo por aquí para ver si te lo aparto.",
   returned: (name: string, customer: string) => `¡${customer}, volvió, volvió! 🎉 ${name} está disponible otra vez. ¿Te lo aparto? Dime cuántas unidades.\n\nTodavía no está apartado, y este se va rápido 🏃.`,
   returnedOptions: (name: string, options: string, customer: string) => `¡${customer}, volvió, volvió! 🎉 ${name} está disponible otra vez${options && ` en: ${options}`}. ¿Te lo aparto? Dime cuál y cuántas unidades.\n\nTodavía no está apartado, y este se va rápido 🏃.`,
-  unclear: "Se me enredaron los cables 🙈 y no entendí la cantidad. Dime el número, por ejemplo «2», y te lo aparto. O escribe «representante» y te paso con una persona.",
+  unclear: "🤔 *¿CUÁNTAS UNIDADES QUIERES?*\n\nNo entendí la cantidad. Escríbeme el número, por ejemplo *2*, y te lo aparto.",
   howMany: (name: string) => `¡Buen gusto! 😍 ¿Cuántas unidades de ${name} te aparto?`,
   meanwhile: "Mientras tanto, mira estos que sí hay disponibles 👀. Déjame saber si te interesa alguno.",
   whichOne: (name: string) => `¿Cuál quieres de ${name}? Te mando las fotos de los que hay disponibles.`,
   whichAndHowMany: (name: string) => `Tenemos ${name}. Te mando las fotos de los que hay disponibles. ¿Cuál quieres y cuántas unidades?`,
-  limitReached: (name: string) => `Ya llegaste al máximo por pedido de ${name}. Si necesitas más, una representante te ayudará.`,
+  limitReached: (name: string) => `Ya llegaste al máximo por pedido de ${name}. ¿Te muestro otra cosa?`,
   onlyLeft: (name: string, left: number) => `De ${name} solo ${left === 1 ? "queda 1" : `quedan ${left}`}. ¿Cuántas te aparto?`,
   upTo: (name: string, left: number) => `De ${name} puedo apartarte hasta ${left} más. ¿Cuántas quieres?`,
   reserved: (lines: { quantity: number; name: string; price: string }[]) => `✅ ¡Hecho! 🎉 Te aparté:\n${list(lines.map(({ quantity, name, price }) => `${quantity} × ${name} a ${price}`))}`,
@@ -102,11 +106,11 @@ const es = {
   detail: ({ number, units, total }: OrderFigures, lines: string[]) =>
     `¡Marchando! 📋 Esto es lo que llevas en tu apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi quieres agregar algo más, mándame su foto. Cuando quieras finalizar tu pedido, dímelo.`,
   nothing: "Ahora mismo no tienes nada apartado 👀. Mándame la foto del artículo que te guste y la cantidad, y empezamos.",
-  change: "Eso te lo arregla una representante. Ya le avisé para que te ayude con el cambio en tu apartado 👍.",
+  change: "🤔 *¿QUÉ TE CAMBIO?*\n\nNo entendí bien lo que quieres hacer con tu apartado.\n\n✂️ Escribe *QUITAR* y el nombre del artículo\n\n❌ Escribe *CANCELAR TODO*\n\n📋 Escribe *VER MI APARTADO*",
   // Las preguntas sobre un cambio terminan en "cambio?": así se sabe que lo próximo que escriba trata de eso.
-  changeWhich: (lines: string[]) => `¡Claro que sí! Esto es lo que tienes apartado:\n${list(lines)}\n\n¿Cuál te cambio? Dime el nombre y cuántas unidades te dejo. Si lo quieres fuera, escribe «quitar» y el nombre ✂️`,
+  changeWhich: (lines: string[]) => `Esto es lo que tienes apartado:\n${lines.map((line, index) => `*${index + 1}.* ${line}`).join("\n")}\n\n🤔 *¿CUÁL TE CAMBIO?*\n\n✂️ Escribe *QUITAR* y el número o el nombre\n\n🔢 O el nombre y con cuántas te quedas`,
   changeNew: (name: string) => `¡Con gusto te lo cambio! 🔄 ¿Por cuál te cambio? Te quito ${name} cuando me digas. Escríbeme el nombre del que quieres, o mándame su foto.`,
-  changeAll: "¡Ay, no me digas eso! 🥺 Vas a quedarte sin nada apartado. Si de verdad lo quieres, escribe «cancelar todo» y te lo quito.",
+  changeAll: "🚨 *¿SEGURO QUE CANCELO TODO TU APARTADO?* 🚨\n\n✅ Escribe *SÍ* y lo cancelo\n\n❌ Escribe *NO* y lo dejo como está",
   changed: (removed: string[], added: string[]) => `✅ ¡Hecho! 🎉${removed.length ? ` Te quité:\n${list(removed)}` : ""}${added.length ? `${removed.length ? "\n\nY te aparté:" : " Te aparté:"}\n${list(added)}` : ""}`,
   leftWith: (left: number) => `te ${left === 1 ? "queda" : "quedan"} ${left}`,
   emptied: "Tu apartado quedó vacío 🧹. Cuando otro artículo te haga ojitos, mándame su foto y la cantidad.",
@@ -114,23 +118,40 @@ const es = {
   mostOf: (name: string, left: number) => `De ${name} puedes llevar hasta ${left}.`,
   kept: "¡Todo tranquilo! 👌 Tu apartado sigue igualito.",
   same: "Así mismo está tu apartado ahora, no hubo que tocarle nada 😉.",
-  deposit: "Ya abonaste a ese apartado, así que ese cambio lo hace una representante. Ya le avisé 👍.",
+  deposit: `Ya abonaste a ese apartado, y por eso no le puedo quitar nada yo 🙏.\n\n${keepOrPerson}`,
   // Un pedido que llegó del catálogo. Las preguntas terminan en "retirar alguno?" o "retirar algo más?".
-  orderAsk: (order: string, gone: string[]) => `¡Recibí tu pedido! 🛒\n\n${order}${gone.length ? `\n\nDe esto ya no hay suficiente, y lo ajusté:\n${list(gone)}` : ""}\n\n¿De verdad te interesan todos estos artículos, o quieres retirar alguno?`,
-  orderSure: (count: string) => `¡Perfecto! 👌 Son ${count}. ¿Seguro que te interesa todo eso, o quieres retirar algo más?`,
-  orderChanged: (changes: string[], order: string) => `✅ Listo:\n${list(changes)}\n\nTu pedido queda así:\n\n${order}\n\n¿Seguro que te interesa todo eso, o quieres retirar algo más?`,
+  orderAsk: (order: string, gone: string[]) => `¡Recibí tu pedido! 🛒\n\n${order}${gone.length ? `\n\nDe esto ya no hay suficiente, y lo ajusté:\n${list(gone)}` : ""}`,
+  /** Las preguntas van en su propio mensaje: con una lista larga encima, se perdían. */
+  orderAskAll: "🛑 *¿TE INTERESAN TODOS?* 🛑\n\n✅ Escribe *SÍ* si los quieres todos\n\n✂️ Escribe *RETIRAR* si quieres quitar alguno\n\n❌ Escribe *CANCELAR* si ya no lo quieres",
+  orderAskSure: "🚨 *¿SEGURO QUE LO QUIERES ASÍ?* 🚨\n\n✅ Escribe *SÍ* y te lo aparto\n\n✂️ Escribe *RETIRAR* si quieres quitar algo más\n\n❌ Escribe *CANCELAR* si ya no lo quieres",
+  orderAskWhich: "✂️ *¿CUÁL QUIERES RETIRAR?*\n\nEscribe su *número* en la lista, o una palabra del nombre. Pueden ser varios.",
+  orderWhichOf: (names: [number: number, name: string][]) => `🤔 *¿CUÁL DE ESTOS QUIERES RETIRAR?*\n\n${names.map(([number, name]) => `*${number}.* ${name}`).join("\n")}\n\n👉 Escribe el *número*, o *TODOS*`,
+  orderHowMany: (name: string, quantity: number) => `🤔 *¿CUÁNTAS QUIERES RETIRAR?*\n\nTienes *${quantity} unidades* de ${name}.\n\n👉 Escribe *${quantity}* para quitarlas todas\n\n👉 Escribe *1* para quitar solo una`,
+  orderTook: (changes: string[]) => `✅ *LISTO*\n${list(changes)}`,
+  /** Lo escribió la IA, para aclarar lo que no se entendió. */
+  orderUnclear: (question: string) => `🤔 *NO TE ENTENDÍ BIEN*\n\n${question || "¿A qué te refieres? Dímelo con otras palabras."}`,
+  orderAskCancel: "🚨 *¿SEGURO QUE CANCELO EL PEDIDO?* 🚨\n\n✅ Escribe *SÍ* y lo cancelo\n\n❌ Escribe *NO* y lo dejo como está",
+  /** Lo que ya está apartado se quita solo cuando lo confirma. */
+  changeSure: (names: string[]) => `🚨 *¿SEGURO QUE TE QUITO ESTO?* 🚨\n\n${list(names)}\n\n✅ Escribe *SÍ* y te lo quito\n\n❌ Escribe *NO* y lo dejo como está`,
+  orderNotYet: (order: string) => `📋 Este es tu pedido. *Todavía no está apartado*:\n\n${order}`,
+  cancelledAll: "❌ *APARTADO CANCELADO*\n\nYa no tienes nada apartado 👌.",
+  placeFailed: "😔 *NO PUDE APARTARLO TODAVÍA*\n\nTu pedido sigue guardado. Escribe *SÍ* en un momento y lo intento otra vez.",
+  goOn: "¡Perfecto! Sigo contigo 🤗\n\n🛍️ Mándame la *foto* del artículo, o escríbeme *qué buscas*.",
+  /** Después de apartar, cambiar o cancelar: qué puede hacer ahora. */
+  nextSteps: (hasOrder: boolean) => `👇 *¿QUÉ QUIERES HACER AHORA?*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
+  orderSure: (count: string) => `¡Perfecto! 👌 Son ${count}.`,
+  orderChanged: (changes: string[], order: string) => `✅ Listo:\n${list(changes)}\n\nTu pedido queda así:\n\n${order}`,
   orderRemoved: (name: string) => `Retiré ${name}`,
   orderNow: (name: string, quantity: number) => `${name}: ahora ${quantity}`,
-  orderWhich: (order: string) => `¡Claro! ¿Cuál quieres retirar? Escríbeme el número o el nombre.\n\n${order}`,
-  orderAgain: (order: string) => `Todavía tengo tu pedido esperando 🛒\n\n${order}\n\n¿Te interesa todo eso, o quieres retirar alguno?`,
-  orderReminder: "🛒 Tu pedido sigue esperando: escribe «sí» si te interesa todo, o dime cuál quieres retirar.",
+  orderAgain: (order: string) => `Todavía tengo tu pedido esperando 🛒\n\n${order}`,
+  orderReminder: "🛒 *TU PEDIDO SIGUE ESPERANDO*\n\n✅ Escribe *SÍ* si te interesa todo\n\n✂️ Escribe *RETIRAR* si quieres quitar alguno\n\n❌ Escribe *CANCELAR* si ya no lo quieres",
   orderTotal: (total: string, wholesale: boolean) => `*Total al detalle: ${total}*${wholesale ? "\nLlevas 6 o más: puede salirte al por mayor. Te doy el total final al apartarlo." : ""}`,
   orderLine: (number: number, name: string, quantity: number, amount: string) => `*${number}.* ${name}\n     Cantidad: ${quantity}${amount && ` · ${amount}`}`,
   orderCount: (units: number, total: string) => `${units} ${units === 1 ? "artículo" : "artículos"}${total ? `, por ${total} al detalle` : ""}`,
   orderGone: "¡Ay! Lo que elegiste se acaba de agotar 🥲. Abre otra vez el catálogo para ver lo que hay ahora, o dime qué buscas.",
-  orderCancelled: "¡Todo tranquilo! No te aparto nada de ese pedido 👌. Si te animas con otra cosa, aquí estoy.",
+  orderCancelled: "❌ *PEDIDO CANCELADO*\n\n¡Todo tranquilo! No te aparté nada de ese pedido 👌.",
   orderNotPlaced: (names: string[]) => `Esto no te lo pude apartar, porque ya no hay suficiente:\n${list(names)}`,
-  orderNext: (days: number) => `Te lo guardo hasta ${days} días. Cuando lo quieras recibir, escribe «finalizar pedido». Si quieres quitar o agregar algo, dímelo.`,
+  orderNext: (days: number) => `Te lo guardo hasta *${days} días* ⏳`,
   orderRegister: (isNew: boolean) => `¡Excelente! 🎉 Ya tengo tu pedido confirmado. ${isNew ? "Solo me falta registrarte" : "Solo me falta completar tus datos"}, y te lo aparto enseguida.`,
   helpNew: `Dime: ¿eres vendedor o compras para uso personal? ${kindMark}`,
   /** Lo reconoce desde el saludo. */
@@ -157,13 +178,13 @@ const ht: typeof es = {
   greet: ["Bonjou ankò! 🤗 Mwen kontan wè ou.", "Ou tounen! 🥳", "Men ou ankò! 😄 Mwen toujou la."],
   help: ["Kijan m ka ede ou? 😊"],
 
-  answerLater: "Yon reprezantan ap reponn ou sou sa 🙋‍♀️. Mwen deja avize l, l ap ede ou isit la depi li disponib.",
-  voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a. Si ou pito, yon reprezantan ap koute l isit la.",
-  registering: "Men mwen! Pou m ka rezève pou ou, yon reprezantan dwe fini anrejistre ou. Mwen deja avize l, l ap ede ou isit la.",
+  answerLater: `Mwen pa sèten sou sa 🤔, e mwen pa vle envante.\n\n${keepOrPersonHt}`,
+  voice: "Mwen poko ka tande mesaj vwa 🙉. Ekri sa ou bezwen, oswa voye foto atik la ak kantite a.",
+  registering: `Mwen pa t ka anrejistre enfòmasyon ou yo 😔. Voye yo ankò talè, m ap eseye ankò.\n\n${keepOrPersonHt}`,
   retry: "Mwen pèdi siyal la yon ti moman! 📡 Tanpri, repete l pou mwen.",
   tooMany: (count) => `Anpil foto! 😅 Mwen okipe premye ${count} yo. Voye lòt yo ankò, n ap kontinye.`,
   several: "Mwen wè plizyè atik nan foto ou a. Voye yon foto pou chak atik ou vle, m ap rezève yo pou ou.",
-  unknownPhoto: "Mwen resevwa foto ou a! 📸 Yon reprezantan ap gade l isit la. Si se yon atik ou vle, voye yon foto kote li parèt byen, m ap chèche l pou ou.",
+  unknownPhoto: "Mwen resevwa foto ou a! 📸 Si se yon atik, mwen pa wè l byen: voye yon foto pi pre, oswa ekri non li. Si se yon prèv peman, n ap verifye l.",
   missing: "Mwen chèche tout kote 🔎, nou pa gen atik sa a nan magazen nou an.",
   similar: (name, many) => `Nou gen youn ki sanble ak li: ${name}. ${many ? "M ap voye foto sa ki disponib yo. Di m si gen youn ki enterese ou." : "Di m si li enterese ou ak konbyen ou vle, m ap rezève l pou ou."}`,
   also: (options) => `Genyen tou: ${options}.`,
@@ -185,12 +206,12 @@ const ht: typeof es = {
   willNotify: "Mwen mete l sou lis datant ou: lè li disponib ankò, m ap ekri ou isit la pou m wè si ou vle m rezève l pou ou.",
   returned: (name, customer) => `Bon nouvèl, ${customer}! ${name} disponib ankò. Èske ou vle m rezève l pou ou? Di m konbyen ou vle.\n\nLi poko rezève, e li ka fini ankò.`,
   returnedOptions: (name, options, customer) => `Bon nouvèl, ${customer}! ${name} disponib ankò${options && ` nan: ${options}`}. Èske ou vle m rezève l pou ou? Di m kiyès ak konbyen ou vle.\n\nLi poko rezève, e li ka fini ankò.`,
-  unclear: "Mwen pa byen konprann kantite a 🙈. Di m nimewo a, pa egzanp «2», m ap rezève l pou ou. Oswa ekri «reprezantan» pou ou pale ak yon moun.",
+  unclear: "🤔 *KONBYEN OU VLE?*\n\nMwen pa konprann kantite a. Ekri nimewo a, pa egzanp *2*, m ap rezève l pou ou.",
   howMany: (name) => `Konbyen ${name} ou vle mwen rezève pou ou?`,
   meanwhile: "Pandan w ap tann, m ap voye sa ki disponib yo. Di m si gen youn ki enterese ou.",
   whichOne: (name) => `Kiyès nan ${name} ou vle? M ap voye foto sa ki disponib yo.`,
   whichAndHowMany: (name) => `Nou gen ${name}. M ap voye foto sa ki disponib yo. Kiyès ou vle epi konbyen?`,
-  limitReached: (name) => `Ou rive nan maksimòm pou yon kòmand pou ${name}. Si ou bezwen plis, yon reprezantan ap ede ou.`,
+  limitReached: (name) => `Ou rive nan maksimòm pou yon kòmand pou ${name}. Èske m montre ou yon lòt bagay?`,
   onlyLeft: (name, left) => `Pou ${name}, se ${left} sèlman ki rete. Konbyen ou vle mwen rezève pou ou?`,
   upTo: (name, left) => `Pou ${name}, mwen ka rezève jiska ${left} anplis pou ou. Konbyen ou vle?`,
   reserved: (lines) => `✅ Mwen rezève pou ou:\n${list(lines.map(({ quantity, name, price }) => `${quantity} × ${name} pou ${price} chak`))}`,
@@ -208,10 +229,10 @@ const ht: typeof es = {
   detail: ({ number, units, total }, lines) =>
     `Men sa ou gen nan rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}. 📋${lines.length ? `\n\n${list(lines)}` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou, di m sa.`,
   nothing: "Kounye a ou pa gen anyen ki rezève 👀. Voye foto atik ou renmen an ak kantite a, epi n ap kòmanse.",
-  change: "Yon reprezantan ap ede ou ak chanjman nan rezèvasyon ou.",
-  changeWhich: (lines) => `Wi! Men sa ou gen ki rezève:\n${list(lines)}\n\nKiyès pou m chanje? Di m non an ak konbyen pou m kite. Si ou pa vle l ankò, ekri «retire» ak non an ✂️`,
+  change: "🤔 *KISA OU VLE CHANJE?*\n\nMwen pa byen konprann sa ou vle fè ak rezèvasyon ou.\n\n✂️ Ekri *RETIRE* ak non atik la\n\n❌ Ekri *ANILE TOUT*\n\n📋 Ekri *MONTRE REZEVASYON MWEN*",
+  changeWhich: (lines) => `Men sa ou gen ki rezève:\n${lines.map((line, index) => `*${index + 1}.* ${line}`).join("\n")}\n\n🤔 *KIYÈS POU M CHANJE?*\n\n✂️ Ekri *RETIRE* ak nimewo a oswa non an\n\n🔢 Oswa non an ak konbyen pou m kite`,
   changeNew: (name) => `Dakò! 🔄 Ak kiyès pou m chanje? M ap retire ${name} lè ou di m. Ekri non sa ou vle a, oswa voye foto li.`,
-  changeAll: "Ou pap gen anyen ki rezève ankò 🥺. Si ou sèten, ekri «anile tout» epi m ap retire yo.",
+  changeAll: "🚨 *OU SÈTEN OU VLE ANILE TOUT REZÈVASYON OU?* 🚨\n\n✅ Ekri *WI* epi m ap anile l\n\n❌ Ekri *NON* epi m ap kite l konsa",
   changed: (removed, added) => `✅ Sa fèt! 🎉${removed.length ? ` Mwen retire:\n${list(removed)}` : ""}${added.length ? `${removed.length ? "\n\nEpi mwen rezève:" : " Mwen rezève:"}\n${list(added)}` : ""}`,
   leftWith: (left) => `ou rete ak ${left}`,
   emptied: "Ou pa gen anyen ki rezève ankò 🧹. Lè ou wè yon lòt atik ou renmen, voye foto li ak kantite a.",
@@ -219,22 +240,35 @@ const ht: typeof es = {
   mostOf: (name, left) => `Pou ${name}, ou ka pran jiska ${left}.`,
   kept: "Dakò! 👌 Rezèvasyon ou rete jan l te ye a.",
   same: "Se konsa rezèvasyon ou ye deja 😉.",
-  deposit: "Ou te deja peye yon avans, kidonk se yon reprezantan k ap fè chanjman sa a. Mwen deja avize l 👍.",
-  orderAsk: (order, gone) => `Mwen resevwa kòmand ou a! 🛒\n\n${order}${gone.length ? `\n\nPa gen ase nan sa yo, mwen ajiste yo:\n${list(gone)}` : ""}\n\nÈske tout atik sa yo enterese ou vre, oswa ou vle retire youn?`,
-  orderSure: (count) => `Pafè! 👌 Se ${count}. Ou sèten tout sa enterese ou, oswa ou vle retire yon lòt bagay?`,
-  orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}\n\nOu sèten tout sa enterese ou, oswa ou vle retire yon lòt bagay?`,
+  deposit: `Ou te deja peye yon avans, kidonk mwen pa ka retire anyen ladan l 🙏.\n\n${keepOrPersonHt}`,
+  orderAsk: (order, gone) => `Mwen resevwa kòmand ou a! 🛒\n\n${order}${gone.length ? `\n\nPa gen ase nan sa yo, mwen ajiste yo:\n${list(gone)}` : ""}`,
+  orderAskAll: "🛑 *ÈSKE TOUT ENTERESE OU?* 🛑\n\n✅ Ekri *WI* si ou vle tout\n\n✂️ Ekri *RETIRE* si ou vle retire youn\n\n❌ Ekri *ANILE* si ou pa vle l ankò",
+  orderAskSure: "🚨 *OU SÈTEN OU VLE L KONSA?* 🚨\n\n✅ Ekri *WI* epi m ap rezève l\n\n✂️ Ekri *RETIRE* si ou vle retire yon lòt bagay\n\n❌ Ekri *ANILE* si ou pa vle l ankò",
+  orderAskWhich: "✂️ *KIYÈS OU VLE RETIRE?*\n\nEkri *nimewo* li nan lis la, oswa yon mo nan non an. Ou ka mete plizyè.",
+  orderWhichOf: (names) => `🤔 *KIYÈS NAN SA YO OU VLE RETIRE?*\n\n${names.map(([number, name]) => `*${number}.* ${name}`).join("\n")}\n\n👉 Ekri *nimewo* a, oswa *TOUT*`,
+  orderHowMany: (name, quantity) => `🤔 *KONBYEN OU VLE RETIRE?*\n\nOu gen *${quantity}* ${name}.\n\n👉 Ekri *${quantity}* pou retire tout\n\n👉 Ekri *1* pou retire youn sèlman`,
+  orderTook: (changes) => `✅ *SA FÈT*\n${list(changes)}`,
+  orderUnclear: (question) => `🤔 *MWEN PA BYEN KONPRANN*\n\n${question || "Kisa ou vle di? Di m sa yon lòt jan."}`,
+  orderAskCancel: "🚨 *OU SÈTEN OU VLE ANILE KÒMAND LAN?* 🚨\n\n✅ Ekri *WI* epi m ap anile l\n\n❌ Ekri *NON* epi m ap kite l konsa",
+  changeSure: (names) => `🚨 *OU SÈTEN OU VLE M RETIRE SA?* 🚨\n\n${list(names)}\n\n✅ Ekri *WI* epi m ap retire l\n\n❌ Ekri *NON* epi m ap kite l konsa`,
+  orderNotYet: (order) => `📋 Men kòmand ou a. *Li poko rezève*:\n\n${order}`,
+  cancelledAll: "❌ *REZÈVASYON ANILE*\n\nOu pa gen anyen ki rezève ankò 👌.",
+  placeFailed: "😔 *MWEN PA T KA REZÈVE L TOUJOU*\n\nKòmand ou a toujou la. Ekri *WI* talè, m ap eseye ankò.",
+  goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.",
+  nextSteps: (hasOrder) => `👇 *KISA OU VLE FÈ KOUNYE A?*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
+  orderSure: (count) => `Pafè! 👌 Se ${count}.`,
+  orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}`,
   orderRemoved: (name) => `Mwen retire ${name}`,
   orderNow: (name, quantity) => `${name}: kounye a ${quantity}`,
-  orderWhich: (order) => `Wi! Kiyès ou vle retire? Ekri nimewo a oswa non an.\n\n${order}`,
-  orderAgain: (order) => `Kòmand ou a toujou ap tann 🛒\n\n${order}\n\nÈske tout sa enterese ou, oswa ou vle retire youn?`,
-  orderReminder: "🛒 Kòmand ou a toujou ap tann: ekri «wi» si tout enterese ou, oswa di m kiyès ou vle retire.",
+  orderAgain: (order) => `Kòmand ou a toujou ap tann 🛒\n\n${order}`,
+  orderReminder: "🛒 *KÒMAND OU A TOUJOU AP TANN*\n\n✅ Ekri *WI* si tout enterese ou\n\n✂️ Ekri *RETIRE* si ou vle retire youn\n\n❌ Ekri *ANILE* si ou pa vle l ankò",
   orderTotal: (total, wholesale) => `*Total an detay: ${total}*${wholesale ? "\nOu gen 6 oswa plis: li ka soti nan pri an gwo. M ap ba ou total final la lè m rezève l." : ""}`,
   orderLine: (number, name, quantity, amount) => `*${number}.* ${name}\n     Kantite: ${quantity}${amount && ` · ${amount}`}`,
   orderCount: (units, total) => `${units} atik${total ? `, pou ${total} an detay` : ""}`,
   orderGone: "Ay! Sa ou te chwazi a fèk fini 🥲. Louvri katalòg la ankò pou wè sa ki genyen kounye a, oswa di m sa w ap chèche.",
-  orderCancelled: "Dakò, mwen p ap rezève anyen nan kòmand sa a 👌. Si ou vle lòt bagay, mwen la.",
+  orderCancelled: "❌ *KÒMAND ANILE*\n\nPa gen pwoblèm! Mwen pa rezève anyen nan kòmand sa a 👌.",
   orderNotPlaced: (names) => `Mwen pa t ka rezève sa yo, paske pa gen ase ankò:\n${list(names)}`,
-  orderNext: (days) => `M ap sere l pou ou jiska ${days} jou. Lè ou vle resevwa l, ekri «fini kòmand». Si ou vle retire oswa ajoute yon bagay, di m sa.`,
+  orderNext: (days) => `M ap sere l pou ou jiska *${days} jou* ⏳`,
   orderRegister: (isNew) => `Trè byen! 🎉 Kòmand ou a konfime. ${isNew ? "Se anrejistre ou sèlman ki manke" : "Se konplete enfòmasyon ou yo sèlman ki manke"}, epi m ap rezève l touswit.`,
   helpNew: `Di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,
   known: (name) => `Kontan wè ou, ${softName(name)}!`,
@@ -253,10 +287,15 @@ const ht: typeof es = {
 };
 
 /** Lo último que preguntó Winky fue qué cambiar del apartado. */
-export const asksChange = (text: string) => /[lt]e cambio\?|pou m chanje\?/.test(text);
+export const asksChange = (text: string) => /[lt]e cambio\?|pou m chanje\?/i.test(text);
 /** Lo último que preguntó Winky fue si quiere ver más opciones. */
 export const asksMore = (text: string) => /¿Quieres? ver más\?|Èske ou vle wè lòt\?/.test(text);
 /** Ya se le preguntó si de verdad lo quiere cancelar todo. */
-export const asksCancelAll = (text: string) => /«(cancelar todo|anile tout)»/.test(text);
+export const asksCancelAll = (text: string) => /CANCELO TODO TU APARTADO\?|ANILE TOUT REZÈVASYON OU\?/.test(text);
 export const assistantTexts = (language: Language) => language === "ht" ? ht : es;
 export type { DataField };
+/** Le preguntó si está seguro de quitar algo que ya tiene apartado. */
+export const asksRemove = (text: string) => /QUE TE QUITO ESTO\?|OU VLE M RETIRE SA\?/.test(text);
+/** Le preguntó cuál de varios artículos quiere retirar, o cuántas unidades. */
+export const asksWhichOf = (text: string) => /DE ESTOS QUIERES RETIRAR\?|NAN SA YO OU VLE RETIRE\?/.test(text);
+export const asksHowMany = (text: string) => /CUÁNTAS QUIERES RETIRAR\?|KONBYEN OU VLE RETIRE\?/.test(text);
