@@ -154,7 +154,7 @@ export default function AdminRoutes() {
             `${zone || "Toda la provincia"} (${province}): guardado.`,
           )}
         >
-          <option value="">{zone ? "Igual que la provincia" : "Sin ruta"}</option>
+          <option value="" disabled={!zone}>{zone ? "Igual que la provincia" : "Elige la ruta"}</option>
           {routes?.filter((route) => (route.is_active && route.name !== "SIN RUTA") || route.id === routeId).map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}
         </select>
       </label>
@@ -165,7 +165,7 @@ export default function AdminRoutes() {
   }
 
   const query = search.trim().toLocaleLowerCase("es");
-  const visible = (routes ?? []).filter((route) => route.name.toLocaleLowerCase("es").includes(query));
+  const visible = (routes ?? []).filter((route) => route.name !== "SIN RUTA" && route.name.toLocaleLowerCase("es").includes(query));
 
   return (
     <>
@@ -211,10 +211,18 @@ export default function AdminRoutes() {
                       type="button"
                       disabled={busy}
                       aria-label={`${route.is_active ? "Desactivar" : "Activar"} ${route.name}`}
-                      onClick={() => supabase && void save(
+                      onClick={() => {
+                        // Sus clientes se quedarían sin ruta.
+                        const places = areas.filter((area) => area.route_id === route.id).map((area) => area.sector || area.province);
+                        if (route.is_active && places.length > 0) {
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                          return setMessage(`${route.name} no se puede desactivar todavía: sus clientes se quedarían sin ruta. Primero pasa a otra ruta: ${places.join(", ")}.`);
+                        }
+                        if (supabase) void save(
                         () => supabase.from("delivery_routes").update({ is_active: !route.is_active }).eq("id", route.id),
                         `Ruta ${route.name} ${route.is_active ? "desactivada" : "activada"}.`,
-                      )}
+                        );
+                      }}
                     >
                       {route.is_active ? "Desactivar" : "Activar"}
                     </button>

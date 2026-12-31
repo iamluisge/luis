@@ -54,6 +54,9 @@ const icons = {
 const Icon = ({ name }: { name: keyof typeof icons }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>;
 const spanish = (text: string, values?: Record<string, string | number>) => translate("es", text, values);
 
+/** "SIN RUTA" es donde caen los que no tienen: no es una ruta, es un dato por completar. */
+const routeOf = (customer: Customer) => customer.delivery_routes?.name === "SIN RUTA" ? undefined : customer.delivery_routes?.name;
+
 export default function AdminCustomers() {
   const staff = useStaff();
   const supabase = getSupabaseBrowserClient();
@@ -194,7 +197,7 @@ export default function AdminCustomers() {
       return;
     }
     const saved = data as unknown as Customer;
-    setNotice(`${fullName(saved)} · código ${saved.code} · ruta ${saved.delivery_routes?.name ?? "SIN RUTA"}.`);
+    setNotice(`${fullName(saved)} · código ${saved.code} · ${routeOf(saved) ? `ruta ${routeOf(saved)}` : "todavía no tiene ruta: revisa su provincia y su municipio"}.`);
     setFormOpen(false);
     setBusy(false);
     await load();
@@ -270,7 +273,7 @@ export default function AdminCustomers() {
       {formOpen && (
         <form className="staff-card staff-form" onSubmit={saveCustomer}>
           <h2>{editing ? `${fullName(editing)} · ${editing.code}` : "Registrar cliente"}</h2>
-          {editing?.needs_data && <p className="staff-warning" role="alert"><strong>Completa los datos antes de hacerle un pedido o apartado.</strong>{editing.import_note && <><br />{editing.import_note}</>}</p>}
+          {editing?.needs_data && <p className="staff-warning" role="alert"><strong>Completa los datos antes de hacerle un pedido o apartado.</strong>{!routeOf(editing) && <><br />No tiene ruta: elige su provincia y su municipio, y el sistema se la pone.</>}{editing.import_note && <><br />{editing.import_note}</>}</p>}
           <CustomerFields value={form} onChange={setForm} t={spanish} />
           {editing && webEmails[editing.id]
             ? <label>Correo de su cuenta en la página<input type="email" readOnly value={webEmails[editing.id]} title="Lo cambia el mismo cliente en la página, en su cuenta." /></label>
@@ -310,13 +313,13 @@ export default function AdminCustomers() {
                   <span><Icon name="pin" /><span>{[customer.sector, customer.municipality, customer.province].filter(Boolean).join(", ") || "Sin zona"}{customer.address && <small>{customer.address}</small>}</span></span>
                 </div>
                 <div className="customer-tags">
-                  <span className="customer-tag is-route"><Icon name="truck" />{customer.delivery_routes?.name ?? "SIN RUTA"}</span>
+                  <span className={`customer-tag ${routeOf(customer) ? "is-route" : "is-out"}`}><Icon name="truck" />{routeOf(customer) ?? "Falta la ruta"}</span>
                   {staff.role === "admin" ? (
                     <select className={`customer-price is-${customer.price_type ?? "open"}`} aria-label={`Precios de ${customer.code}`} disabled={busy} value={customer.price_type ?? ""} onChange={(event) => void changePriceType(customer, event.target.value as PriceType | "")}>
                       {Object.entries(priceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   ) : <span className={`customer-tag is-${customer.price_type ?? "open"}`}>{priceTypes[customer.price_type ?? ""]}</span>}
-                  {customer.needs_data && <><CompleteData customerId={customer.id} name={fullName(customer)} onOpen={() => openForm(customer)} />{customer.import_note && <small>{customer.import_note}</small>}</>}
+                  {(customer.needs_data || !routeOf(customer)) && <><CompleteData customerId={customer.id} name={fullName(customer)} onOpen={() => openForm(customer)} />{customer.import_note && <small>{customer.import_note}</small>}</>}
                   {!customer.is_active && <><span className="customer-tag is-out">{customer.permanently_cancelled ? "Cancelado permanente" : "Código cancelado"}</span>{paidCodes.includes(customer.id) && <span className="customer-tag is-waiting">Depósito por confirmar</span>}<small>{customer.cancel_reason}</small></>}
                   {customer.is_active && customer.reactivated_at && <><span className="customer-tag is-back">Reactivado</span><small>Una falta más lo cancela para siempre</small></>}
                 </div>
