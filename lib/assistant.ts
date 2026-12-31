@@ -41,7 +41,8 @@ type Change = { status: "clear" | "which_item" | "which_new" | "cancel_all" | "n
 type Returned = { ids: string[]; ticket_id: string; language: Language; phone: string; name: string; product_id: string; variant_ids: string[] };
 /** Un mensaje por mandar. La foto se prepara mientras salen los anteriores. */
 /** "exact": sale tal cual, como el nombre al pie de una foto. */
-type Outgoing = { body: string; photo?: Promise<string | undefined>; exact?: boolean };
+/** "pages": las demás fotos de una factura larga, que van detrás con su número. */
+type Outgoing = { body: string; photo?: Promise<string | undefined>; pages?: Promise<{ body: string; photo: string }[]>; exact?: boolean };
 type Order = { id: string; number: number; units: number; total: number; shipping_cost: number; paid: number; created_at: string; public_token: string };
 type Wish = "show" | "finalize" | "finished" | "change" | "question" | "similar" | "search" | "more" | "chat" | "none";
 type Recognized = { kind: "match"; product: Product; variantIds: string[]; exact: boolean } | { kind: "missing"; similar: Product[] } | { kind: "several" | "other" | "failed" };
@@ -411,16 +412,22 @@ async function sparks(client: SupabaseClient, done: { product: Product; variant:
   ];
 }
 
-/** La factura y su imagen. Si la imagen falla, "photo" queda vacía. */
+/** La factura y sus imágenes. Si las imágenes fallan, "photo" queda vacía. */
 async function receiptPicture(client: SupabaseClient, token: string) {
   try {
     const receipt = await rpc<Receipt | null>(client, "order_receipt", { p_token: token });
-    const { receiptPhotoKey } = await import("@/lib/receipt-photo");
-    return { receipt, photo: receipt ? await receiptPhotoKey(receipt) : undefined };
+    const { photoCaption, receiptPhotoKeys } = await import("@/lib/receipt-photo");
+    const [photo, ...rest] = receipt ? await receiptPhotoKeys(receipt) : [];
+    return { receipt, photo, pages: rest.map((key, index) => ({ body: photoCaption(receipt!, index + 2, rest.length + 1), photo: key })) };
   } catch (error) {
     console.error("Winky: no se pudo preparar la foto de la factura.", error);
-    return { receipt: null, photo: undefined };
+    return { receipt: null, photo: undefined, pages: [] };
   }
+}
+/** Para mandarla sin esperar a que se dibuje. */
+function receiptPictures(client: SupabaseClient, token: string): Pick<Outgoing, "photo" | "pages"> {
+  const drawn = receiptPicture(client, token);
+  return { photo: drawn.then(({ photo }) => photo), pages: drawn.then(({ pages }) => pages) };
 }
 
 const greetingWords = "hola+|ola|holi+s?|hello|hi|hey|buen[oa]s?|d[ií]as?|tardes?|noches?|saludos?|klk|qlq|que lo que|qu[eé] tal|c[oó]mo (est[aá]n?|est[aá]s|andan?)( usted(es)?)?|dios (le|te|los|les) bendiga|feliz|bendiciones|bonjou|bonjour|bjr|bonswa|bonsoir|bsr|salut|sak pase|kijan ou ye|koman ou ye|winky|winkel|amig[oa]s?|se[ñn]or(a|es)?|y|muy|a todos";
@@ -511,20 +518,25 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const bodies = await varied(unique);
     // Todo en un solo mensaje: varios seguidos cansan. Solo van aparte las fotos, cuando son más de una.
     const onePhoto = unique.filter(({ photo }) => photo).length === 1 && bodies.join("\n\n").length <= 900;
-    const joined: { body: string; photo?: Outgoing["photo"] }[] = [];
-    for (const [index, { photo }] of unique.entries()) {
+    const joined: Pick<Outgoing, "body" | "photo" | "pages">[] = [];
+    for (const [index, { photo, pages }] of unique.entries()) {
       const previous = joined.at(-1);
       if (previous && (onePhoto || !previous.photo && !photo)) {
         previous.body += `\n\n${bodies[index]}`;
         previous.photo ??= photo;
-      } else joined.push({ body: bodies[index], photo });
+        previous.pages ??= pages;
+      } else joined.push({ body: bodies[index], photo, pages });
     }
-    for (const [index, { body, photo }] of joined.entries()) {
+    for (const [index, { body, photo, pages }] of joined.entries()) {
       const mediaKey = await photo;
       // Un respiro, para que lleguen en orden.
       if (index > 0) await pause(0.7);
       try {
         await whaticket(`/tickets/${ticketId}/messages`, { body: index === 0 ? `${signature}\n${body}` : body, signMessage: false, ...(mediaKey ? { mediaKey } : {}) });
+        for (const page of await pages ?? []) {
+          await pause(0.7);
+          await whaticket(`/tickets/${ticketId}/messages`, { body: page.body, signMessage: false, mediaKey: page.photo });
+        }
       } catch (error) {
         console.error("Asistente: no se pudo responder.", error);
         log.push({ phone, kind: "seller", detail: "No se le pudo enviar toda la respuesta. Escríbele." });
@@ -968,7 +980,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         const order = await openOrder(client, phone);
         const summary = texts.changed(removed.map(({ name, had, quantity }) => `${had - quantity} × ${name}${quantity > 0 ? ` (${texts.leftWith(quantity)})` : ""}`), added.map(({ name, had, quantity }) => `${quantity - had} × ${name}${had > 0 ? ` (${texts.leftWith(quantity)})` : ""}`));
         const total = order ? texts.order({ number: order.number, units: order.units, total: money(Number(order.total)), shipping: Number(order.shipping_cost) > 0 ? money(Number(order.shipping_cost)) : null }) : texts.emptied;
-        parts.push({ body: `${summary}\n\n${total}`, ...(order ? { photo: receiptPicture(client, order.public_token).then(({ photo }) => photo) } : {}) });
+        parts.push({ body: `${summary}\n\n${total}`, ...(order ? receiptPictures(client, order.public_token) : {}) });
         const plain = (name: string) => name.replaceAll("*", "");
         log.push({ phone, kind: "reserved", order_id: order?.id, detail: [...removed.map(({ name, had, quantity }) => `Quitó ${had - quantity} × ${plain(name)}`), ...added.map(({ name, had, quantity }) => `Agregó ${quantity - had} × ${plain(name)}`)].join(", ") });
       } else if (result === "deposit") {
@@ -1145,10 +1157,10 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     // Solo quiere verlo: va la foto de la factura, sin el enlace de confirmar.
     const order = await openOrder(client, phone);
     if (order) {
-      const { receipt, photo } = await receiptPicture(client, order.public_token);
+      const { receipt, photo, pages } = await receiptPicture(client, order.public_token);
       const figures = { number: order.number, units: order.units, total: money(Number(order.total)), shipping: null };
       const lines = photo || !receipt ? [] : receipt.items.slice(0, 60).map((item) => `${item.quantity} × ${itemName(item)}: ${money(item.quantity * Number(item.unit_price))}`);
-      parts.push({ body: texts.detail(figures, lines), photo: Promise.resolve(photo) });
+      parts.push({ body: texts.detail(figures, lines), photo: Promise.resolve(photo), pages: Promise.resolve(pages) });
       log.push({ phone, kind: "asked", order_id: order.id, detail: "Pidió ver su apartado: le mandé la foto de la factura." });
     } else parts.push({ body: texts.nothing });
   } else if ((request.wish === "finalize" || request.wish === "finished") && keep.length === 0) {
@@ -1156,7 +1168,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (order) {
       const figures = { number: order.number, units: order.units, total: money(Number(order.total)), shipping: null };
       if (request.wish === "finalize") {
-        parts.push({ body: texts.finalize(figures, receiptLink(order.public_token)), photo: receiptPicture(client, order.public_token).then(({ photo }) => photo) });
+        parts.push({ body: texts.finalize(figures, receiptLink(order.public_token)), ...receiptPictures(client, order.public_token) });
         log.push({ phone, kind: "asked", order_id: order.id, detail: "Quiere finalizar su pedido: le mandé la factura para que lo confirme." });
       } else {
         // Un apartado con un abono no vence.

@@ -137,15 +137,15 @@ export function accountSummary(receipt: Pick<Receipt, "number" | "units" | "tota
 export const accountText = (name: string, receipt: Parameters<typeof accountSummary>[0], token: string) =>
   `Hola, ${name}. ${accountSummary(receipt)}\n\nPor favor, revisa que todo esté en orden. Si todo está bien, confirma tu pedido en este enlace para darle salida: ${receiptLink(token)}\n\nAl confirmar, ahí mismo podrás enviarnos la ubicación donde lo vas a recibir.\n\nGracias por comprar en Winkel.`;
 
-/** La factura o pre-factura que manda el delivery desde su lista. */
+/** La factura: sale sola al facturarse el pedido, y el delivery puede mandarla desde su lista. */
 export function invoiceSummary(receipt: Pick<Receipt, "number" | "invoice_number" | "total" | "paid" | "credit">) {
   const due = receiptDue(receipt);
   return receipt.invoice_number !== null
-    ? `Su pedido N.º ${receipt.number} ya fue entregado. Esta es su factura ${invoiceName(receipt.invoice_number)}, por ${money(Number(receipt.total))}.`
-    : `Esta es la factura de su pedido N.º ${receipt.number}, por ${money(Number(receipt.total))}. ${due > 0 ? `Al recibirlo debe pagar ${money(due)}.` : "Ya está pagado."}`;
+    ? `Aquí tienes tu factura ${invoiceName(receipt.invoice_number)}, de tu pedido N.º ${receipt.number}, por ${money(Number(receipt.total))}.`
+    : `Esta es la factura de tu pedido N.º ${receipt.number}, por ${money(Number(receipt.total))}. ${due > 0 ? `Al recibirlo debes pagar ${money(due)}.` : "Ya está pagado."}`;
 }
 export const invoiceText = (name: string, receipt: Parameters<typeof invoiceSummary>[0], token: string) =>
-  `Hola, ${name}. ${invoiceSummary(receipt)} Puede verla aquí: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
+  `Hola, ${name}. ${invoiceSummary(receipt)} Puedes verla aquí: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
 
 const plainAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDay = (date: string) => date.split("-").reverse().join("/");

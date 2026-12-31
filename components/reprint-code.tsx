@@ -7,7 +7,7 @@ import { masterCodeErrors, reprintCodeMissing, type MasterCodeResult } from "@/l
 import type { Order } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-/** Pide el código máster antes de reimprimir hojas de embalaje. Al administrador principal no se le muestra. */
+/** Pide el código máster antes de reimprimir hojas de embalaje. A la administración no se le muestra. */
 export default function ReprintCode({ orders, onClose, onAllowed }: { orders: Order[]; onClose: () => void; onAllowed: () => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);

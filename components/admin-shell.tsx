@@ -55,6 +55,7 @@ const menu: MenuItem[] = [
     { label: "Ruta del delivery", href: "/admin/ruta", words: "mapa orden de entrega" },
     { label: "Cuadres de delivery", href: "/admin/cuadres", words: "caja efectivo dinero revocar factura recibido en la tienda" },
     { label: "Rutas", href: "/admin/rutas", words: "zonas provincias dias envio mantenimiento" },
+    { label: "Mercancía faltante", href: "/admin/faltante", words: "almacen grupos whatsapp suplidores pedir empacar", roles: ["packer"] },
     { label: "Reimprimir hojas", href: "/admin/hojas", words: "embalaje paquetes imprimir", roles: ["packer"] },
   ] },
   { label: "Mercancía", icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9", links: [
@@ -84,7 +85,7 @@ const menu: MenuItem[] = [
   { label: "Configuración", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2", links: [
     { label: "Winky (WhatsApp)", href: "/admin/asistente", words: "asistente robot", roles: ["seller"], owner: true },
     { label: "Animaciones de Winky", href: "/admin/winky", words: "voz llegada", owner: true },
-    { label: "Código máster", href: "/admin/codigo-master", words: "clave permiso" },
+    { label: "Código máster", href: "/admin/codigo-master", words: "clave permiso", owner: true },
     { label: "Config. impresora", href: "/admin/impresora", words: "papel imprimir etiquetas" },
     { label: "Problemas reportados", href: "/admin/problemas", words: "ayuda errores quejas", owner: true },
   ] },

@@ -13,6 +13,7 @@ import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
 import TripIcon from "@/components/trip-icon";
 import WriteCustomer from "@/components/write-customer";
+import { askOrderNotices } from "@/lib/ask-notices";
 import { reportBackground } from "@/lib/background-error";
 import { attemptReasons, attemptText, mapsLink, outsideRoute, palace, savedStart, tripOrder, type AttemptReason, type Delivery } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -193,6 +194,8 @@ export default function AdminDeliveries() {
           p_returns: current.returns.length > 0 ? current.returns.flatMap((request) => request.items.map((item) => ({ return_id: request.id, variant_id: item.variant_id, quantity: Number(collected[`${request.id}|${item.variant_id}`]) }))) : null,
         });
         if (error) return fail(error);
+        // Al entregar se factura: la factura le llega sola.
+        void askOrderNotices();
         setFinished({ id: current.id, number: current.number, invoice: Number(data), customer: current.customer, change: due > 0 ? Math.round((Number(given) - due) * 100) / 100 : 0, phone: current.phone });
       }
       setOpen(null);
@@ -313,13 +316,13 @@ export default function AdminDeliveries() {
             <h2 id="finished-title">✓ Pedido N.º {finished.number} entregado</h2>
             <p>{finished.customer} · Factura {invoiceName(finished.invoice)}</p>
             {finished.change > 0 && <p className="cash-change is-enough">Devuélvele al cliente <strong>{money(finished.change)}</strong></p>}
-            {finished.phone ? <p>¿Quieres enviarle la factura otra vez por WhatsApp? No es obligatorio: el cliente ya la tiene.</p> : <p>Este cliente no tiene teléfono registrado: no se le puede enviar la factura.</p>}
+            {finished.phone ? <p>La factura le llega sola por WhatsApp en unos segundos. Si te dice que no le llegó, envíala otra vez.</p> : <p>Este cliente no tiene teléfono registrado: no se le puede enviar la factura.</p>}
             {next && <p className="voucher-good">Sigue <strong>{next.customer}</strong>, N.º {next.number}.</p>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
             <div className="staff-form-buttons">
               {next && <button className="staff-button" type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); setLeaving(next.id); }}>🚚 Salir de camino al próximo</button>}
-              {finished.phone && <button className="staff-button" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(finished)}>{sending ? "Enviando…" : "Sí, enviar factura"}</button>}
-              <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); }}>{finished.phone ? "No, terminar" : "Terminar"}</button>
+              {finished.phone && <button className="staff-button is-light" type="button" disabled={sending !== ""} onClick={() => void sendInvoice(finished)}>{sending ? "Enviando…" : "Enviar factura otra vez"}</button>}
+              <button className={next ? "staff-button is-light" : "staff-button"} type="button" disabled={sending !== ""} onClick={() => { setFinished(null); setErrorMessage(""); }}>Terminar</button>
             </div>
           </div>
         </div>

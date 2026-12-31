@@ -66,6 +66,22 @@ export default function OrderReceipt({ token }: { token: string }) {
     setBusy(false);
   }
 
+  if (receipt.invoice_number !== null) return (
+    <main className="receipt is-bill">
+      <Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo.svg" alt="Winkel" width={680} height={220} priority /></Link>
+      <p className="bill-store">{ticket.place}{ticket.phone && <strong>{ticket.phone}</strong>}</p>
+      <h1>{ticket.title} {ticket.number}</h1>
+      <dl className="bill-details">{[{ label: "Orden", value: `N.º ${receipt.number}` }, ...ticket.details].map(({ label, value }) => <div key={label}><dt>{label}:</dt><dd>{value}</dd></div>)}</dl>
+      <table>
+        <thead><tr><th>Cant.</th><th>Descripción</th><th>Importe</th></tr></thead>
+        <tbody>{ticket.lines.map((line, index) => <tr key={index}><td>{line.quantity}</td><td>{line.photos?.length ? <ItemPhoto paths={line.photos} name={line.name}>{line.name}</ItemPhoto> : <strong>{line.name}</strong>}<small>{[line.options, `${line.price} c/u`].filter(Boolean).join(" · ")}</small></td><td>{line.total}</td></tr>)}</tbody>
+      </table>
+      <p>{ticket.units}</p>
+      <dl className="bill-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
+      {[ticket.returns, ...ticket.notes].map((note) => <p className="bill-note" key={note}>{note}</p>)}
+      <p className="bill-store"><strong>¡Gracias por comprar en Winkel!</strong></p>
+    </main>
+  );
   const changes = reserved ? [] : [...mergeChanges(receipt.changes).map(changeText), ...mergePrices(receipt.price_changes ?? []).map(priceText)];
   return (
     <main className="receipt is-ticket">

@@ -25,7 +25,7 @@ import { longDay } from "@/lib/calendar";
 import { attemptText } from "@/lib/deliveries";
 import { formatPhone } from "@/lib/dominican-republic";
 import { addressOf, chargesText, customerName, daysSince, depositText, dueOf, invoiceName, isTemporary, itemName, money, orderColumns, orderStatuses, paymentText, reminderDays, reservedDays, routeOf, sellerOf, shortDate, statusColors, statusGlows, type Order, type OrderPayment, type OrderStatus } from "@/lib/orders";
-import { noticeText } from "@/lib/receipt";
+import { invoiceText, noticeText } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const statusList = Object.keys(orderStatuses) as OrderStatus[];
@@ -224,8 +224,8 @@ export default function AdminOrders() {
     return load();
   }
 
-  /** Al administrador principal no se le pide el código máster; a los demás, cada vez. */
-  function reprint(list: Order[], allowed = staff.isOwner) {
+  /** A la administración no se le pide el código máster; a la empacadora, cada vez. */
+  function reprint(list: Order[], allowed = isAdmin) {
     if (!allowed) return setReprinting(list);
     setReprinting(null);
     void logPrint(list, "package");
@@ -314,7 +314,8 @@ export default function AdminOrders() {
     } else if (next === "shipped") {
       setNotice(`Pedido ${order.number} en Envío.`);
     } else if (next === "delivered") {
-      setNotice(`Pedido ${order.number} facturado.${order.customers.price_type ? "" : ` ${order.customers.first_name} queda como cliente ${order.units - order.gift_units >= 6 ? "mayorista" : "al detalle"}.`}`);
+      setNotice(`Pedido ${order.number} facturado.${order.customers.price_type ? "" : ` ${order.customers.first_name} queda como cliente ${order.units - order.gift_units >= 6 ? "mayorista" : "al detalle"}.`} Se le envía su factura.`);
+      void askOrderNotices().then(load);
     } else if (order.status === "reserved") {
       setNotice(`Apartado ${order.number} eliminado. Sus unidades volvieron a las existencias.`);
     } else {
@@ -350,16 +351,17 @@ export default function AdminOrders() {
   const inReview = (order: Order) => order.status === "payment_review" || (order.status === "packed" && order.customer_order_payments.some((payment) => payment.status === "submitted"));
 
   const failedAttempt = (order: Order) => order.delivery_attempts.find((attempt) => !attempt.reviewed_at);
-  const lastNotice = (order: Order) => [...order.order_notices].sort((first, second) => second.created_at.localeCompare(first.created_at))[0];
+  const lastNotice = (order: Order, invoiced: boolean) => order.order_notices.filter(({ kind }) => (kind === "invoiced") === invoiced).sort((first, second) => second.created_at.localeCompare(first.created_at))[0];
   const hasProof = (order: Order) => order.delivery_attempts.length > 0 || order.delivery_photo !== null;
 
   /** Si la pre-factura le llegó al cliente y, si no, cómo mandársela a mano. */
   function noticeState(order: Order) {
-    const last = lastNotice(order);
-    if (!last || !canSell || !editable.includes(order.status)) return null;
-    const by = [last.whatsapp_at && "WhatsApp", last.email_at && "correo"].filter(Boolean).join(" y ");
-    const text = noticeText(last.kind, order.customers.first_name, order, [], order.public_token);
-    return <><br /><strong>Pre-factura:</strong> {by ? `enviada por ${by}` : "sin enviar"}{order.customers.phone && <> · <a href={`https://wa.me/1${order.customers.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a></>} · <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">Ver</a></>;
+    const isInvoiced = order.invoice_number !== null && ["received", "delivered"].includes(order.status);
+    const last = lastNotice(order, isInvoiced);
+    if (!canSell || (isInvoiced ? false : !last || !editable.includes(order.status))) return null;
+    const by = [last?.whatsapp_at && "WhatsApp", last?.email_at && "correo"].filter(Boolean).join(" y ");
+    const text = isInvoiced ? invoiceText(order.customers.first_name, order, order.public_token) : noticeText(last!.kind === "changed" ? "changed" : "confirmed", order.customers.first_name, order, [], order.public_token);
+    return <><br /><strong>{isInvoiced ? "Factura:" : "Pre-factura:"}</strong> {by ? `enviada por ${by}` : "sin enviar"}{order.customers.phone && <> · <a href={`https://wa.me/1${order.customers.phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a></>} · <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">Ver</a></>;
   }
 
   const removing = confirming && removes(confirming.status) ? orders?.find((order) => order.id === confirming.id) : undefined;

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { publicSite } from "@/lib/deliveries";
 import { accountSummary, accountText, receiptLink, type Receipt } from "@/lib/receipt";
-import { receiptPhotoKey } from "@/lib/receipt-photo";
+import { sendReceipt } from "@/lib/receipt-photo";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
-import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
+import { hasWhaticket, sendFailures } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -52,8 +52,8 @@ export async function POST(request: Request) {
   if (!receipt || !page || !page.ok) return jsonError("El cliente no podría abrir su cuenta todavía. No se envió ningún mensaje.", 503);
 
   const { first_name: name, phone } = placed.customers;
-  const failure = await sendWhatsApp(
-    [{ phone, name, body: accountText(name, receipt, placed.public_token), variables: [name, accountSummary(receipt), receiptLink(placed.public_token)], photo: await receiptPhotoKey(receipt) }],
+  const failure = await sendReceipt(
+    { phone, name, body: accountText(name, receipt, placed.public_token), variables: [name, accountSummary(receipt), receiptLink(placed.public_token)] }, receipt,
     { campaign: "Cuentas de apartados", template: "order", urgent: true },
   );
   if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);

@@ -64,11 +64,12 @@ export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "imag
  * Con la conexión por código QR se envía "body". Con la oficial hace falta una plantilla aprobada, y entonces
  * cuentan "variables": {{1}}, {{2}}… en orden, sin saltos de línea. Si falta, WhaTicket rechaza el envío.
  */
-export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean; /** Otro número conectado en WhaTicket, en lugar del de la tienda. */ connectionId?: string; /** Va a quien no ha escrito hoy: sin créditos no llega, y eso cuenta como fallo. */ needsCredits?: boolean }): Promise<SendFailure | null> {
+export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campaign: string; template: WhatsAppTemplate; urgent?: boolean; /** Otro número conectado en WhaTicket, en lugar del de la tienda. */ connectionId?: string; /** Va a quien no ha escrito hoy: sin créditos no llega, y eso cuenta como fallo. */ needsCredits?: boolean; /** Otra foto detrás de un mensaje que ya salió: sin la foto no se manda, y no cabe en una plantilla. */ extraPhoto?: boolean }): Promise<SendFailure | null> {
   const key = process.env.WHATICKET_TOKEN;
   const connectionId = options.connectionId || process.env.WHATICKET_CONNECTION_ID;
   if (!key || !connectionId) return "not_configured";
   const templateId = process.env[templates[options.template]];
+  if (templateId && options.extraPhoto) return "rejected";
   let response: Response;
   try {
     response = await fetch("https://api.whaticket.com/api/v1/messages", {
@@ -101,7 +102,7 @@ export async function sendWhatsApp(messages: WhatsAppMessage[], options: { campa
   // El detalle puede traer teléfonos: solo se guarda el código.
   console.error(`WhaTicket HTTP ${response.status}`);
   // Un 400 o 422 no envió nada: puede ser la foto, así que se intenta solo con el texto y su enlace.
-  if ((response.status === 400 || response.status === 422) && messages.some((message) => message.photo)) {
+  if (!options.extraPhoto && (response.status === 400 || response.status === 422) && messages.some((message) => message.photo)) {
     return sendWhatsApp(messages.map((message) => ({ ...message, photo: undefined })), options);
   }
   return response.status === 401 || response.status === 403 ? "unauthorized" : "rejected";

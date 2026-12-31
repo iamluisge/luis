@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { closingText, groupSearches, postGroups, waveSize, type FoundGroup } from "@/lib/group-post";
+import { supplyGroups, supplySearches } from "@/lib/supply-groups";
 import { uploadPhoto } from "@/lib/whaticket";
 
 /** Solo en el servidor. Publica en el grupo de WhatsApp: la base de datos dice qué toca y lleva la cuenta. */
@@ -27,15 +28,21 @@ async function searchTickets(words: string) {
 }
 /** Los chats de esos grupos en WhaTicket, en el orden en que se publica. Solo se publica en los de la lista. */
 export async function findGroups(keys: string[] = postGroups.map(({ key }) => key)): Promise<(FoundGroup & { ticket: string | null })[]> {
-  const tickets = (await Promise.all(groupSearches.map(searchTickets))).flat()
+  return matchGroups(postGroups.filter(({ key }) => keys.includes(key)).map(({ key, name }) => ({ key, match: name })), groupSearches);
+}
+export async function findSupplyGroups(keys: string[] = supplyGroups.map(({ key }) => key)) {
+  return matchGroups(supplyGroups.filter(({ key }) => keys.includes(key)), supplySearches);
+}
+async function matchGroups(groups: { key: string; match: RegExp }[], searches: string[]): Promise<(FoundGroup & { ticket: string | null })[]> {
+  const tickets = (await Promise.all(searches.map(searchTickets))).flat()
     .sort((one, other) => (other.lastReceivedMessageAt ?? "").localeCompare(one.lastReceivedMessageAt ?? ""));
-  return postGroups.filter(({ key }) => keys.includes(key)).map(({ key, name }) => {
-    const found = tickets.find((ticket) => name.test(plain(ticket.contact.name)));
+  return groups.map(({ key, match }) => {
+    const found = tickets.find((ticket) => match.test(plain(ticket.contact.name)));
     return { key, ticket: found?.id ?? null, name: found?.contact.name ?? null, lastReceived: found?.lastReceivedMessageAt ?? null };
   });
 }
 
-type Send = { state: "send"; id: number; ticket: string; photo: string | null; /** Esa foto y las cuatro que le siguen. */ photos?: string[]; body: string; after: string | null };
+type Send = { state: "send"; id: number; ticket: string; photo: string | null; /** Esa foto y las cuatro que le siguen. */ photos?: string[]; body: string; /** El texto que va pegado a la foto, si no es el del cierre. */ caption?: string; after: string | null };
 type Step = { state: "empty" } | { state: "busy" } | Send;
 type Result = { result: "sent" | "retry" | "unknown" | "closed" | "rejected" | "photo"; message?: string };
 
@@ -102,14 +109,14 @@ function prepare(ticket: string, photo: string, { pictures, keys }: Prepared) {
 }
 
 /** "end": cuándo corta Vercel. */
-async function send({ ticket, photo, body, after, photos }: Send, end: number, prepared: Prepared): Promise<Result> {
+async function send({ ticket, photo, body, caption: ownCaption, after, photos }: Send, end: number, prepared: Prepared): Promise<Result> {
   let content: { mediaKey: string; body?: string } | { body: string } = { body };
   if (photo) {
     for (const next of photos ?? []) void prepare(ticket, next, prepared).catch(() => undefined);
     try {
       const mediaKey = await prepare(ticket, photo, prepared);
       if (!mediaKey) return { result: "photo" };
-      const caption = closingText(photo);
+      const caption = ownCaption ?? closingText(photo);
       content = { mediaKey, ...(caption ? { body: caption } : {}) };
     } catch (cause) {
       // Hasta aquí no ha salido nada: se puede repetir.
@@ -154,6 +161,29 @@ export async function runGroupPosts(service: SupabaseClient) {
     if (step.state === "busy") { await pause(200); continue; }
     const { result, message } = await send(step, end, prepared);
     const { error: finishError } = await service.rpc("finish_group_step", { p_id: step.id, p_result: result, p_message: message ?? null });
+    if (finishError) throw finishError;
+    if (result === "sent") sent += 1;
+  } };
+  await Promise.all(Array.from({ length: waveSize }, work));
+  return sent;
+}
+
+/** La mercancía faltante: un mensaje por artículo, la foto con su texto. Cada grupo tiene su fila y salen a la vez. */
+export async function runSupply(service: SupabaseClient) {
+  const until = Date.now() + 34_000;
+  const end = Date.now() + 56_000;
+  const prepared: Prepared = { pictures: new Map(), keys: new Map() };
+  let sent = 0;
+  const work = async () => { while (Date.now() < until) {
+    const { data, error } = await service.rpc("claim_supply");
+    if (error) throw error;
+    const step = data as { state: "empty" | "busy" } | { state: "send"; id: number; ticket: string; photo: string | null; body: string };
+    if (step.state === "empty") return;
+    if (step.state !== "send") { await pause(400); continue; }
+    let { result } = await send({ ...step, caption: step.body, after: null }, end, prepared);
+    // Si borraron la foto, el pedido sale igual, solo con el texto.
+    if (result === "photo") ({ result } = await send({ ...step, photo: null, after: null }, end, prepared));
+    const { error: finishError } = await service.rpc("finish_supply", { p_id: step.id, p_result: result });
     if (finishError) throw finishError;
     if (result === "sent") sent += 1;
   } };

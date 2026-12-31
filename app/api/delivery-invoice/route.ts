@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { publicSite } from "@/lib/deliveries";
 import { invoiceSummary, invoiceText, receiptLink, type Receipt } from "@/lib/receipt";
-import { receiptPhotoKey } from "@/lib/receipt-photo";
+import { sendReceipt } from "@/lib/receipt-photo";
 import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
-import { hasWhaticket, sendFailures, sendWhatsApp } from "@/lib/whaticket";
+import { hasWhaticket, sendFailures } from "@/lib/whaticket";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -36,8 +36,8 @@ export async function POST(request: Request) {
   if (!receipt || !page || !page.ok) return jsonError("No se pudo preparar la factura. No se envió ningún mensaje.", 503);
 
   const { name, phone } = recipient;
-  const failure = await sendWhatsApp(
-    [{ phone, name, body: invoiceText(name, receipt, recipient.token), variables: [name, invoiceSummary(receipt), receiptLink(recipient.token)], photo: await receiptPhotoKey(receipt) }],
+  const failure = await sendReceipt(
+    { phone, name, body: invoiceText(name, receipt, recipient.token), variables: [name, invoiceSummary(receipt), receiptLink(recipient.token)] }, receipt,
     { campaign: "Facturas del delivery", template: "order", urgent: true },
   );
   if (failure) return jsonError(sendFailures[failure].message, sendFailures[failure].status);

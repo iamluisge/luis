@@ -8,11 +8,14 @@ import ItemPhoto from "@/components/item-photo";
 import MasterCodeField from "@/components/master-code-field";
 import OrderHistory, { logPrint } from "@/components/order-history";
 import { PackageJob, warmPrinter } from "@/components/print";
+import RemoveItem from "@/components/remove-item";
 import ReprintCode from "@/components/reprint-code";
+import SupplySend from "@/components/supply-send";
+import { SupplyList, useSupply } from "@/components/supply-status";
 import { reportBackground } from "@/lib/background-error";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
-import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order } from "@/lib/orders";
+import { customerName, itemName, orderColumns, orderStatuses, routeOf, type Order, type OrderItem } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const scanErrors: Record<string, string> = {
@@ -47,10 +50,16 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
   const [sure, setSure] = useState(false);
   /** El código máster, mientras se escribe; nulo si no se está usando. */
   const [master, setMaster] = useState<string | null>(null);
+  /** El producto que se va a quitar del pedido. */
+  const [removing, setRemoving] = useState<OrderItem | null>(null);
+  /** Revisando lo que se va a pedir a los grupos. */
+  const [asking, setAsking] = useState(false);
+  /** Se empaca lo que hay aquí, sin esperar lo que ya se pidió. */
+  const [packsNow, setPacksNow] = useState(false);
   const [printing, setPrinting] = useState(false);
   /** Al terminar de imprimir se vuelve a la lista; si solo se reimprime, no. */
   const [leaving, setLeaving] = useState(false);
-  /** Reimprimir pide el código máster, menos al administrador principal. */
+  /** Reimprimir pide el código máster, menos a la administración. */
   const [askingCode, setAskingCode] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,7 +76,9 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
     orderRef.current = next;
     setOrder(next);
   }, []);
-  const canUse = staff.role === "admin" || staff.role === "packer";
+  /** A la administración no se le pide el código máster. */
+  const isAdmin = staff.role === "admin";
+  const canUse = isAdmin || staff.role === "packer";
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -98,6 +109,9 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
   }, [canUse, load]);
 
   const pending = order?.customer_order_items.reduce((total, item) => total + item.quantity - item.scanned, 0) ?? 0;
+  /** De lo que falta, lo que todavía no se ha pedido a los grupos. */
+  const missing = order?.customer_order_items.reduce((total, item) => total + Math.max(0, item.quantity - item.scanned - (item.requested ?? 0)), 0) ?? 0;
+  const supply = useSupply(id, canUse && (order?.customer_order_items.some((item) => (item.requested ?? 0) > 0) ?? false));
   const scanning = order?.status === "preparing" && pending > 0;
   useEffect(() => {
     if (scanning) inputRef.current?.focus();
@@ -150,7 +164,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
 
   // Da por pasados todos los artículos y sigue con las hojas de embalaje, como siempre.
   async function completeWithMaster(masterCode: string) {
-    if (!supabase || (!masterCode && !staff.isOwner) || busy) return;
+    if (!supabase || (!masterCode && !isAdmin) || busy) return;
     setBusy(true);
     setErrorMessage("");
     const { data, error } = await supabase.rpc("complete_with_master_code", { p_order: id, p_code: masterCode });
@@ -162,7 +176,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
     const answer = data as MasterCodeResult;
     if (answer !== "ok") {
       setMaster("");
-      return setErrorMessage(staff.isOwner ? ownerCodeMissing : masterCodeErrors[answer]);
+      return setErrorMessage(isAdmin ? ownerCodeMissing : masterCodeErrors[answer]);
     }
     setMaster(null);
     setResult(null);
@@ -201,6 +215,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
     setPrinting(true);
   }
 
+  const packing = order.status === "preparing" && !removing && missing === 0 && (pending === 0 || packsNow);
   const done = order.units - pending;
   const isPacked = order.status === "packed";
   return (
@@ -212,13 +227,13 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
           ? <button className="staff-button is-light" type="button" onClick={() => onBack(isPacked ? "packed" : "preparing")}>Volver a pedidos</button>
           : <Link className="staff-button is-light" href={`/admin/pedidos?estado=${isPacked ? "packed" : "preparing"}`}>Volver a pedidos</Link>}
       </div>
-      {errorMessage && master === null && !(order.status === "preparing" && pending === 0) && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
+      {errorMessage && master === null && !packing && <p className="staff-card staff-error" role="alert">{errorMessage}</p>}
 
       {isPacked && (
         <section className="staff-card" role="status">
           <h2>✓ Pedido empacado</h2>
           <p>{order.packages} {order.packages === 1 ? "hoja" : "hojas"} de embalaje, de «Paquete 1 de {order.packages}» a «Paquete {order.packages} de {order.packages}»{order.fragile_sheets > 0 && `, y ${order.fragile_sheets} de «Frágil»`}.</p>
-          <button className="staff-button" type="button" onClick={() => staff.isOwner ? reprint() : setAskingCode(true)}>Reimprimir hojas</button>
+          <button className="staff-button" type="button" onClick={() => isAdmin ? reprint() : setAskingCode(true)}>Reimprimir hojas</button>
         </section>
       )}
       {!isPacked && order.status !== "preparing" && <p className="staff-card">Este pedido está en «{orderStatuses[order.status]}». Para prepararlo, imprime antes su pre-factura en Pedidos.</p>}
@@ -232,7 +247,20 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
           </form>
           <progress className="scan-progress" max={order.units} value={done} aria-label="Unidades comprobadas" />
           {result && <p className={`scan-result ${result.good ? "is-good" : "is-bad"}`} role={result.good ? "status" : "alert"}>{result.good ? "✓ " : "✕ "}{result.text}</p>}
-          {pending > 0 && <button className="staff-button is-light master-open" type="button" onClick={() => { setErrorMessage(""); setMaster(""); }}>Empacar sin pasar los artículos</button>}
+          {pending > 0 && <div className="sup-prepare">
+            {missing > 0
+              ? <button className="staff-button" type="button" onClick={() => { setErrorMessage(""); setAsking(true); }}>Mandar la mercancía faltante ({missing})</button>
+              : <button className="staff-button" type="button" onClick={() => { setErrorMessage(""); setPacksNow(true); }}>Empacar lo que hay aquí</button>}
+            <button className="staff-button is-light" type="button" onClick={() => { setErrorMessage(""); setMaster(""); }}>Empacar sin pasar los artículos</button>
+          </div>}
+        </section>
+      )}
+
+      {(supply.problem || (supply.requests?.length ?? 0) > 0) && (
+        <section className="staff-card pub sup">
+          <h2>Pedido a los grupos</h2>
+          {supply.problem && <p className="pub-alert" role="alert">{supply.problem}</p>}
+          <SupplyList requests={supply.requests ?? []} onControl={supply.control} />
         </section>
       )}
 
@@ -241,8 +269,9 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
           {order.customer_order_items.map((item) => (
             <li key={item.variant_id} className={item.scanned === item.quantity ? "is-done" : result?.good && result.variant === item.variant_id ? "is-last" : undefined}>
               <span className="scan-mark" aria-hidden="true">{item.scanned === item.quantity ? "✓" : ""}</span>
-              <span><ItemPhoto variantId={item.variant_id} name={itemName(item)} onClose={() => inputRef.current?.focus()}>{itemName(item)}</ItemPhoto><small>{item.inventory_variants?.barcode}</small></span>
+              <span><ItemPhoto variantId={item.variant_id} name={itemName(item)} onClose={() => inputRef.current?.focus()}>{itemName(item)}</ItemPhoto><small>{item.inventory_variants?.barcode}</small>{(item.requested ?? 0) > 0 && <small className="sup-asked">{item.requested === 1 ? "1 pedida al grupo" : `${item.requested} pedidas al grupo`}</small>}</span>
               <strong>{item.scanned} / {item.quantity}</strong>
+              {order.status === "preparing" && <button className="scan-remove" type="button" aria-label={`Quitar ${itemName(item)}`} onClick={() => { setErrorMessage(""); setRemoving(item); }}>Quitar producto</button>}
             </li>
           ))}
         </ul>
@@ -253,16 +282,29 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
           <form role="dialog" aria-modal="true" aria-labelledby="master-title" onSubmit={(event) => { event.preventDefault(); void completeWithMaster(master); }}>
             <h2 id="master-title">Empacar sin pasar los artículos</h2>
             <p>{pending === 1 ? "Falta 1 unidad" : `Faltan ${pending} unidades`} por pasar. Revisa a mano que todo esté en el paquete.</p>
-            {!staff.isOwner && <>
+            {!isAdmin && <>
               <MasterCodeField autoFocus busy={busy} value={master} onChange={setMaster} onRead={(read) => void completeWithMaster(read)} />
               <p>Lo tiene el administrador principal. Vale solo para este pedido.</p>
             </>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-            <div className="staff-form-buttons"><button className="staff-button" type="submit" autoFocus={staff.isOwner} disabled={busy || (!master && !staff.isOwner)}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>
+            <div className="staff-form-buttons"><button className="staff-button" type="submit" autoFocus={isAdmin} disabled={busy || (!master && !isAdmin)}>{busy ? "Comprobando…" : "Continuar"}</button><button className="staff-button is-light" type="button" onClick={() => { setMaster(null); setErrorMessage(""); }}>Volver</button></div>
           </form>
         </div>
       )}
-      {order.status === "preparing" && pending === 0 && (
+      {removing && <RemoveItem order={id} item={removing} isAdmin={isAdmin} onClose={() => { setRemoving(null); inputRef.current?.focus(); }} onRemoved={async (text) => {
+        await load();
+        setRemoving(null);
+        setResult({ good: true, text });
+        window.dispatchEvent(new Event("winkel-orders"));
+        inputRef.current?.focus();
+      }} />}
+      {asking && <SupplySend order={id} number={order.number} onClose={() => setAsking(false)} onSent={async () => {
+        await Promise.all([load(), supply.load()]);
+        setAsking(false);
+        setPacksNow(true);
+        setResult(null);
+      }} />}
+      {packing && (
         <div className="staff-dialog">
           {sure ? (
             <form role="alertdialog" aria-modal="true" aria-labelledby="sure-title" aria-describedby="sure-sheets" onSubmit={pack}>
@@ -274,13 +316,15 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
               <div className="staff-form-buttons"><button className="staff-button is-light" type="button" autoFocus onClick={() => setSure(false)}>No, corregir</button><button className="staff-button" type="submit">Sí, imprimir</button></div>
             </form>
           ) : <form role="dialog" aria-modal="true" aria-labelledby="pack-title" onSubmit={pack}>
-            <h2 id="pack-title">✓ Pedido completo</h2>
+            <h2 id="pack-title">{pending === 0 ? "✓ Pedido completo" : "✓ Mercancía faltante pedida"}</h2>
+            {result?.good && !result.variant && <p role="status">{result.text}</p>}
+            {pending > 0 && <p>{pending === 1 ? "Falta 1 unidad, ya pedida a su grupo." : `Faltan ${pending} unidades, ya pedidas a sus grupos.`} Puedes empacar lo que hay aquí o esperar a que llegue.</p>}
             <label className="staff-field">¿Cuántas bolsas o paquetes se prepararon?<input autoFocus required type="number" inputMode="numeric" min={1} max={200} step={1} value={packages} onChange={(event) => setPackages(event.target.value)} /></label>
             <p>Se imprime una hoja de embalaje por cada paquete, cada una con su propio código de barra.</p>
             <label className="staff-check"><input type="checkbox" checked={isFragile} onChange={(event) => { setIsFragile(event.target.checked); if (event.target.checked && !fragile) setFragile(packages || "1"); }} />Lleva artículos frágiles</label>
             {isFragile && <label className="staff-field">¿Cuántas hojas de «Frágil» necesitas?<input required type="number" inputMode="numeric" min={1} max={200} step={1} value={fragile} onChange={(event) => setFragile(event.target.value)} /></label>}
             {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-            <button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Imprimir hojas de embalaje"}</button>
+            <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Imprimir hojas de embalaje"}</button>{pending > 0 && <button className="staff-button is-light" type="button" disabled={busy} onClick={() => setPacksNow(false)}>Esperar a que llegue</button>}</div>
           </form>}
         </div>
       )}

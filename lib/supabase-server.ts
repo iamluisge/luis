@@ -19,9 +19,14 @@ export function getAccessToken(request: Request) {
   return request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
 }
 
-export async function isAdmin(client: NonNullable<ReturnType<typeof getSupabaseClient>>, accessToken: string) {
+type Client = NonNullable<ReturnType<typeof getSupabaseClient>>;
+export const isAdmin = async (client: Client, accessToken: string) => await roleOf(client, accessToken) === "admin";
+/** Quien prepara los pedidos: la empacadora y la administración. */
+export const isPacking = async (client: Client, accessToken: string) => ["admin", "packer"].includes(await roleOf(client, accessToken) ?? "");
+
+async function roleOf(client: Client, accessToken: string): Promise<string | null> {
   const { data: authData, error: authError } = await client.auth.getUser(accessToken);
-  if (authError || !authData.user) return false;
+  if (authError || !authData.user) return null;
 
   const { data: profile, error } = await client
     .from("profiles")
@@ -32,5 +37,5 @@ export async function isAdmin(client: NonNullable<ReturnType<typeof getSupabaseC
     console.error("No se pudo validar el rol de inventario.", error);
     throw new Error("No se pudo validar tu cuenta.");
   }
-  return profile?.role === "admin";
+  return profile?.role ?? null;
 }

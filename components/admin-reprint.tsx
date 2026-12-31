@@ -73,7 +73,7 @@ export default function AdminReprint() {
           </fieldset>
           <label className="staff-field">Hojas de «Frágil»<input type="number" inputMode="numeric" min={0} max={200} step={1} value={fragile} onChange={(event) => setFragile(event.target.value)} /></label>
           <p>Las hojas llevan los mismos códigos de barra de antes: siguen sirviendo para entregar al delivery.</p>
-          <button className="staff-button" type="button" disabled={total === 0} onClick={() => staff.isOwner ? print() : setAskingCode(true)}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
+          <button className="staff-button" type="button" disabled={total === 0} onClick={() => staff.role === "admin" ? print() : setAskingCode(true)}>Imprimir {total} {total === 1 ? "hoja" : "hojas"}</button>
         </section>
       )}
       {order && askingCode && <ReprintCode orders={[order]} onClose={() => setAskingCode(false)} onAllowed={print} />}
