@@ -33,6 +33,13 @@ const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "curre
 
 const byName = (products: PricedProduct[] | undefined) => products ? [...products].sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true })) : null;
 
+/** Qué tienen mal los precios guardados: suben en vez de bajar, no dejan ganancia o son demasiado altos para el costo. */
+function savedProblem(product: PricedProduct) {
+  if (product.retail_price === null) return "";
+  const all = [product.retail_price, ...tiers.map(({ from }) => product.inventory_wholesale_tiers.find((tier) => tier.min_quantity === from)?.price ?? 0)].map(Number);
+  return orderProblem(all[0], all.slice(1))[0]?.text ?? profitProblem(all, Number(product.cost_price));
+}
+
 function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
   const supabase = getSupabaseBrowserClient();
   const [retail, setRetail] = useState(product.retail_price === null ? "" : String(Number(product.retail_price)));
@@ -111,6 +118,9 @@ export default function AdminPrices() {
   const [fresh, setFresh] = useState(false);
   const [search, setSearch] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
+  /** Solo con el enlace ?revisar: los que ya estaban guardados con el costo o el precio mal. No lleva opción en la pantalla. */
+  const [reviewing, setReviewing] = useState(false);
+  useEffect(() => setReviewing(new URLSearchParams(window.location.search).has("revisar")), []);
   const [limit, setLimit] = useState(pageSize);
   const [errorMessage, setErrorMessage] = useState("");
   // Al filtrar "sin precio", el que se acaba de guardar sigue a la vista.
@@ -143,7 +153,7 @@ export default function AdminPrices() {
   if (!isAdmin) return <p>Solo la administración puede cambiar los precios.</p>;
 
   const query = plain(search.trim());
-  const visible = (products ?? []).filter((product) => plain(product.name).includes(query) && (!onlyMissing || product.retail_price === null || saved.has(product.id)));
+  const visible = (products ?? []).filter((product) => plain(product.name).includes(query) && (!onlyMissing || product.retail_price === null || saved.has(product.id)) && (!reviewing || saved.has(product.id) || savedProblem(product)));
   const missing = (products ?? []).filter((product) => product.retail_price === null).length;
 
   return (
@@ -155,6 +165,7 @@ export default function AdminPrices() {
         <label className="staff-check"><input type="checkbox" checked={onlyMissing} onChange={(event) => { setOnlyMissing(event.target.checked); setSaved(new Set()); setLimit(pageSize); }} />Solo sin precio</label>
         <p>Los precios 1 a 4 son al por mayor: el precio de cada unidad según cuántas compre el cliente.</p>
         <p>Las ofertas, liquidaciones y combos se ponen en <Link href="/admin/ofertas">Ofertas</Link>. Si lo que está mal es el costo, corrígelo en <Link href="/admin/productos">Productos</Link>, pulsando «Editar».</p>
+        {reviewing && products && <p role="status"><strong>{visible.length === 1 ? "1 producto tiene" : `${visible.length} productos tienen`} el costo o el precio mal.</strong></p>}
         <ul className="staff-price-list" inert={!fresh}>
           {visible.slice(0, limit).map((product) => (
             <PriceRow
