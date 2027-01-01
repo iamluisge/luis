@@ -59,18 +59,41 @@ const fashion = ofCategories("Moda", [...department("Ropa y calzado"), ...depart
 const named = (name: string) => storeSections.find((section) => section.name === name)!;
 /** Las pestañas de arriba. Lo demás está en «Categorías». */
 export const navSections = [storeSections[0], named("Hogar"), named("Cocina"), fashion, ...["Electrodomésticos", "Electrónica", "Juguetes", "Ofertas"].map(named)];
-/** «Explora por categoría», en la portada: solo las más relevantes. Mujer, Hombre y Niños van en el menú «Categorías», no aquí. Cada una con su foto en public/neon/tarjetas. */
+/** Una categoría suelta, con su propio nombre. */
+const only = (category: Category) => ofCategories(category, [category]);
+/** «Explora por categoría», en la portada. Mujer, Hombre y Niños van en el menú «Categorías», no aquí. Cada una con su foto en public/neon/categorias; al cambiar una foto, darle otro nombre. */
 export const homeTiles: { section: StoreSection; photo: string }[] = [
   { section: named("Hogar"), photo: "hogar" },
-  { section: named("Cocina"), photo: "cocina" },
+  { section: named("Cocina"), photo: "olla-blanca" },
   { section: fashion, photo: "moda" },
   { section: named("Electrónica"), photo: "electronica" },
   { section: named("Juguetes"), photo: "juguetes" },
-  { section: named("Belleza"), photo: "belleza" },
+  { section: named("Belleza"), photo: "maquillaje" },
   { section: named("Electrodomésticos"), photo: "electrodomesticos" },
-  { section: ofCategories("Muebles", ["Muebles"]), photo: "sofa" },
-  { section: ofCategories("Decoración", ["Decoración"]), photo: "decoracion" },
+  { section: only("Calzado"), photo: "calzado" },
+  { section: only("Perfumes"), photo: "belleza" },
+  { section: only("Celulares y accesorios"), photo: "celulares" },
+  { section: only("Bolsos y carteras"), photo: "bolsos" },
+  { section: only("Muebles"), photo: "sofa" },
+  { section: only("Relojes"), photo: "relojes" },
+  { section: only("Ropa de cama y baño"), photo: "cama" },
+  { section: only("Decoración"), photo: "decoracion" },
   { section: ofCategories("Herramientas", ["Herramientas", "Ferretería", "Electricidad", "Plomería", "Pintura", "Jardín y exteriores"]), photo: "herramientas" },
+  { section: only("Joyería"), photo: "joyeria" },
+  { section: only("Bebés"), photo: "bebes" },
+  { section: named("Deportes"), photo: "deportes" },
+  { section: only("Iluminación"), photo: "iluminacion" },
+  { section: only("Audio y bocinas"), photo: "bocinas" },
+  { section: only("Limpieza"), photo: "limpieza" },
+  { section: only("Televisores y video"), photo: "televisores" },
+  { section: only("Organización y almacenamiento"), photo: "organizacion" },
+  { section: only("Computadoras y tabletas"), photo: "computadoras" },
+  { section: only("Maletas y mochilas"), photo: "maletas" },
+  { section: only("Videojuegos"), photo: "videojuegos" },
+  { section: only("Mascotas"), photo: "mascotas" },
+  { section: only("Vehículos y motocicletas"), photo: "vehiculos" },
+  { section: only("Fiestas y regalos"), photo: "regalos" },
+  { section: only("Papelería y oficina"), photo: "oficina" },
 ];
 
 const sectionBanners: Record<string, string> = { Mujer: "mujer", Hombre: "hombre", Hogar: "hogar", Muebles: "hogar", Decoración: "hogar", Cocina: "cocina", Moda: "ropa", Electrónica: "electronica", Belleza: "belleza", Accesorios: "carteras", Juguetes: "juguetes", Electrodomésticos: "electrodomesticos", Deportes: "deportes", Niños: "ninos", Ofertas: "ofertas", Herramientas: "herramientas" };
@@ -89,6 +112,6 @@ const categoryBanners: Partial<Record<Category, string>> = {
 /** El banner de lo que se está viendo: el de la categoría elegida o, si no tiene, el de la pestaña. Sin valor: todavía no tiene. */
 export function bannerOf(section: StoreSection, category: Category | "Todo") {
   // En Hombre siempre va el suyo: los de zapatos, perfumes o ropa interior son de mujer.
-  const name = (category !== "Todo" && section.name !== "Hombre" && categoryBanners[category]) || sectionBanners[section.name];
+  const name = (category !== "Todo" && section.name !== "Hombre" && categoryBanners[category]) || sectionBanners[section.name] || categoryBanners[section.name as Category];
   return name && `/neon/secciones/${name}.webp`;
 }

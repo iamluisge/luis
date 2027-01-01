@@ -1019,6 +1019,7 @@ export default function Storefront() {
 
   return (
     <main className="futuro">
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true"><linearGradient id="rosa-cian" x1="0" y1="0" x2="1" y2="1"><stop offset=".15" stopColor="#ff2fd0" /><stop offset=".85" stopColor="#00d5f5" /></linearGradient></svg>
       <PromoBar texts={promoTexts} />
       <header className="site-header">
         <button className="header-icon menu-button" type="button" aria-label={t("Abrir el menú")} onClick={() => setMenuOpen(true)}>
@@ -1131,7 +1132,7 @@ export default function Storefront() {
             onPhoto={() => photoInputRef.current?.click()}
             t={t}
           />
-          <CategoryTiles onChoose={(section) => chooseSection(section)} t={t} />
+          <CategoryTiles products={availableProducts} onChoose={(section) => chooseSection(section)} t={t} />
           {bestSellers.length > 0 && (
             <section className="home-section" aria-labelledby="best-title">
               <header>

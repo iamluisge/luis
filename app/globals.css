@@ -4473,7 +4473,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .product-price.is-lower { color: #c800a8; }
 .futuro .product-price del { font-size: .72em; font-weight: 600; }
 .futuro .product-badge { border: 1px solid #ffffff40; border-radius: 11px; background: #0b0b0cc7; color: #fff; backdrop-filter: blur(6px); font-size: 13px; }
-.futuro .product-badge.is-dark { background: linear-gradient(120deg, #0b0b0c, #6a005a); }
+.futuro .product-badge.is-dark { border-color: #ffffffb3; background: linear-gradient(110deg, #12e6ff 15%, #e9fbff 50%, #ff5fdc 85%); color: #07070b; }
 .futuro .product-badge.is-hot { background: linear-gradient(120deg, #d600b0, #b30092); }
 .futuro .product-badge.is-low { background: #fff; color: var(--wine); }
 .futuro .product-favorite-button { border-radius: 14px; }
@@ -4684,41 +4684,26 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   .futuro .card-name { font-size: 15px; }
 }
 
-/* La tienda crece con la pantalla: en monitores anchos todo se ve del mismo tamaño que en una portátil, nunca diminuto.
-   --vw es el 1 % del ancho real, ya descontado ese aumento. */
-.futuro { --z: 1; --vw: calc(1vw / var(--z)); --vh: calc(1dvh / var(--z)); zoom: var(--z); }
-@media (min-width: 1200px) { .futuro { --z: 1.06; } }
-@media (min-width: 1400px) { .futuro { --z: 1.14; } }
-@media (min-width: 1600px) { .futuro { --z: 1.24; } }
-@media (min-width: 1800px) { .futuro { --z: 1.36; } }
-@media (min-width: 2100px) { .futuro { --z: 1.55; } }
-@media (min-width: 2400px) { .futuro { --z: 1.75; } }
-@media (min-width: 2700px) { .futuro { --z: 1.95; } }
-@media (min-width: 3100px) { .futuro { --z: 2.2; } }
-.futuro .promo-ticker { font-size: 15px; }
-.futuro .header-search .search-box input { font-size: 17px; }
-.futuro .product-favorite-button { width: 44px; height: 44px; padding: 9px; }
-.futuro .product-favorite-button svg { width: 26px; height: 26px; stroke-width: 2; }
-@media (min-width: 761px) {
-  .futuro .store-menu .store-nav button { font-size: 16px; }
-  .futuro .cart-drawer { width: min(600px, 100%); }
-  .futuro .cart-drawer.menu-drawer { width: min(460px, 90%); }
-  .futuro .drawer-backdrop::after { width: min(600px, 100%); }
-  .futuro .account-drawer :is(small, .my-orders small, .my-points small) { font-size: 15px; }
-  .futuro .quick-view-dialog { --alto: min(720px, calc(100 * var(--vh) - 48px)); }
+.futuro .product-favorite-button { width: 36px; height: 36px; padding: 7px; }
+.futuro .product-favorite-button svg { width: 20px; height: 20px; }
+/* Ya en favoritos, o al pasar el cursor: sin el cuadrito y el corazón de rosa a cian. */
+.futuro .product-favorite-button.is-favorite { background: transparent; }
+.futuro .product-favorite-button.is-favorite svg { fill: url(#rosa-cian); stroke: url(#rosa-cian); }
+@media (hover: hover) {
+  .futuro .product-favorite-button:hover { background: transparent; }
+  .futuro .product-favorite-button:hover svg { fill: url(#rosa-cian); stroke: url(#rosa-cian); }
 }
+@media (min-width: 761px) { .futuro .cart-drawer.menu-drawer { width: min(460px, 90%); } }
 /* Los banners guardan la proporción de la foto: se ven completos en cualquier pantalla. */
-@media (min-width: 1001px) {
-  .futuro .home-banner { height: calc(23.34 * var(--vw)); }
-  .futuro .banner-copy { padding-left: calc(3.6 * var(--vw)); gap: calc(1.1 * var(--vw)); }
-  .futuro .home-banner .banner-copy h2 { font-size: calc(4.3 * var(--vw)); }
-  .futuro .home-banner .banner-copy p { max-width: calc(25 * var(--vw)); font-size: calc(1.5 * var(--vw)); }
-  .futuro .home-banner .banner-slide .banner-copy > button { min-height: calc(4.1 * var(--vw)); padding: 0 calc(2 * var(--vw)); font-size: calc(1.4 * var(--vw)); }
-}
+@media (min-width: 1001px) { .futuro .home-banner { height: 23.34vw; } }
 .futuro .section-banner { background: #000; }
 .futuro .section-banner img { height: auto; max-height: none; }
 /* En el teléfono se ve la foto sin el fondo añadido a los lados. */
 @media (max-width: 760px) { .futuro .section-banner img { aspect-ratio: 3; } }
-.futuro .cards-row { --name: 15.5px; }
-@media (min-width: 1400px) { .futuro .cards-row { --name: 17px; } }
-@media (min-width: 761px) { .futuro .home-section h2 { font-size: 29px; } .futuro .winky-panel { height: min(610px, calc(100 * var(--vh) - 40px)); } }
+/* «Ver»: cristal translúcido, sin color. */
+.futuro .card-see, .futuro .card-see:hover { border: 1.5px solid #ffffffcc; background: #ffffff73; backdrop-filter: blur(8px) brightness(1.15); color: #0b0b0c; box-shadow: 0 6px 18px #0000002e; }
+.futuro .card-see:hover { background: #ffffff99; }
+/* «Ver todos», al lado de «Mis pedidos». */
+.my-orders-title { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.my-orders-title .staff-button { min-height: 40px; padding: 0 16px; flex: none; border: 1px solid #ff3bdb99; border-radius: 14px; background: linear-gradient(120deg, #12e6ff33, #ff3bdb40); color: #fff; font-family: var(--title); font-size: 14px; font-weight: 700; }
+.account-drawer .my-orders-title h3 { margin: 0; }

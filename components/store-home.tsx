@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Product } from "@/app/data/products";
 import type { Translate } from "@/lib/i18n";
 import { homeTiles, type StoreSection } from "@/lib/store-sections";
 
@@ -103,11 +104,13 @@ export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerP
   );
 }
 
-export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSection) => void; t: Translate }) {
+export function CategoryTiles({ products, onChoose, t }: { products: Product[]; onChoose: (section: StoreSection) => void; t: Translate }) {
   const listRef = useRef<HTMLUListElement>(null);
   /** Por dónde va, de 0 a 100. */
   const [at, setAt] = useState(0);
   const [allFit, setAllFit] = useState(true);
+  // Una categoría sin productos no sale; aparece sola cuando tenga el primero.
+  const tiles = useMemo(() => products.length ? homeTiles.filter(({ section }) => products.some(section.includes)) : homeTiles, [products]);
   const measure = () => {
     const list = listRef.current;
     if (!list) return;
@@ -119,7 +122,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, []);
+  }, [tiles]);
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
   // La última palabra va en colores, en cualquier idioma.
   const words = t("Explora por categoría").split(" ");
@@ -131,7 +134,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
       <div className={`cards-row${allFit ? " is-all" : ""}`}>
       <button className="cards-arrow" type="button" aria-label={t("Anterior")} disabled={at === 0} onClick={() => slide(-1)}><Previous /></button>
       <ul className="category-cards" ref={listRef} onScroll={measure}>
-        {homeTiles.map(({ section, photo }) => (
+        {tiles.map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
               <span className="card-photo"><Image src={`/neon/categorias/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 16vw" loading="lazy" /></span>

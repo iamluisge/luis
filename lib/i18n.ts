@@ -590,6 +590,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Tu pago está en revisión. Puedes ver el estado en Mi cuenta.": ["Your payment is under review. You can check its status in My account.", "N ap verifye peman ou. Ou ka wè eta a nan Kont mwen."],
   "Mis pedidos": ["My orders", "Kòmand mwen yo"],
   "Ver más pedidos ({count})": ["See more orders ({count})", "Wè plis kòmand ({count})"],
+  "Ver todos ({count})": ["See all ({count})", "Wè tout ({count})"],
   "Ver menos": ["See less", "Wè mwens"],
   "Todavía no has hecho pedidos.": ["You haven't placed any orders yet.", "Ou poko fè kòmand."],
   "No pudimos cargar tus pedidos. Recarga la página.": ["We couldn't load your orders. Reload the page.", "Nou pa t kapab chaje kòmand ou yo. Rechaje paj la."],

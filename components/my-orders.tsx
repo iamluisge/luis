@@ -58,9 +58,8 @@ const statusNames: Record<MyOrder["status"], string> = {
   voided: "Anulado",
   cancelled: "Cancelado",
 };
-/** Cuántos pedidos salen de entrada, y cuántos más cada vez que toca «Ver más». */
+/** Cuántos pedidos salen de entrada; con «Ver todos» salen los demás. */
 const firstOrders = 3;
-const moreOrders = 10;
 const canResend = (order: MyOrder) => order.status === "payment_rejected" && order.payment_due_at !== null && (Number(order.paid) > Number(order.credit_applied) || new Date(order.payment_due_at) > new Date());
 
 function useMyOrders(visible = true) {
@@ -155,15 +154,16 @@ export default function MyOrders({ t }: { t: Translate }) {
       else setCredit(Number(data));
     });
   }, []);
-  const [extra, setExtra] = useState(0);
+  const [all, setAll] = useState(false);
   // Lo que está en camino o espera un pago sale siempre, aunque no sea de los últimos.
-  const shown = (orders ?? []).filter((order, index) => index < firstOrders + extra || onTheWay.includes(order.status) || canResend(order));
+  const shown = (orders ?? []).filter((order, index) => all || index < firstOrders || onTheWay.includes(order.status) || canResend(order));
   const left = (orders?.length ?? 0) - shown.length;
+  const toggle = (more: string) => (left > 0 || all) && <button className="staff-button is-light" type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t("Ver menos") : more}</button>;
   const changesOf = (order: MyOrder) => mergeChanges(extras?.changes.filter((change) => change.order_id === order.id) ?? []);
   return (
     <section className="my-orders">
       <MyPoints t={t} />
-      <h3>{t("Mis pedidos")}</h3>
+      <div className="my-orders-title"><h3>{t("Mis pedidos")}</h3>{toggle(t("Ver todos ({count})", { count: orders?.length ?? 0 }))}</div>
       <Arriving t={t} />
       {credit > 0 && <p className="cart-price-note is-active" role="status">{t("Tienes {amount} a tu favor. Se descuentan solos en tu próximo pedido.", { amount: money(credit) })}</p>}
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}
@@ -183,13 +183,8 @@ export default function MyOrders({ t }: { t: Translate }) {
           </li>
         ))}
       </ul>
-      {(left > 0 || extra > 0) && (
-        <div className="my-orders-more">
-          {left > 0 && <button className="staff-button is-light" type="button" onClick={() => setExtra(extra + moreOrders)}>{t("Ver más pedidos ({count})", { count: left })}</button>}
-          {extra > 0 && <button className="staff-button is-light" type="button" onClick={() => setExtra(0)}>{t("Ver menos")}</button>}
-        </div>
-      )}
-      {extras && (extras.returns.length > 0 || orders?.some((order) => order.invoice_number)) && (
+      {(left > 0 || all) && <div className="my-orders-more">{toggle(t("Ver más pedidos ({count})", { count: left }))}</div>}
+      {extras && (
         <div className="my-returns">
           <h3>{t("Cambios y devoluciones")}</h3>
           {extras.returns.length > 0 && <ul>{extras.returns.map((request) => <li key={request.id}><div><strong>{t(returnKinds[request.kind])} N.º {request.number}</strong></div><small>{request.items.map((item) => `${item.collected ?? item.quantity} × ${itemName(item)}`).join(", ")}</small><small>{t(returnText(request))}{request.reject_reason && ` ${t("Motivo:")} ${request.reject_reason}`}</small></li>)}</ul>}
