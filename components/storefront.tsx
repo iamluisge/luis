@@ -1018,7 +1018,7 @@ export default function Storefront() {
   if (codeCancelled) return <CancelledGate onEnter={() => window.location.replace("/")} t={t} />;
 
   return (
-    <main>
+    <main className="futuro">
       <PromoBar texts={promoTexts} />
       <header className="site-header">
         <button className="header-icon menu-button" type="button" aria-label={t("Abrir el menú")} onClick={() => setMenuOpen(true)}>

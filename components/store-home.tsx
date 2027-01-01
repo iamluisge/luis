@@ -45,15 +45,25 @@ export function PromoBar({ texts }: { texts: string[] }) {
 
 type BannerProps = { photos: string[]; promotion: string; onExplore: () => void; onPhoto: () => void; t: Translate };
 
+/** En el teléfono y la tableta va otra foto, con un solo producto completo a la derecha de las letras. */
+function BannerArt({ name }: { name: string }) {
+  return (
+    <picture>
+      <source media="(max-width: 1000px)" srcSet={`/neon/${name}-tel.webp`} />
+      <Image src={`/neon/${name}.webp`} alt="" fill loading="eager" quality={90} sizes="100vw" />
+    </picture>
+  );
+}
+
 export function HomeBanner({ photos, promotion, onExplore, onPhoto, t }: BannerProps) {
   const slides: { name: string; title: ReactNode; text?: string; button: string; onClick: () => void; art: ReactNode }[] = [
     {
       name: "is-main", title: <>{t("Tu estilo,")} <em>{t("tu espacio.")}</em></>, button: t("Explorar tienda"), onClick: onExplore,
-      art: <Image src="/banner-inicio.webp" alt="" fill priority quality={90} sizes="(max-width: 760px) 1100px, 100vw" />,
+      art: <BannerArt name="inicio" />,
     },
     {
       name: "is-promo", title: <>{t("Compra más,")} <em>{t("paga menos.")}</em></>, text: promotion, button: t("Explorar tienda"), onClick: onExplore,
-      art: <Image src="/banner-winkel.webp" alt="" width={1600} height={533} quality={90} sizes="(max-width: 760px) 700px, 70vw" />,
+      art: <BannerArt name="winkel" />,
     },
     {
       name: "is-photo", title: <>{t("¿Lo viste?")} <em>{t("Encuéntralo.")}</em></>, text: t("Sube una foto y te mostramos lo más parecido."), button: t("Buscar con una foto"), onClick: onPhoto,
@@ -111,7 +121,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
     return () => window.removeEventListener("resize", measure);
   }, []);
   const slide = (step: number) => listRef.current?.scrollBy({ left: step * listRef.current.clientWidth * .7, behavior: "smooth" });
-  // La última palabra va en cursiva y en rojo, en cualquier idioma.
+  // La última palabra va en colores, en cualquier idioma.
   const words = t("Explora por categoría").split(" ");
   return (
     <section className="home-section" aria-labelledby="tiles-title">
@@ -124,7 +134,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
         {homeTiles.map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className="card-photo"><Image src={`/tarjetas-menu/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
+              <span className="card-photo"><Image src={`/neon/tarjetas/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
               <span className="card-name">{t(section.name)}</span>
             </button>
           </li>

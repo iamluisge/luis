@@ -33,7 +33,7 @@ export default function AppError({ error }: { error: Error }) {
       <img src="/winkel-logo-blanco.svg" alt="Winkel" width={200} />
       <h1 style={{ margin: "14px 0 0", fontSize: 26 }}>{text.title}</h1>
       <p style={{ maxWidth: 380, margin: 0, color: "#ffffffc7", fontSize: 16, lineHeight: 1.5 }}>{text.lead}</p>
-      <button type="button" onClick={() => window.location.reload()} style={{ minHeight: 52, marginTop: 10, padding: "0 28px", border: 0, borderRadius: 999, background: "linear-gradient(120deg, #e11d48, #6d0719)", color: "#fff", font: "inherit", fontSize: 17, fontWeight: 700, cursor: "pointer" }}>{text.button}</button>
+      <button type="button" onClick={() => window.location.reload()} style={{ minHeight: 52, marginTop: 10, padding: "0 28px", border: 0, borderRadius: 999, background: "linear-gradient(120deg, #db00b3, #b30092)", color: "#fff", font: "inherit", fontSize: 17, fontWeight: 700, cursor: "pointer" }}>{text.button}</button>
     </main>
   );
 }
