@@ -134,7 +134,7 @@ export function CategoryTiles({ onChoose, t }: { onChoose: (section: StoreSectio
         {homeTiles.map(({ section, photo }) => (
           <li key={section.name}>
             <button type="button" onClick={() => onChoose(section)}>
-              <span className="card-photo"><Image src={`/neon/tarjetas/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 15vw" loading="lazy" /></span>
+              <span className="card-photo"><Image src={`/neon/categorias/${photo}.webp`} alt="" fill sizes="(max-width: 760px) 40vw, 16vw" loading="lazy" /></span>
               <span className="card-name">{t(section.name)}</span>
             </button>
           </li>

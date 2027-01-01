@@ -4664,10 +4664,12 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .cards-arrow:hover:enabled { background: var(--cyan); color: #07070b; }
 .futuro .section-banner { background: #000; }
 
-/* Precios rebajados y tachados: rosa neón */
-.futuro :is(.product-price.is-lower, .quick-view-price.is-lower, .product-price del, .quick-view-price del) { color: #d600b0; }
+/* Precios: el de antes tachado en negro (blanco en el carrito, que es oscuro) y el nuevo en rosa neón */
+.futuro :is(.product-price, .quick-view-price).is-lower { color: #d600b0; }
+.futuro :is(.product-price, .quick-view-price) del { color: #111; text-shadow: none; }
 .futuro .product-price.is-lower, .futuro .quick-view-price.is-lower { text-shadow: 0 0 22px #ff3bdb59; }
-.futuro .cart-drawer .cart-item :is(del, .price-off) { color: #ff7be6; }
+.futuro .cart-drawer .cart-item .price-off { color: #ff7be6; }
+.futuro .cart-drawer .cart-item del { color: #fff; }
 .futuro .drawer-body .cart-summary { --off: #c800a8; }
 .futuro .drawer-body :is(.cart-summary .price-off, .cart-benefits .is-off, .cart-bill .subtotal-row.is-off) { color: #b30092; }
 .futuro .drawer-body .cart-bill .subtotal-row.is-off { background: #fdeefa; }
@@ -4681,3 +4683,42 @@ html:has(.drawer-backdrop) { overflow: hidden; }
   .futuro .home-section:has(.category-cards) { margin: 0; padding: 14px 12px 0; }
   .futuro .card-name { font-size: 15px; }
 }
+
+/* La tienda crece con la pantalla: en monitores anchos todo se ve del mismo tamaño que en una portátil, nunca diminuto.
+   --vw es el 1 % del ancho real, ya descontado ese aumento. */
+.futuro { --z: 1; --vw: calc(1vw / var(--z)); --vh: calc(1dvh / var(--z)); zoom: var(--z); }
+@media (min-width: 1200px) { .futuro { --z: 1.06; } }
+@media (min-width: 1400px) { .futuro { --z: 1.14; } }
+@media (min-width: 1600px) { .futuro { --z: 1.24; } }
+@media (min-width: 1800px) { .futuro { --z: 1.36; } }
+@media (min-width: 2100px) { .futuro { --z: 1.55; } }
+@media (min-width: 2400px) { .futuro { --z: 1.75; } }
+@media (min-width: 2700px) { .futuro { --z: 1.95; } }
+@media (min-width: 3100px) { .futuro { --z: 2.2; } }
+.futuro .promo-ticker { font-size: 15px; }
+.futuro .header-search .search-box input { font-size: 17px; }
+.futuro .product-favorite-button { width: 44px; height: 44px; padding: 9px; }
+.futuro .product-favorite-button svg { width: 26px; height: 26px; stroke-width: 2; }
+@media (min-width: 761px) {
+  .futuro .store-menu .store-nav button { font-size: 16px; }
+  .futuro .cart-drawer { width: min(600px, 100%); }
+  .futuro .cart-drawer.menu-drawer { width: min(460px, 90%); }
+  .futuro .drawer-backdrop::after { width: min(600px, 100%); }
+  .futuro .account-drawer :is(small, .my-orders small, .my-points small) { font-size: 15px; }
+  .futuro .quick-view-dialog { --alto: min(720px, calc(100 * var(--vh) - 48px)); }
+}
+/* Los banners guardan la proporción de la foto: se ven completos en cualquier pantalla. */
+@media (min-width: 1001px) {
+  .futuro .home-banner { height: calc(23.34 * var(--vw)); }
+  .futuro .banner-copy { padding-left: calc(3.6 * var(--vw)); gap: calc(1.1 * var(--vw)); }
+  .futuro .home-banner .banner-copy h2 { font-size: calc(4.3 * var(--vw)); }
+  .futuro .home-banner .banner-copy p { max-width: calc(25 * var(--vw)); font-size: calc(1.5 * var(--vw)); }
+  .futuro .home-banner .banner-slide .banner-copy > button { min-height: calc(4.1 * var(--vw)); padding: 0 calc(2 * var(--vw)); font-size: calc(1.4 * var(--vw)); }
+}
+.futuro .section-banner { background: #000; }
+.futuro .section-banner img { height: auto; max-height: none; }
+/* En el teléfono se ve la foto sin el fondo añadido a los lados. */
+@media (max-width: 760px) { .futuro .section-banner img { aspect-ratio: 3; } }
+.futuro .cards-row { --name: 15.5px; }
+@media (min-width: 1400px) { .futuro .cards-row { --name: 17px; } }
+@media (min-width: 761px) { .futuro .home-section h2 { font-size: 29px; } .futuro .winky-panel { height: min(610px, calc(100 * var(--vh) - 40px)); } }

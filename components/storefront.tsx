@@ -1144,7 +1144,7 @@ export default function Storefront() {
         </>
       )}
 
-      {!atHome && sectionBanner && <div className="section-banner" key={sectionBanner}><Image src={sectionBanner} alt={t(activeCategory === "Todo" ? activeSection.name : activeCategory)} width={1600} height={533} priority quality={90} sizes="(max-width: 760px) 700px, 100vw" /></div>}
+      {!atHome && sectionBanner && <div className="section-banner" key={sectionBanner}><Image src={sectionBanner} alt={t(activeCategory === "Todo" ? activeSection.name : activeCategory)} width={2040} height={533} priority quality={90} sizes="(max-width: 760px) 900px, 100vw" /></div>}
 
       <section className="catalog" id="catalogo">
         {photoSearchState === "idle" && (

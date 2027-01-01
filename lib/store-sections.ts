@@ -90,5 +90,5 @@ const categoryBanners: Partial<Record<Category, string>> = {
 export function bannerOf(section: StoreSection, category: Category | "Todo") {
   // En Hombre siempre va el suyo: los de zapatos, perfumes o ropa interior son de mujer.
   const name = (category !== "Todo" && section.name !== "Hombre" && categoryBanners[category]) || sectionBanners[section.name];
-  return name && `/neon/banners/${name}.webp`;
+  return name && `/neon/secciones/${name}.webp`;
 }
