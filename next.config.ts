@@ -16,7 +16,14 @@ const nextConfig: NextConfig = {
     // El QR de la hoja de embalaje, que viene en mayúsculas para que salga más sencillo.
     { source: "/p/:code(\\d{13})", destination: "/admin/despacho?paquete=:code", permanent: false },
     { source: "/:path((?!api/).*)", has: [{ type: "host", value: "winkel.com.do" }], destination: "https://www.winkel.com.do/:path", permanent: false }],
+  // El lector de rostros carga piezas de una forma que el compilador no entiende y avisa en cada página. Funciona bien.
+  webpack: (config) => {
+    config.ignoreWarnings = [...(config.ignoreWarnings ?? []), { module: /@vladmandic[\\/]face-api/, message: /Critical dependency/ }];
+    return config;
+  },
   images: {
+    // 90 es la de las portadas; 75, la de todo lo demás.
+    qualities: [75, 90],
     // Cada foto se guarda con un nombre único y no cambia: una vez achicada, queda lista un mes. Sin esto se achicaba otra vez cada hora.
     minimumCacheTTL: 2678400,
     remotePatterns: [

@@ -801,6 +801,7 @@ body { background: #fff; }
 .staff-prices label { display: grid; gap: 2px; font-size: 13px; font-weight: 600; }
 .staff-prices small { color: #63636b; font-size: 12px; font-weight: 400; }
 .staff-prices input { width: 100%; min-width: 0; min-height: 42px; margin-top: 4px; padding: 0 10px; border: 1px solid #d6d6db; border-radius: 10px; font: inherit; font-weight: 400; }
+.staff-prices input[aria-invalid="true"], .staff-field input[aria-invalid="true"] { border: 2px solid #c81e33; background: #fff1f2; }
 .staff-price-name { display: grid; justify-items: start; align-self: center; gap: 4px; font-size: 14px; }
 @media (max-width: 1080px) {
   .staff-prices { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
@@ -821,6 +822,9 @@ body { background: #fff; }
 .photo-warning-pair figcaption { margin-top: 6px; font-size: 14px; font-weight: 600; text-align: center; }
 .staff-dialog .photo-warning p { color: #111; font-size: 17px; }
 .photo-strip { width: 100%; min-height: 84px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 2px solid #b30092; border-radius: 16px; background: #fdf4fb; color: #b30092; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.photo-redo-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.photo-redo-old img { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; opacity: .6; }
+.staff-dialog > .photo-redo { width: min(820px, 100%); }
 .photo-strip img { width: 62px; height: 62px; border-radius: 10px; object-fit: cover; }
 .photo-editor-list { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; list-style: none; }
 .photo-editor-list li { position: relative; min-width: 0; padding: 10px; display: grid; align-content: start; gap: 8px; border-radius: 16px; background: #f7f3f5; }
@@ -833,7 +837,7 @@ body { background: #fff; }
 .photo-editor-list .is-new label { padding: 12px; display: grid; place-items: center; color: #b30092; font-weight: 700; text-align: center; cursor: pointer; }
 @media (max-width: 480px) { .photo-editor-list { grid-template-columns: 1fr 1fr; } }
 .variant-sizes .option-choices { flex-basis: 100%; margin: 0; }
-.variant-sizes { padding: 14px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; border-radius: 16px; background: #f7f3f5; }
+.variant-sizes { padding: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; border-radius: 16px; background: #f7f3f5; }
 .variant-sizes .staff-field { flex: 1; min-width: 0; }
 .variant-rows { margin: 0; padding: 0; display: grid; gap: 8px; list-style: none; }
 .variant-rows li { display: grid; grid-template-columns: 1fr 1fr 1fr 96px 44px; align-items: center; gap: 8px; }
@@ -1730,7 +1734,7 @@ body:has(.spot) { background: #07070f; }
 .punch-clock .punch-time { margin: 0; color: #fff; font-size: 46px; font-weight: 800; }
 .punch-clock .face-camera { width: min(520px, 100%); margin: 0; }
 .punch-clock .face-camera p { margin: 0; color: #fff; font-size: 22px; font-weight: 700; }
-.attendance-closed { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 8px; }
+.attendance-closed { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
 .attendance-closed .staff-field { flex: 1; min-width: 170px; margin: 0; }
 .payroll-period { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .payroll-period h2 { margin: 0; text-align: center; }
@@ -4219,6 +4223,19 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .pub-button.is-red { --tone: #d3122f; }
 .pub-button.is-blue { --tone: #0b67d6; }
 .pub-button.is-green { --tone: #0d7a45; }
+.pub-button.is-main { background: linear-gradient(120deg, #6b2cff, #db00b3); color: #fff; }
+.pub-button.is-main:disabled { opacity: .55; }
+.pub-auto { margin: 18px 0 26px; padding: 20px; border: 2px solid #d8c6f5; border-radius: 22px; background: #faf7ff; }
+.pub-auto .pub-actions { margin-bottom: 0; }
+.pub-amount { margin: 16px 0; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.pub-amount button { min-width: 62px; min-height: 52px; border: 1px solid #d8c6f5; border-radius: 16px; background: #fff; font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; }
+.pub-amount button[aria-pressed="true"] { border-color: #6b2cff; background: #6b2cff; color: #fff; }
+.pub-amount label { display: grid; gap: 4px; font-size: 14px; }
+.pub-amount input { width: 130px; min-height: 52px; padding: 0 16px; border: 1px solid #d8c6f5; border-radius: 16px; background: #fff; font: inherit; font-size: 20px; }
+.pub-picked { max-height: 380px; margin: 0 0 20px !important; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; overflow-y: auto; list-style: none; }
+.pub-picked li { padding: 8px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 0 10px; border: 1px solid #ece4f8; border-radius: 14px; background: #fff; }
+.pub-picked img { width: 48px; height: 48px; grid-row: 1 / 3; border-radius: 10px; object-fit: cover; }
+.pub-picked small { color: #5b5367; }
 .pub-empty { padding: 44px 20px; text-align: center; }
 .pub-grid { margin: 0 0 18px !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; list-style: none; }
 .pub-grid.is-loading li { height: 250px; margin-top: 18px; border-radius: 22px; background: linear-gradient(100deg, #f0eaf8 30%, #fff 50%, #f0eaf8 70%) 0 0 / 300% 100%; animation: pub-load 1.4s linear infinite; }
@@ -4703,7 +4720,3 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 /* «Ver»: cristal translúcido, sin color. */
 .futuro .card-see, .futuro .card-see:hover { border: 1.5px solid #ffffffcc; background: #ffffff73; backdrop-filter: blur(8px) brightness(1.15); color: #0b0b0c; box-shadow: 0 6px 18px #0000002e; }
 .futuro .card-see:hover { background: #ffffff99; }
-/* «Ver todos», al lado de «Mis pedidos». */
-.my-orders-title { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.my-orders-title .staff-button { min-height: 40px; padding: 0 16px; flex: none; border: 1px solid #ff3bdb99; border-radius: 14px; background: linear-gradient(120deg, #12e6ff33, #ff3bdb40); color: #fff; font-family: var(--title); font-size: 14px; font-weight: 700; }
-.account-drawer .my-orders-title h3 { margin: 0; }

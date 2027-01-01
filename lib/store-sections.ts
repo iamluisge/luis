@@ -96,22 +96,24 @@ export const homeTiles: { section: StoreSection; photo: string }[] = [
   { section: only("Papelería y oficina"), photo: "oficina" },
 ];
 
-const sectionBanners: Record<string, string> = { Mujer: "mujer", Hombre: "hombre", Hogar: "hogar", Muebles: "hogar", Decoración: "hogar", Cocina: "cocina", Moda: "ropa", Electrónica: "electronica", Belleza: "belleza", Accesorios: "carteras", Juguetes: "juguetes", Electrodomésticos: "electrodomesticos", Deportes: "deportes", Niños: "ninos", Ofertas: "ofertas", Herramientas: "herramientas" };
-const categoryBanners: Partial<Record<Category, string>> = {
-  "Ropa de mujer": "ropa", "Ropa de hombre": "hombre", "Ropa unisex": "ropa", "Ropa interior y pijamas": "ropa-interior", Calzado: "calzado",
-  "Bolsos y carteras": "carteras", Accesorios: "carteras", "Cocina y comedor": "cocina",
-  "Deportes y ejercicio": "deportes", "Camping y playa": "deportes", "Ropa de niños": "ninos", Bebés: "bebes",
-  "Juguetes y juegos": "juguetes", Electrodomésticos: "electrodomesticos", "Climatización y abanicos": "electrodomesticos",
-  ...Object.fromEntries(department("Hogar").slice(0, -2).filter((category) => category !== "Cocina y comedor").map((category) => [category, "hogar"])),
-  ...Object.fromEntries(department("Electrónica").map((category) => [category, "electronica"])),
-  ...Object.fromEntries(department("Belleza y salud").map((category) => [category, "belleza"])),
-  ...Object.fromEntries(department("Ferretería y vehículos").map((category) => [category, "herramientas"])),
-  "Vehículos y motocicletas": "vehiculos", Perfumes: "perfumes", Mascotas: "mascotas", "Fiestas y regalos": "regalos",
-  "Papelería y oficina": "oficina", Libros: "oficina", "Arte y manualidades": "oficina",
+const sectionBanners: Record<string, string> = { Mujer: "mujer", Hombre: "hombre", Hogar: "hogar", Cocina: "cocina", Moda: "ropa", Electrónica: "electronica", Belleza: "belleza", Accesorios: "accesorios", Juguetes: "juguetes", Electrodomésticos: "electrodomesticos", Deportes: "deportes", Niños: "ninos", Ofertas: "ofertas", Herramientas: "herramientas" };
+/** Cada categoría con su propia portada: ninguna repite la de otra. */
+const categoryBanners: Record<Category, string> = {
+  "Ropa de mujer": "ropa-mujer", "Ropa de hombre": "ropa-hombre", "Ropa de niños": "ropa-ninos", "Ropa unisex": "ropa-unisex", "Ropa interior y pijamas": "ropa-interior", Calzado: "calzado",
+  Accesorios: "accesorios", "Bolsos y carteras": "carteras", "Maletas y mochilas": "maletas", Joyería: "joyeria", Relojes: "relojes",
+  "Belleza y maquillaje": "maquillaje", "Cuidado personal": "cuidado-personal", Cabello: "cabello", Perfumes: "perfumes", "Salud y bienestar": "salud",
+  Bebés: "bebes", "Juguetes y juegos": "juguetes",
+  Hogar: "articulos-hogar", "Cocina y comedor": "cocina", Muebles: "muebles", Decoración: "decoracion", "Ropa de cama y baño": "cama-bano", Iluminación: "iluminacion", Limpieza: "limpieza", "Organización y almacenamiento": "organizacion", Electrodomésticos: "electrodomesticos", "Climatización y abanicos": "climatizacion",
+  Electrónica: "electronica", "Celulares y accesorios": "celulares", "Computadoras y tabletas": "computadoras", "Audio y bocinas": "audio", "Televisores y video": "televisores", "Cámaras y seguridad": "camaras", Videojuegos: "videojuegos",
+  Herramientas: "herramientas", Ferretería: "ferreteria", Electricidad: "electricidad", Plomería: "plomeria", Pintura: "pintura", "Jardín y exteriores": "jardin", "Vehículos y motocicletas": "vehiculos",
+  "Deportes y ejercicio": "deportes", "Camping y playa": "camping", "Papelería y oficina": "oficina", Libros: "libros", "Instrumentos musicales": "instrumentos", "Arte y manualidades": "arte", Mascotas: "mascotas", "Fiestas y regalos": "regalos", "Navidad y temporada": "navidad", Otros: "otros",
 };
-/** El banner de lo que se está viendo: el de la categoría elegida o, si no tiene, el de la pestaña. Sin valor: todavía no tiene. */
+/** En Hombre, estas salen con artículos de hombre. */
+const menBanners: Partial<Record<Category, string>> = { Calzado: "calzado-hombre", Perfumes: "perfumes-hombre", "Ropa interior y pijamas": "ropa-interior-hombre" };
+/** La portada de lo que se está viendo: la de la categoría elegida o, si no eligió, la de la pestaña. Las pestañas de una sola categoría usan la de ella. Sin valor: no tiene. */
 export function bannerOf(section: StoreSection, category: Category | "Todo") {
-  // En Hombre siempre va el suyo: los de zapatos, perfumes o ropa interior son de mujer.
-  const name = (category !== "Todo" && section.name !== "Hombre" && categoryBanners[category]) || sectionBanners[section.name] || categoryBanners[section.name as Category];
-  return name && `/neon/secciones/${name}.webp`;
+  const name = category === "Todo"
+    ? sectionBanners[section.name] ?? categoryBanners[section.name as Category]
+    : (section.name === "Hombre" && menBanners[category]) || categoryBanners[category];
+  return name && `/neon/portadas/${name}.webp`;
 }

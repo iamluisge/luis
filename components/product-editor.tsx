@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { departments } from "@/app/data/products";
 import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
 import PhotoEditor from "@/components/photo-editor";
+import PhotoRedo from "@/components/photo-redo";
 import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
@@ -37,7 +38,7 @@ const kinds: { kind: Kind; title: string }[] = [{ kind: "color", title: "Colores
 const problems: Record<string, string> = {
   PRICE_BELOW_COST: belowCost,
   DUPLICATE_NAME: "Ya hay otro producto con ese nombre. Ponle uno distinto.",
-  INVALID_PRICES: "Revisa los precios: al comprar más, el precio no puede subir.",
+  INVALID_PRICES: "Revisa los precios: mientras más compra el cliente, más barato le sale, y ninguno al por mayor puede ser más alto que el de al detalle.",
   SUPPLIER_REQUIRED: "Ese suplidor ya no está activo. Elige otro.",
   INVALID_NAME: "Revisa los nombres de los colores, diseños y tallas.",
   PRODUCT_NOT_FOUND: "Ese producto ya no existe. Recarga la página.",
@@ -65,7 +66,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
   const [names, setNames] = useState<Record<string, string>>({});
   const [editingVariants, setEditingVariants] = useState(false);
   const [photos, setPhotos] = useState(product.photos);
-  const [photoStep, setPhotoStep] = useState<"" | "editing" | "saved">("");
+  const [photoStep, setPhotoStep] = useState<"" | "editing" | "redo" | "saved">("");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const options = kinds.map(({ kind, title }) => ({ kind, title, values: [...new Set(product.inventory_variants.map((variant) => variant[kind]).filter(Boolean))] })).filter(({ values }) => values.length > 0);
@@ -153,6 +154,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
   if (editingVariants) return <VariantEditor product={product} onClose={() => setEditingVariants(false)} onSaved={onSaved} />;
   // Lo que ya se escribió en este formulario no se pierde al ir a las fotos.
   if (photoStep === "editing") return <PhotoEditor product={product} photos={photos} onClose={() => setPhotoStep("")} onSaved={() => void photosSaved()} />;
+  if (photoStep === "redo") return <PhotoRedo product={product} photos={photos} onClose={() => setPhotoStep("")} onSaved={onSaved} />;
   return (
     <div className="staff-dialog">
       <form data-trabajo className="product-editor" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" noValidate onSubmit={(event) => void save(event)}>
@@ -163,6 +165,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
           {photos.slice(0, 4).map((photo) => <img key={photo.url} src={photo.url} alt="" />)}
           <span>📷 Cambiar las fotos</span>
         </button>
+        <button className="staff-button is-light" type="button" onClick={() => setPhotoStep("redo")}>🗑️ Borrar todas las fotos y subirlas de nuevo</button>
         {photoStep === "saved" && <p role="status">✓ Las fotos quedaron guardadas.</p>}
         <label className="staff-field">Nombre<input maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <div className="product-editor-row">

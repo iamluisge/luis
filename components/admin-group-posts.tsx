@@ -5,7 +5,7 @@ import EmojiMenu from "@/components/emoji-menu";
 import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
-import { canPost, closingMessages, defaultEmojis, groupOffer, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, wavesOf, type FoundGroup, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, defaultEmojis, groupOffer, nextPosts, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, wavesOf, type FoundGroup, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -37,6 +37,8 @@ type Side = keyof typeof sides;
 /** Los mismos días que la etiqueta «Nuevo» de la tienda. */
 const freshMs = 15 * 24 * 3600_000;
 const pageSize = 60;
+/** Cuántos productos caben en una publicación. */
+const most = 100;
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const openGroup = "WhaTicket solo deja publicar si otra persona escribió en el grupo en los últimos 7 días. Pide que alguien mande un punto (.) en ese grupo desde otro teléfono";
 const problems: Record<string, string> = {
@@ -88,6 +90,8 @@ export default function AdminGroupPosts() {
   const [marks, setMarks] = useState<Marks | null>(null);
   const [onlyReady, setOnlyReady] = useState(false);
   const [limit, setLimit] = useState(pageSize);
+  /** Cuántos se publican solos, tal como se escribe. */
+  const [amount, setAmount] = useState("30");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -177,6 +181,9 @@ export default function AdminGroupPosts() {
   const selectable = shown.filter(({ problem }) => !problem);
   const picked = chosen.flatMap((id) => ready.find(({ product, problem }) => product.id === id && !problem) ?? []);
   const example = picked.at(-1);
+  const count = Math.min(most, Math.max(0, Math.floor(Number(amount)) || 0));
+  const able = ready.filter(({ problem }) => !problem).map(({ product }) => product);
+  const automatic = nextPosts(able, state?.posted ?? {}, count);
   const categories = [...new Set(ready.flatMap(({ product }) => product.category ?? []))].sort((one, other) => one.localeCompare(other, "es"));
   const targets = groups?.filter((group) => wanted.includes(group.key) && canPost(group)) ?? [];
 
@@ -200,12 +207,13 @@ export default function AdminGroupPosts() {
     try { window.localStorage.setItem(groupsKey, JSON.stringify(next)); } catch { /* Sin memoria en el navegador, se eligen otra vez. */ }
   }
 
-  async function publish() {
+  /** "ids": los que escogió el sistema; sin ellos, los elegidos a mano. */
+  async function publish(ids = picked.map(({ product }) => product.id)) {
     setBusy(true);
     setNotice("");
     setErrorMessage("");
     try {
-      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ groups: targets.map(({ key }) => key), ...(mode === "message" ? { message: { body: message.body, photos: message.photos.map(({ path }) => path) } } : mode === "closing" ? { closing: true } : { products: picked.map(({ product }) => product.id), closing: closes, ...emojis }) }) });
+      const response = await fetch("/api/group-posts", { method: "POST", headers: { ...await authorized(), "Content-Type": "application/json" }, body: JSON.stringify({ groups: targets.map(({ key }) => key), ...(mode === "message" ? { message: { body: message.body, photos: message.photos.map(({ path }) => path) } } : mode === "closing" ? { closing: true } : { products: ids, closing: closes, ...emojis }) }) });
       const result = await response.json() as { added?: number; left?: number; error?: string };
       if (!response.ok) throw new Error(result.error);
       if (mode === "message") setMessage({ body: "", photos: [], uploading: 0 });
@@ -330,7 +338,22 @@ export default function AdminGroupPosts() {
             </li>
           ))}</ol>
           </> : <>
-          <h2>¿Qué mercancía quieres publicar?</h2>
+          <div className="pub-auto">
+            <h2>Publicar automático</h2>
+            <p>Di cuántos productos quieres y el sistema los escoge: primero los que nunca se han publicado y, si no alcanzan, los que se publicaron hace más tiempo.</p>
+            <div className="pub-amount" role="group" aria-label="Cuántos productos se publican">
+              {["10", "20", "30", "50"].map((value) => <button key={value} type="button" aria-pressed={amount === value} onClick={() => setAmount(value)}>{value}</button>)}
+              <label>Otra cantidad<input type="number" inputMode="numeric" min={1} max={most} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+            </div>
+            {!isReady ? !errorMessage && <p>Cargando…</p> : lanes.length > 0 ? <p className="pub-note" role="status">Espera a que termine la publicación de ahora, para que no se repita ninguno.</p> : automatic.items.length === 0 ? <p>{count === 0 ? `Escribe una cantidad del 1 al ${most}.` : "No hay mercancía lista para publicar."}</p> : <>
+              <p role="status"><strong>{automatic.fresh > 0 && (automatic.fresh === 1 ? "1 sin publicar" : `${automatic.fresh} sin publicar`)}{automatic.fresh > 0 && automatic.items.length > automatic.fresh && " y "}{automatic.items.length > automatic.fresh && `${automatic.items.length - automatic.fresh} que ya se ${automatic.items.length - automatic.fresh === 1 ? "publicó" : "publicaron"}, empezando por lo más viejo`}.</strong>{automatic.items.length < Number(amount) && (Number(amount) > most ? ` Se publican hasta ${most} a la vez.` : " No hay más mercancía lista para publicar.")}</p>
+              <div className="pub-actions">
+                <button className="pub-button is-main" type="button" disabled={busy || targets.length === 0} onClick={() => void publish(automatic.items.map(({ id }) => id))}>{busy ? "Un momento…" : targets.length === 0 ? "Elige arriba un grupo" : `Publicar ${automatic.items.length === 1 ? "1 producto" : `${automatic.items.length} productos`} en ${targets.length === 1 ? "1 grupo" : `${targets.length} grupos`}`}</button>
+                <button className="pub-button" type="button" disabled={busy} onClick={() => setChosen(automatic.items.map(({ id }) => id))}>Ver cuáles son</button>
+              </div>
+            </>}
+          </div>
+          <h2>O escoge tú la mercancía</h2>
           <div className="pub-kinds" role="group" aria-label="Tipo de mercancía">
             {(Object.keys(kinds) as Kind[]).map((key) => <button key={key} type="button" data-kind={key} aria-pressed={kind === key} onClick={() => { setKind(key); setLimit(pageSize); }}><i aria-hidden="true">{kinds[key].icon}</i><span>{kinds[key].name}</span>{isReady && <b>{ready.filter(({ product, problem }) => !problem && places[key](product) >= 0).length}</b>}</button>)}
           </div>
@@ -341,9 +364,10 @@ export default function AdminGroupPosts() {
           </div>
           {!isReady ? !errorMessage && <ul className="pub-grid is-loading" aria-label="Cargando…">{Array.from({ length: 8 }, (_, index) => <li key={index} />)}</ul> : shown.length === 0 ? <p className="pub-empty">No hay mercancía así en este momento. Solo se publican los que tienen existencias, los cinco precios y fotos.</p> : <>
             <div className="pub-actions">
-              <button className="pub-button" type="button" disabled={selectable.length === 0} onClick={() => setChosen([...new Set([...chosen, ...selectable.map(({ product }) => product.id)])].slice(0, 100))}>Elegir todos ({selectable.length})</button>
+              <button className="pub-button" type="button" disabled={selectable.length === 0} onClick={() => setChosen([...new Set([...chosen, ...selectable.map(({ product }) => product.id)])].slice(0, most))}>Elegir todos ({selectable.length})</button>
               {picked.length > 0 && <button className="pub-button is-red" type="button" onClick={() => setChosen([])}>Quitar la selección</button>}
             </div>
+            {picked.length > 0 && <ol className="pub-picked" aria-label="Productos elegidos">{picked.map(({ product, photos }) => <li key={product.id}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={photos[0].url} alt="" loading="lazy" decoding="async" /><span translate="no">{product.name}</span><small>{state.posted[product.id] ? `Publicado: ${shortDate(state.posted[product.id])}` : "Sin publicar"}</small></li>)}</ol>}
             <ul className="pub-grid">
               {shown.slice(0, limit).map(({ product, photos, problem }) => {
                 const place = picked.findIndex((one) => one.product.id === product.id);

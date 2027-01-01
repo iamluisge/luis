@@ -44,6 +44,9 @@ const sizeTypes: Record<string, string[]> = {
   "Otra medida": [],
 };
 
+/** El tipo de talla que tiene todas esas, o «Otra medida». */
+export const sizeTypeOf = (sizes: string[]) => Object.keys(sizeTypes).find((name) => sizes.every((size) => sizeTypes[name].includes(size))) ?? "Otra medida";
+
 export function photoExtension(file: File) {
   return photoTypes[file.type];
 }

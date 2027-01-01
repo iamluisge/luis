@@ -1,5 +1,5 @@
-import type { KeyboardEvent } from "react";
-import { profitProblem } from "@/lib/price-safety";
+import { useState, type KeyboardEvent } from "react";
+import { orderProblem, profitProblem } from "@/lib/price-safety";
 
 export const priceTiers = [{ from: 1, label: "1 a 2" }, { from: 3, label: "3 a 5" }, { from: 6, label: "6 a 11" }, { from: 12, label: "12 o más" }];
 /** Tal como se escriben: el de al detalle y los cuatro al por mayor. */
@@ -17,7 +17,8 @@ export const noPrices = ({ retail, wholesale }: SalePrices) => [retail, ...whole
 export function pricesProblem({ retail, wholesale }: SalePrices, cost: number) {
   const all = [retail, ...wholesale].map(Number);
   if (all.some((price) => !(price > 0))) return "Escribe los cinco precios de venta.";
-  if (all.some((price, index) => index > 1 && price > all[index - 1])) return "Al comprar más, el precio no puede subir. Revisa los precios al por mayor.";
+  const [wrong] = orderProblem(all[0], all.slice(1));
+  if (wrong) return wrong.text;
   return profitProblem(all, cost);
 }
 
@@ -37,16 +38,18 @@ export function nextPrice(event: KeyboardEvent<HTMLElement>) {
 export default function ProductPrices({ value, cost, onChange }: { value: SalePrices; cost: number; onChange: (value: SalePrices) => void }) {
   // Solo con los cinco puestos: a medio escribir, un 1 de «1,200» parecería muy barato.
   const prices = [value.retail, ...value.wholesale].map(Number);
-  const problem = prices.every((price) => price > 0) ? profitProblem(prices, cost) : "";
-  const field = (label: string, price: string, change: (price: string) => void) => (
-    <label className="staff-field" key={label}>{label}<input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={price} onChange={(event) => change(event.target.value)} /></label>
+  const [typing, setTyping] = useState(-1);
+  const wrong = orderProblem(prices[0], prices.slice(1), typing);
+  const problem = wrong.length > 0 ? wrong.map(({ text }) => text).join(" ") : prices.every((price) => price > 0) ? profitProblem(prices, cost) : "";
+  const field = (place: number, label: string, price: string, change: (price: string) => void) => (
+    <label className="staff-field" key={label}>{label}<input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={price} aria-invalid={wrong.some((item) => item.place === place)} onFocus={() => setTyping(place)} onBlur={() => setTyping(-1)} onChange={(event) => change(event.target.value)} /></label>
   );
   return (
     <>
     {/* En el último, Enter no hace nada: así no se guarda el producto a medio llenar. */}
     <div className="product-editor-row" onKeyDown={(event) => { if (!nextPrice(event) && event.key === "Enter") event.preventDefault(); }}>
-      {field("Al detalle", value.retail, (retail) => onChange({ ...value, retail }))}
-      {priceTiers.map(({ label }, index) => field(`Por mayor, ${label}`, value.wholesale[index], (price) => onChange({ ...value, wholesale: value.wholesale.map((current, position) => position === index ? price : current) })))}
+      {field(0, "Al detalle", value.retail, (retail) => onChange({ ...value, retail }))}
+      {priceTiers.map(({ label }, index) => field(index + 1, `Por mayor, ${label}`, value.wholesale[index], (price) => onChange({ ...value, wholesale: value.wholesale.map((current, position) => position === index ? price : current) })))}
     </div>
     {problem && <p className="staff-error repeated-photo" role="alert">⚠️ {problem}</p>}
     </>

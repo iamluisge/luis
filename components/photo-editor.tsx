@@ -135,6 +135,7 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
   }
 
   return (
+    <>
     <div className="staff-dialog">
       <div data-trabajo className="product-editor photo-editor" role="dialog" aria-modal="true" aria-labelledby="photo-editor-title">
         <h2 id="photo-editor-title">Fotos del producto</h2>
@@ -168,6 +169,7 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
         {errorMessage && <p className="staff-error repeated-photo" role="alert">{errorMessage}</p>}
         <div className="staff-form-buttons"><button className="staff-button" type="button" disabled={busy} onClick={() => void save()}>{busy ? "Guardando…" : "Guardar fotos"}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={onClose}>Volver</button></div>
       </div>
+    </div>
       {warning && !busy && (
         <PhotoWarningDialog
           warning={warning}
@@ -175,6 +177,6 @@ export default function PhotoEditor({ product, photos, onClose, onSaved }: Props
           onReject={() => setItems(items.filter((item) => !item.file || !warning.files.includes(item.file)))}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -75,10 +75,10 @@ function photosFor(product: Product, { color, design }: { color: string; design:
 function selectionFor(product: Product, requested?: Partial<ProductSelection>): ProductSelection {
   const variants = product.variants ?? [];
   const colors = uniqueOptions(variants.map((variant) => variant.color));
-  const color = colors.includes(requested?.color ?? "") ? requested?.color ?? "" : colors[0] ?? "";
+  const color = colors.includes(requested?.color ?? "") ? requested?.color ?? "" : colors.find((name) => name === product.cover) ?? colors[0] ?? "";
   const colorVariants = variants.filter((variant) => variant.color === color);
   const designs = uniqueOptions(colorVariants.map((variant) => variant.design));
-  const design = designs.includes(requested?.design ?? "") ? requested?.design ?? "" : designs[0] ?? "";
+  const design = designs.includes(requested?.design ?? "") ? requested?.design ?? "" : designs.find((name) => name === product.cover) ?? designs[0] ?? "";
   const designVariants = colorVariants.filter((variant) => variant.design === design);
   const sizes = uniqueOptions(designVariants.map((variant) => variant.size));
   const size = sizes.includes(requested?.size ?? "") ? requested?.size ?? "" : sizes[0] ?? "";
@@ -388,6 +388,7 @@ export default function Storefront() {
             ].filter((badge) => badge !== false),
             variants,
             photos,
+            cover: typeof item.cover === "string" ? item.cover : undefined,
           }];
         });
         if (active) setPublishedProducts((current) => sameProducts(current, dynamicProducts));

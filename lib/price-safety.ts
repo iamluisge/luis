@@ -22,6 +22,26 @@ export function profitProblem(prices: number[], cost: number) {
   return `El precio más bajo es ${money(cheapest)}. Con el 5% de descuento de la factura, el cliente pagaría ${money(afterDiscount(cheapest))} y te costó ${money(cost)}: no ganarías nada o perderías dinero. Ningún precio puede ser menor de ${money(lowestPrice(cost))}.`;
 }
 
+const tierNames = ["1 a 2", "3 a 5", "6 a 11", "12 o más"];
+/**
+ * Mientras más compra el cliente, más barato le sale: cada precio al por mayor tiene que ser menor que el anterior, y ninguno mayor que el de al detalle.
+ * Compara los que ya están puestos. "typing": el que se está escribiendo (0 es el de al detalle); con las cifras a medias todavía no se le exige ser el más alto.
+ */
+export function orderProblem(retail: number, wholesale: number[], typing = -1) {
+  const all = [retail, ...wholesale];
+  const problems: { place: number; text: string }[] = [];
+  for (let place = 1; place < all.length; place += 1) {
+    if (!(all[place] > 0)) continue;
+    const before = [place - 1, 0].find((index) => index < place && all[index] > 0 && index !== typing && (index === 0 ? all[place] > all[0] : all[place] >= all[index]));
+    if (before === undefined) continue;
+    const name = `El precio al por mayor de ${tierNames[place - 1]} (${money(all[place])})`;
+    problems.push({ place, text: before === 0
+      ? `${name} no puede ser más alto que el precio al detalle (${money(all[0])}).`
+      : `${name} debe ser menor que el de ${tierNames[before - 1]} (${money(all[before])}): mientras más compra el cliente, más barato le sale.` });
+  }
+  return problems;
+}
+
 /** Qué pasa si la oferta deja el producto al costo o por menos, y hasta cuánto se puede rebajar. */
 export function offerProblem(offer: number, normal: number, cost: number) {
   if (!(offer > 0) || !(cost > 0) || offer > cost) return "";

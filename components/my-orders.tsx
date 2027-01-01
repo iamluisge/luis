@@ -58,7 +58,7 @@ const statusNames: Record<MyOrder["status"], string> = {
   voided: "Anulado",
   cancelled: "Cancelado",
 };
-/** Cuántos pedidos salen de entrada; con «Ver todos» salen los demás. */
+/** Cuántos pedidos salen de entrada; con «Ver más pedidos» salen los demás. */
 const firstOrders = 3;
 const canResend = (order: MyOrder) => order.status === "payment_rejected" && order.payment_due_at !== null && (Number(order.paid) > Number(order.credit_applied) || new Date(order.payment_due_at) > new Date());
 
@@ -158,12 +158,11 @@ export default function MyOrders({ t }: { t: Translate }) {
   // Lo que está en camino o espera un pago sale siempre, aunque no sea de los últimos.
   const shown = (orders ?? []).filter((order, index) => all || index < firstOrders || onTheWay.includes(order.status) || canResend(order));
   const left = (orders?.length ?? 0) - shown.length;
-  const toggle = (more: string) => (left > 0 || all) && <button className="staff-button is-light" type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t("Ver menos") : more}</button>;
   const changesOf = (order: MyOrder) => mergeChanges(extras?.changes.filter((change) => change.order_id === order.id) ?? []);
   return (
     <section className="my-orders">
       <MyPoints t={t} />
-      <div className="my-orders-title"><h3>{t("Mis pedidos")}</h3>{toggle(t("Ver todos ({count})", { count: orders?.length ?? 0 }))}</div>
+      <h3>{t("Mis pedidos")}</h3>
       <Arriving t={t} />
       {credit > 0 && <p className="cart-price-note is-active" role="status">{t("Tienes {amount} a tu favor. Se descuentan solos en tu próximo pedido.", { amount: money(credit) })}</p>}
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}
@@ -183,7 +182,7 @@ export default function MyOrders({ t }: { t: Translate }) {
           </li>
         ))}
       </ul>
-      {(left > 0 || all) && <div className="my-orders-more">{toggle(t("Ver más pedidos ({count})", { count: left }))}</div>}
+      {(left > 0 || all) && <div className="my-orders-more"><button className="staff-button is-light" type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t("Ver menos") : t("Ver más pedidos ({count})", { count: left })}</button></div>}
       {extras && (
         <div className="my-returns">
           <h3>{t("Cambios y devoluciones")}</h3>

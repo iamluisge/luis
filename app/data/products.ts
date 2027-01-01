@@ -51,6 +51,8 @@ export type Product = {
   badges?: string[];
   variants?: ProductVariant[];
   photos?: ProductPhoto[];
+  /** El color, o el diseño, con el que sale en la tienda antes de que el cliente elija otro. */
+  cover?: string;
 };
 
 export const products: Product[] = [

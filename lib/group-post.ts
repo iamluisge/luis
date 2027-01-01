@@ -51,6 +51,16 @@ export function postProblem(product: PostProduct, hasPhotos: boolean) {
   return hasPhotos ? "" : "Sin fotos disponibles";
 }
 
+/**
+ * Los próximos que tocan: primero lo que nunca se ha publicado, empezando por lo más nuevo, y si no alcanza se completa con lo que se publicó hace más tiempo.
+ * "posted": cuándo salió cada uno por última vez.
+ */
+export function nextPosts<Item extends { id: string; created_at: string }>(products: Item[], posted: Record<string, string>, count: number) {
+  const fresh = products.filter(({ id }) => !posted[id]).sort((one, other) => Date.parse(other.created_at) - Date.parse(one.created_at));
+  const again = products.filter(({ id }) => posted[id]).sort((one, other) => Date.parse(posted[one.id]) - Date.parse(posted[other.id]));
+  return { items: [...fresh, ...again].slice(0, count), fresh: Math.min(count, fresh.length) };
+}
+
 /** Solo las fotos de los colores o diseños que quedan. Una foto que no es de ningún color vale para todos. */
 export function postPhotos<Photo extends { color: string }>(product: PostProduct, photos: Photo[]) {
   const left = new Set(available(product).map((variant) => plain(variant.color || variant.design)));

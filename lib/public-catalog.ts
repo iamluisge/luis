@@ -1,3 +1,4 @@
+import { coverColors } from "@/lib/cover-colors";
 import type { OfferKind } from "@/lib/offers";
 import { getSupabaseClient } from "@/lib/supabase-server";
 
@@ -62,8 +63,9 @@ export async function publicCatalog() {
   const fastProducts = new Set<string>(marks?.fast);
   const trendingProducts = new Set<string>(marks?.trending);
   const reservedVariants = new Set<string>(marks?.reserved);
-  return { complete, products: products
-    .filter((product) => product.is_listed)
+  const listed = products.filter((product) => product.is_listed);
+  const covers = coverColors(listed.map(({ id, name, inventory_variants: variants, photos }) => ({ id, name, variants, photos })));
+  return { complete, products: listed
     .map((product) => ({
       id: product.id,
       name: product.name,
@@ -81,5 +83,6 @@ export async function publicCatalog() {
       isTrending: trendingProducts.has(product.id),
       variants: product.inventory_variants.map((variant) => ({ ...variant, reserved: reservedVariants.has(variant.id) })),
       photos: product.photos,
+      cover: covers.get(product.id),
     })) };
 }
