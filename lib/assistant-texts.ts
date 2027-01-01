@@ -104,9 +104,8 @@ const es = {
   fewLeft: (name: string, left: number) => `⏳ De ${name} solo ${left === 1 ? "queda 1 unidad" : `quedan ${left} unidades`}.`,
   hurry: "¡Aprovecha! Si quieres llevarte más, dímelo antes de que se agote 🏃‍♀️",
   tookLast: (name: string) => `🏆 ¡Te llevaste lo último que quedaba de ${name}! Llegaste justo a tiempo.`,
-  more: "Si quieres algo más, mándame su foto, que yo no me canso 🤖. Si ya terminaste con tu apartado, dímelo.",
-  saved: ({ number, units, total }: OrderFigures, until: string | null) =>
-    `Listo, tu apartado N.º ${number} queda guardado: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.${until ? ` Guardamos los apartados por 9 días: el tuyo, hasta el ${until}.` : ""}\n\nSi quieres agregar algo más, mándame su foto. Cuando quieras finalizar tu pedido para que te lo enviemos, dímelo.`,
+  /** Terminó por hoy. Sin apartado, solo se despide. */
+  done: (order: Pick<OrderFigures, "number" | "units" | "total"> | null, until: string | null) => `✅ *¡TODO LISTO POR HOY!*\n\n${order ? `Tu apartado *N.º ${order.number}* queda guardado: ${order.units} ${order.units === 1 ? "artículo" : "artículos"}, ${order.total}${until ? `. Te lo reservo hasta el *${until}*` : ""} 📅\n\n🚚 Cuando quieras recibirlo, escribe *FINALIZAR PEDIDO*.\n\n` : ""}Gracias por elegir Winkel 🤗. Cuando regreses, escríbeme y con gusto te atiendo.`,
   finalize: ({ number, units, total }: OrderFigures) =>
     `Esta es la factura de tu apartado N.º ${number}: ${units} ${units === 1 ? "artículo" : "artículos"}, por ${total}.\n\nRevisa que todo esté en orden 👀`,
   /** Se confirma por aquí mismo, sin enlace. Lleva el total: si cambia antes del «sí», se vuelve a preguntar. */
@@ -156,7 +155,8 @@ const es = {
   /** El mismo que se manda desde «Enviar catálogo». */
   catalog: catalogMessage,
   /** Después de apartar, cambiar o cancelar: qué puede hacer ahora. */
-  nextSteps: (hasOrder: boolean) => `👇 *¿QUÉ QUIERES HACER AHORA?*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo\n\n📖 Escribe *CATÁLOGO* para ver todo lo que hay${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
+  /** Primero, si ya terminó; después, lo demás que puede hacer. */
+  nextSteps: (hasOrder: boolean) => `👇 *¿ESO ES TODO POR HOY?*\n\n✅ Escribe *ESO ES TODO* si ya terminaste${hasOrder ? ": te guardo tu apartado y regresas cuando quieras" : " y regresas cuando quieras"}\n\n*O si quieres hacer algo más:*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo\n\n📖 Escribe *CATÁLOGO* para ver todo lo que hay${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
   orderSure: (count: string) => `¡Perfecto! 👌 Son ${count}.`,
   orderChanged: (changes: string[], order: string) => `✅ Listo:\n${list(changes)}\n\nTu pedido queda así:\n\n${order}`,
   orderRemoved: (name: string) => `Retiré ${name}`,
@@ -250,9 +250,7 @@ const ht: typeof es = {
   fewLeft: (name, left) => `⏳ ${name}: se sèlman ${left} ki rete.`,
   hurry: "Pwofite! Si ou vle plis, di m sa anvan l fini 🏃‍♀️",
   tookLast: (name) => `🏆 Ou pran dènye ${name} ki te rete a! Ou rive jis alè.`,
-  more: "Si ou vle lòt bagay, voye foto li ban mwen. Si ou fini ak rezèvasyon ou, di m sa.",
-  saved: ({ number, units, total }, until) =>
-    `Dakò, rezèvasyon ou Nº ${number} anrejistre: ${units} atik, pou ${total}.${until ? ` Nou kenbe rezèvasyon yo pandan 9 jou: pa ou a, jiska ${until}.` : ""}\n\nSi ou vle ajoute lòt bagay, voye foto li ban mwen. Lè ou vle finalize kòmand ou pou nou voye l ba ou, di m sa.`,
+  done: (order, until) => `✅ *TOUT BAGAY PARE POU JODI A!*\n\n${order ? `Rezèvasyon ou *N.º ${order.number}* rete sere: ${order.units} atik, ${order.total}${until ? `. M ap kenbe l pou ou jiska *${until}*` : ""} 📅\n\n🚚 Lè ou vle resevwa l, ekri *FINI KÒMAND*.\n\n` : ""}Mèsi paske ou chwazi Winkel 🤗. Lè ou tounen, ekri m epi m ap ede ou ak plezi.`,
   finalize: ({ number, units, total }) =>
     `Men fakti rezèvasyon ou Nº ${number}: ${units} atik, pou ${total}.\n\nVerifye si tout bagay an lòd 👀`,
   askConfirm: (total) => `🚨 *ÈSKE OU KONFIME KÒMAND OU?* 🚨\n\n🧾 Total: *${total}*\n\n✅ Ekri *WI* epi m ap konfime l\n\n✂️ Ekri *RETIRE* ak non an, si gen yon bagay ou pa vle\n\n❌ Ekri *NON* epi m ap kite l rezève`,
@@ -294,7 +292,7 @@ const ht: typeof es = {
   placeFailed: "😔 *MWEN PA T KA REZÈVE L TOUJOU*\n\nKòmand ou a toujou la. Ekri *WI* talè, m ap eseye ankò.",
   goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.\n\n📖 Ekri *KATALÒG* epi m ap voye tout sa ki disponib ba ou.",
   catalog: (name, link) => `Bonjou${name ? `, ${name}` : ""}! 👋 Men katalòg *Winkel* la, ak tout sa ki disponib kounye a pou rezève 🛍️\n\n👉 ${link}\n\n📸 Sere foto ou renmen yo nan telefòn ou.\n✅ Chwazi sa ou vle epi peze *Enviar mi pedido*.`,
-  nextSteps: (hasOrder) => `👇 *KISA OU VLE FÈ KOUNYE A?*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
+  nextSteps: (hasOrder) => `👇 *ÈSKE SE TOUT POU JODI A?*\n\n✅ Ekri *SE TOUT* si ou fini${hasOrder ? ": m ap sere rezèvasyon ou, epi ou tounen lè ou vle" : " epi ou tounen lè ou vle"}\n\n*Oswa si ou vle fè lòt bagay:*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
   orderSure: (count) => `Pafè! 👌 Se ${count}.`,
   orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}`,
   orderRemoved: (name) => `Mwen retire ${name}`,
@@ -344,6 +342,8 @@ export const assistantTexts = (language: Language) => language === "ht" ? ht : e
 export type { DataField };
 /** Qué dato del cliente pregunta ese mensaje de Winky. */
 export const askedField = (text: string) => dataFields.find((field) => askedWords[field].some((word) => text.includes(`*${word}*`)));
+/** Le preguntó si eso es todo por hoy. */
+export const asksDone = (text: string) => /ESO ES TODO POR HOY\?|SE TOUT POU JODI A\?/.test(text);
 /** Le preguntó si confirma su apartado. */
 export const asksConfirm = (text: string) => /CONFIRMAS TU PEDIDO\?|KONFIME KÒMAND OU\?/.test(text);
 /** Le preguntó si está seguro de quitar algo que ya tiene apartado. */

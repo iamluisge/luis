@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { winBackMark } from "@/lib/win-back";
-import { asksCancelAll, asksChange, asksConfirm, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
+import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
@@ -14,7 +14,7 @@ import { lowStockLimit } from "@/lib/limits";
 import { askAboutPhotos } from "@/lib/openai";
 import { itemName, money, reservedDays, reservedUntil } from "@/lib/orders";
 import { type Receipt } from "@/lib/receipt";
-import { mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
+import { isDone, mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
 import { getSupabaseClient } from "@/lib/supabase-server";
 import { zones } from "@/lib/dominican-republic";
 import { answerFromSystem, readDataChange, readSignup } from "@/lib/winky-desk";
@@ -498,6 +498,9 @@ const wantsPerson = (text: string) => /^[^\p{L}\p{N}]*((quiero|prefiero|mejor|de
 /** Un mensaje de Winky en creol: ninguna de estas palabras es española. */
 const looksCreole = (text: string) => /(?<!\p{L})(mwen|ou|nou|yon|epi)(?!\p{L})/iu.test(text);
 
+/** Hasta cuándo se le guarda. Un apartado con un abono no vence. */
+const savedUntil = (order: Order, language: Language) => Number(order.paid) > 0 ? null : new Intl.DateTimeFormat(language === "ht" ? "fr-HT" : "es-DO", { ...(language === "ht" ? { dateStyle: "short" } : { weekday: "long", day: "numeric", month: "long" }), timeZone: "America/Santo_Domingo" }).format(reservedUntil(order.created_at));
+
 /** Qué contesta sobre su pedido del catálogo, cuando no lo dice con un simple «sí» o «no». */
 async function readOrderReply(apiKey: string, order: string[], messages: Message[], fresh: Message[]) {
   const { data, failure } = await askAboutPhotos({
@@ -802,6 +805,19 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       await send(accepts ? await confirmOrder(question, language) : [{ body: texts.confirmLater, exact: true }, { body: texts.nextSteps(true), exact: true, alone: true }]);
       return quiet(last, chat.items);
     }
+  }
+  // Contesta a «¿eso es todo por hoy?»: se despide con su apartado guardado, o sigue.
+  if (registered && !sentOrder && !order && asksDone(question) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) && (isDone(written) || thanksOnly(written) || justNo(written))) {
+    const language = await readLanguage(apiKey, messages);
+    const texts = assistantTexts(language);
+    if (justNo(written) && !isDone(written)) {
+      await send([{ body: texts.goOn, exact: true }]);
+      return quiet(last, chat.items);
+    }
+    const placed = await openOrder(client, phone);
+    await send([{ body: placed ? texts.done({ number: placed.number, units: placed.units, total: money(Number(placed.total)) }, savedUntil(placed, language)) : texts.done(null, null), exact: true }]);
+    log.push({ phone, kind: "asked", ...(placed ? { order_id: placed.id } : {}), detail: placed ? "Terminó por hoy: le dije hasta cuándo se le guarda su apartado." : "Terminó por hoy." });
+    return quiet(last, []);
   }
   // Quiere corregir un dato suyo que ya está guardado: Winky misma lo cambia en el sistema.
   const justSaved = /(datos que guardé|lo cambié en el sistema|Así mismo lo tengo guardado|enfòmasyon mwen sere yo|chanje l nan sistèm nan|konsa mwen gen l):/.test(question);
@@ -1622,7 +1638,8 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         const lines = texts.reserved(done.map(({ product, variant, quantity }) => ({ quantity, name: label(product, language, variant), price: money(Number(order.prices[variant.id])) })));
         const total = texts.order({ number: order.number, units: order.units, total: money(Number(order.total)), shipping: Number(order.shipping) > 0 ? money(Number(order.shipping)) : null });
         // Si falta una respuesta o ya dijo que terminó, no se le pregunta si quiere algo más.
-        parts.push({ body: [lines, total, ...await sparks(client, done, language), ...(keep.length + offered.length === 0 && request.wish === "none" ? [texts.more] : [])].join("\n\n") });
+        parts.push({ body: [lines, total, ...await sparks(client, done, language)].join("\n\n") });
+        if (keep.length + offered.length === 0 && request.wish === "none") steps = "order";
         const companions = keep.length === 0 ? await companionsLoad : null;
         if (companions && done.some(({ product }) => product === companions.main)) {
           const { parts: cards, items: shown } = showCards(anyOf(texts.goesWith)(`*${companions.main.name}*`), companions.products.map((product) => ({ product_id: product.id, variant_ids: product.variants.filter(({ stock }) => stock > 0).map(({ id }) => id) })));
@@ -1677,9 +1694,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
           log.push({ phone, kind: "asked", order_id: order.id, detail: "Quiere finalizar su pedido: le mandé la factura y le pregunté si lo confirma." });
         }
       } else {
-        // Un apartado con un abono no vence.
-        const until = Number(order.paid) > 0 ? null : new Intl.DateTimeFormat(language === "ht" ? "fr-HT" : "es-DO", { ...(language === "ht" ? { dateStyle: "short" } : { weekday: "long", day: "numeric", month: "long" }), timeZone: "America/Santo_Domingo" }).format(reservedUntil(order.created_at));
-        parts.push({ body: texts.saved(figures, until) });
+        parts.push({ body: texts.done(figures, savedUntil(order, language)), exact: true });
         if (!placed) log.push({ phone, kind: "asked", order_id: order.id, detail: "Terminó su apartado: le dije hasta cuándo se lo guardamos." });
       }
     } else if (request.wish === "finalize") parts.push({ body: texts.nothing });

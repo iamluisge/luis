@@ -105,6 +105,14 @@ const shows = orderly("ver|verlo|enseñ\\w*|ensen\\w*|muestr\\w*|mostrar\\w*|man
 const finalizes = orderly("finaliz\\w*|confirm\\w*|termin(?:a|ar|alo|arlo)|apart(?:a|alo|ala|amelo|amela|ar|arlo|elo|emelo)|envia(?:lo|melo)|mandamelo|fini|konfime(?: l)?|rezeve(?: l)?");
 const continues = /^(?:(?:quiero|deseo|si|ok|dale|mejor|vamos a|mwen vle|wi) )*(?:seguir|sigue|sigamos|siga|continuar|continua|contigo|winky|kontinye|ave ou)(?: (?:apartando|comprando|contigo|con|winky|tu|atendiendome|atiendeme|por|favor))*$/;
 
+const closing = /^(?:(?:eso|esto|es|seria|todo|por|hoy|ahora|ya|si+|listo|ok|okay|dale|perfecto|bien|claro|gracias|muchas|nada|mas|no|quiero|termine|terminamos|estoy|lista|regreso|vuelvo|luego|despues|tarde|manana|hasta|adios|bye|te|aviso|winky|se|tout|pou|jodi|a|wi|dako|mwen|m|fini|ap|tounen|pita|mesi|anpil|demen) ?)+$/;
+const ends = /\b(?:todo|termine|terminamos|nada mas|hoy|ya|si+|listo|lista|ok|okay|dale|perfecto|bien|claro|gracias|regreso|vuelvo|luego|despues|mas tarde|manana|adios|bye|tout|fini|wi|dako|tounen|pita|mesi|demen)\b/;
+/** Contesta que sí a «¿eso es todo por hoy?»: «eso es todo», «listo, regreso luego», «nada más, gracias». */
+export const isDone = (text: string) => {
+  const words = plainWords(text).join(" ");
+  return !/[?¿]/.test(text) && closing.test(words) && ends.test(words) && !/\b(?:no es todo|quiero mas|todavia)\b/.test(words);
+};
+
 /** Lo que pide con todas sus letras, sobre su pedido o su apartado entero. Lo demás lo entiende la IA. */
 export function readCommand(text: string): Command | null {
   const words = plainWords(text).join(" ");
