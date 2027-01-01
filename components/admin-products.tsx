@@ -9,7 +9,8 @@ import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
 import ProductEditor from "@/components/product-editor";
-import ProductPrices, { noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
+import { overpriceProblem } from "@/lib/price-safety";
+import ProductPrices, { keepStrangePrice, noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import { reportBackground } from "@/lib/background-error";
 import { fetchRetry } from "@/lib/fetch-retry";
@@ -273,6 +274,8 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     const pendingReview = aiFieldsProblem(aiFields);
     if (pendingReview) return missing(pendingReview, "descripcion");
     if (!gender) return missing("Elige para quién es: mujer, hombre, unisex o sin género.", "genero");
+    const strange = overpriceProblem(Number(prices.retail), Number(prices.wholesale[0]), cost);
+    if (strange && !await keepStrangePrice(strange)) return;
 
     setBusy(true);
     setErrorMessage("");

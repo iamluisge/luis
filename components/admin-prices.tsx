@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
-import { priceTooHigh, nextPrice } from "@/components/product-prices";
-import { orderProblem, profitProblem } from "@/lib/price-safety";
+import { keepStrangePrice, nextPrice, priceTooHigh } from "@/components/product-prices";
+import { orderProblem, overpriceProblem, profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type PricedProduct = {
@@ -37,7 +37,7 @@ const byName = (products: PricedProduct[] | undefined) => products ? [...product
 function savedProblem(product: PricedProduct) {
   if (product.retail_price === null) return "";
   const all = [product.retail_price, ...tiers.map(({ from }) => product.inventory_wholesale_tiers.find((tier) => tier.min_quantity === from)?.price ?? 0)].map(Number);
-  return orderProblem(all[0], all.slice(1))[0]?.text ?? profitProblem(all, Number(product.cost_price));
+  return orderProblem(all[0], all.slice(1))[0]?.text ?? (profitProblem(all, Number(product.cost_price)) || overpriceProblem(all[0], all[1], Number(product.cost_price)));
 }
 
 function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
@@ -51,7 +51,7 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(-1);
   const wrong = orderProblem(Number(retail), prices.map(Number), typing);
-  const loses = typing < 0 ? profitProblem([Number(retail), ...prices.map(Number)], Number(product.cost_price)) : "";
+  const loses = typing < 0 ? profitProblem([Number(retail), ...prices.map(Number)], Number(product.cost_price)) || overpriceProblem(Number(retail), Number(prices[0]), Number(product.cost_price)) : "";
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -66,6 +66,8 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
     if (tooLow) return fail(tooLow);
     if (product.offer_price !== null && Number(product.offer_price) >= retailPrice) return fail(`Está en oferta a ${money(Number(product.offer_price))}: el precio al detalle debe ser mayor. Quita antes la oferta en Ofertas.`);
     if (product.wholesale_offer_price != null && Number(product.wholesale_offer_price) >= values[0]) return fail(`Está en oferta al por mayor a ${money(Number(product.wholesale_offer_price))}: el precio 1 al por mayor debe ser mayor. Quita antes la oferta en Ofertas.`);
+    const strange = overpriceProblem(retailPrice, values[0], Number(product.cost_price));
+    if (strange && !await keepStrangePrice(strange, product.name)) return;
     setBusy(true);
     setMessage(null);
     const { error } = await supabase.rpc("admin_set_product_prices", { p_product: product.id, p_retail: retailPrice, p_prices: values });

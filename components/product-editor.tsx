@@ -5,12 +5,12 @@ import { departments } from "@/app/data/products";
 import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
 import PhotoEditor from "@/components/photo-editor";
 import PhotoRedo from "@/components/photo-redo";
-import ProductPrices, { belowCost, priceTooHigh, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
+import ProductPrices, { belowCost, keepStrangePrice, priceTooHigh, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
 import { seasons, type Season } from "@/lib/seasons";
 import { genders, isGender } from "@/lib/store-sections";
-import { profitProblem } from "@/lib/price-safety";
+import { overpriceProblem, profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Editable = {
@@ -125,8 +125,10 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
     const blockedChanged = appBlocked !== (product.app_blocked ?? false);
     if (Object.keys(changes).length === 0 && !seasonChanged && !blockedChanged) return onClose();
 
-    setBusy(true);
+    const strange = (costChanged || changes.prices !== undefined) && overpriceProblem(Number(retail), Number(wholesale[0]), Number(cost));
     setErrorMessage("");
+    if (strange && !await keepStrangePrice(strange)) return;
+    setBusy(true);
     if (blockedChanged) {
       const { error } = await supabase.rpc("admin_set_product_app_blocked", { p_product: product.id, p_blocked: appBlocked });
       if (error) {

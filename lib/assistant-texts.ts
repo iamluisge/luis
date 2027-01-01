@@ -11,13 +11,18 @@ const softName = (name: string) => name === name.toUpperCase() ? name.toLowerCas
 
 type DataField = "Nombre" | "Apellido" | "Provincia" | "Municipio" | "Sector" | "Dirección";
 export const dataFields: DataField[] = ["Nombre", "Apellido", "Provincia", "Municipio", "Sector", "Dirección"];
-const spanishField = (field: DataField) => field === "Dirección" ? "Dirección (calle, número y alguna referencia)" : field;
+/** Cómo se resalta cada dato en la pregunta. También dice después cuál se le preguntó. */
+const askedWords: Record<DataField, [string, string]> = { Nombre: ["NOMBRE", "NON"], Apellido: ["APELLIDO", "SIYATI"], Provincia: ["PROVINCIA", "PWOVENS"], Municipio: ["MUNICIPIO", "MINISIPALITE"], Sector: ["SECTOR", "SEKTÈ"], Dirección: ["DIRECCIÓN", "ADRÈS"] };
+/** Lo que hace falta para preguntar un dato. "again": contestó y no se entendió. "options": los municipios entre los que elige. */
+type Question = { isNew: boolean; first?: boolean; again?: boolean; province?: string; options?: string[] };
 const list = (lines: string[]) => lines.map((line) => `• ${line}`).join("\n");
 
 /** Con esto se reconoce después, en cualquier idioma, qué se le preguntó ya para registrarlo. */
 export const kindMark = "🛍️";
 export const dataMark = "📋";
 export const wholesaleMark = "📦";
+/** Está corrigiendo un dato que ya tenía guardado. */
+export const editMark = "✏️";
 
 /** Encabeza cada mensaje: el cliente siempre sabe que no le escribe una persona. */
 export const signature = "🤖 *Winky*";
@@ -172,10 +177,22 @@ const es = {
   askKind: `¿Eres vendedor o compras para uso personal? ${kindMark}`,
   forSale: `¡Perfecto! 🙌 Para que la mercancía te salga al por mayor, tu primera compra tiene que ser de 6 artículos: pueden ser variados o del mismo. ${wholesaleMark}\n\nDespués de esa primera compra, hasta un solo artículo te sale al por mayor.`,
   forSelf: "¡Perfecto! 🙌 Con mucho gusto te atiendo.",
-  askData: (isNew: boolean, fields: DataField[], again: boolean) => again
-    ? `¡Gracias! Ya casi terminamos. ${dataMark} Solo me falta:\n${list(fields.map(spanishField))}`
-    : `${isNew ? "Te voy a registrar yo misma, es rápido y gratis" : "Para poder apartarte artículos, me falta completar tus datos"}. ${dataMark} Mándame por aquí, por escrito:\n${list(fields.map(spanishField))}\n\nMe lo puedes mandar todo en un solo mensaje 😊`,
-  registered: (name: string, code: string, details: string[], isNew: boolean) => `✅ ¡Listo, ${name}! Ya ${isNew ? "te registré" : "actualicé tus datos"} en el sistema 🎉\n\nTu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo no está bien, avísame por aquí.`,
+  /** Un dato por mensaje: si se piden juntos, se mezclan. */
+  askData: (field: DataField, { isNew, first, again, province, options }: Question) => {
+    const question = { Nombre: "¿Cuál es tu *NOMBRE*?", Apellido: "¿Y tu *APELLIDO*?", Provincia: "¿En qué *PROVINCIA* vives?", Municipio: `¿En qué *MUNICIPIO*${province ? ` de ${province}` : ""} vives?`, Sector: "¿En qué *SECTOR* o barrio vives?", Dirección: "¿Cuál es tu *DIRECCIÓN*? Ponme la calle, el número y alguna referencia." }[field];
+    const before = first ? isNew ? "Te voy a hacer unas preguntas para registrarte en el sistema. Es rápido y gratis, y vamos una por una 😊\n\n" : "Para poder apartarte artículos me falta completar tus datos. Te los pregunto uno por uno 😊\n\n"
+      : again ? "No lo entendí bien 🙈. Dime solo ese dato, por favor.\n\n" : "¡Gracias! ";
+    return `${before}${dataMark} ${question}${again && options?.length ? `\n\nPuede ser: ${options.join(", ")}.` : ""}`;
+  },
+  /** Algo de lo que ya dio está mal, y todavía no está registrado. */
+  fixSignup: (details: string[]) => `¡Claro! Dime cuál está mal y cómo va, por ejemplo: «mi sector es Centro» ✍️${details.length > 0 ? `\n\nEsto es lo que llevo anotado:\n${list(details)}` : ""}`,
+  registered: (name: string, code: string, details: string[], isNew: boolean) => `✅ ¡Listo, ${name}! Ya ${isNew ? "te registré" : "actualicé tus datos"} en el sistema 🎉\n\nTu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo está mal o lo quieres cambiar, dímelo y lo corrijo yo misma ✍️`,
+  /** Quiere corregir y no dijo qué. */
+  askWhichData: (details: string[]) => `${editMark} ¿Qué *DATO* quieres corregir?\n\nEsto es lo que tengo guardado:\n${list(details)}`,
+  askNewData: (field: DataField, { again, province, options }: Omit<Question, "isNew">) => `${again ? "No lo entendí bien 🙈.\n\n" : ""}${editMark} ${{ Nombre: "¿Cuál es tu *NOMBRE* correcto?", Apellido: "¿Cuál es tu *APELLIDO* correcto?", Provincia: "¿Cuál es la *PROVINCIA* correcta?", Municipio: `¿Cuál es el *MUNICIPIO* correcto${province ? `, en ${province}` : ""}?`, Sector: "¿Cuál es tu *SECTOR* o barrio correcto?", Dirección: "¿Cuál es tu *DIRECCIÓN* correcta? Ponme la calle, el número y alguna referencia." }[field]}${again && options?.length ? `\n\nPuede ser: ${options.join(", ")}.` : ""}`,
+  dataChanged: (details: string[], more: boolean) => `✅ *¡CORREGIDO!* Ya lo cambié en el sistema:\n${list(details)}${more ? "" : "\n\n¿Algo más que corregir? Dímelo por aquí 😊"}`,
+  dataSame: (details: string[]) => `✅ Así mismo lo tengo guardado:\n${list(details)}\n\nSi hay algo distinto, escríbeme el dato como debe quedar.`,
+  dataFailed: `No pude guardar el cambio 😔. Escríbemelo otra vez en un momento.\n\n${keepOrPerson}`,
   howItWorks: (days: number) => `Para apartar conmigo:\n\n1️⃣ Mándame la foto del artículo, o escríbeme qué buscas.\n2️⃣ Dime la cantidad y el color, el diseño o la talla. Por ejemplo: «3 rojos».\n3️⃣ Te lo guardo hasta ${days} días. Cuando lo quieras recibir, escribe «finalizar pedido».\n\n✍️ Todo por escrito: las notas de voz no las puedo oír. Si prefieres una persona, escribe «representante».`,
   whatInterests: "¿Qué artículo te interesa? Mándamelo y empezamos 😍",
   alreadyLikes: (names: string[]) => `Ya tengo anotado lo que te gustó 😍:\n${list(names)}\n\nDime cuántas unidades quieres${names.length > 1 ? " de cada uno" : ""} y de qué color o diseño, y te lo aparto.`,
@@ -183,7 +200,6 @@ const es = {
   refused: "¡No hay problema! 😊 Escribe «representante» y una representante se comunicará contigo lo antes posible para atenderte.\n\nY si cambias de idea, aquí estoy para ayudarte.",
 };
 
-const creoleFields: Record<DataField, string> = { Nombre: "Non", Apellido: "Siyati", Provincia: "Pwovens", Municipio: "Minisipalite", Sector: "Sektè", Dirección: "Adrès (lari, nimewo ak yon referans)" };
 const ht: typeof es = {
   offerPerson: "Ou pito yon moun? Ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
@@ -298,10 +314,19 @@ const ht: typeof es = {
   askKind: `Èske ou se machann oswa se pou tèt ou? ${kindMark}`,
   forSale: `Pafè! 🙌 Pou ou jwenn pri an gwo, premye acha ou dwe gen 6 atik: yo ka diferan oswa menm bagay. ${wholesaleMark}\n\nApre premye acha sa a, menm yon sèl atik ap soti nan pri an gwo pou ou.`,
   forSelf: "Pafè! 🙌 M ap ede ou ak anpil plezi.",
-  askData: (isNew, fields, again) => again
-    ? `Mèsi! Nou prèske fini. ${dataMark} Se sèlman sa ki manke:\n${list(fields.map((field) => creoleFields[field]))}`
-    : `${isNew ? "Se mwen k ap anrejistre ou, li rapid epi li gratis" : "Pou m ka rezève pou ou, fòk mwen konplete enfòmasyon ou yo"}. ${dataMark} Ekri m isit la:\n${list(fields.map((field) => creoleFields[field]))}\n\nOu ka voye tout nan yon sèl mesaj 😊`,
-  registered: (name, code, details, isNew) => `✅ Sa fèt, ${name}! Mwen ${isNew ? "anrejistre ou" : "mete enfòmasyon ou yo ajou"} nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon, di m isit la.`,
+  askData: (field, { isNew, first, again, province, options }) => {
+    const question = { Nombre: "Ki *NON* ou?", Apellido: "Epi ki *SIYATI* ou?", Provincia: "Nan ki *PWOVENS* ou rete?", Municipio: `Nan ki *MINISIPALITE*${province ? ` nan ${province}` : ""} ou rete?`, Sector: "Nan ki *SEKTÈ* oswa katye ou rete?", Dirección: "Ki *ADRÈS* ou? Mete lari a, nimewo a ak yon referans." }[field];
+    const before = first ? isNew ? "M ap poze ou kèk kesyon pou m anrejistre ou nan sistèm nan. Li rapid epi li gratis, youn apre lòt 😊\n\n" : "Pou m ka rezève pou ou, fòk mwen konplete enfòmasyon ou yo. M ap mande ou yo youn apre lòt 😊\n\n"
+      : again ? "Mwen pa byen konprann 🙈. Di m sèlman enfòmasyon sa a, tanpri.\n\n" : "Mèsi! ";
+    return `${before}${dataMark} ${question}${again && options?.length ? `\n\nLi ka: ${options.join(", ")}.` : ""}`;
+  },
+  fixSignup: (details) => `Dakò! Di m sa ki pa bon an ak jan li dwe ye, pa egzanp: «sektè mwen se Centro» ✍️${details.length > 0 ? `\n\nMen sa mwen note deja:\n${list(details)}` : ""}`,
+  registered: (name, code, details, isNew) => `✅ Sa fèt, ${name}! Mwen ${isNew ? "anrejistre ou" : "mete enfòmasyon ou yo ajou"} nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon oswa ou vle chanje l, di m epi m ap korije l mwen menm ✍️`,
+  askWhichData: (details) => `${editMark} Ki *ENFÒMASYON* ou vle korije?\n\nMen sa mwen sere:\n${list(details)}`,
+  askNewData: (field, { again, province, options }) => `${again ? "Mwen pa byen konprann 🙈.\n\n" : ""}${editMark} ${{ Nombre: "Ki *NON* ki kòrèk la?", Apellido: "Ki *SIYATI* ki kòrèk la?", Provincia: "Ki *PWOVENS* ki kòrèk la?", Municipio: `Ki *MINISIPALITE* ki kòrèk la${province ? `, nan ${province}` : ""}?`, Sector: "Ki *SEKTÈ* oswa katye ki kòrèk la?", Dirección: "Ki *ADRÈS* ki kòrèk la? Mete lari a, nimewo a ak yon referans." }[field]}${again && options?.length ? `\n\nLi ka: ${options.join(", ")}.` : ""}`,
+  dataChanged: (details, more) => `✅ *KORIJE!* Mwen chanje l nan sistèm nan:\n${list(details)}${more ? "" : "\n\nGen lòt bagay pou korije? Di m isit la 😊"}`,
+  dataSame: (details) => `✅ Se konsa mwen gen l:\n${list(details)}\n\nSi gen yon bagay ki diferan, ekri m enfòmasyon an jan li dwe ye a.`,
+  dataFailed: `Mwen pa t ka sere chanjman an 😔. Ekri m li ankò talè.\n\n${keepOrPersonHt}`,
   howItWorks: (days) => `Pou fè rezèvasyon avèk mwen:\n\n1️⃣ Voye foto atik la, oswa ekri sa w ap chèche.\n2️⃣ Di m kantite a ak koulè a, desen an oswa gwosè a. Pa egzanp: «3 wouj».\n3️⃣ M ap sere l pou ou jiska ${days} jou. Lè ou vle resevwa l, ekri «fini kòmand».\n\n✍️ Tout bagay fèt alekri: mwen pa ka tande mesaj vwa. Si ou pito yon moun, ekri «reprezantan».`,
   whatInterests: "Ki atik ki enterese ou? Voye l epi n ap kòmanse 😍",
   alreadyLikes: (names) => `Mwen deja note sa ou te renmen 😍:\n${list(names)}\n\nDi m konbyen ou vle${names.length > 1 ? " nan chak" : ""} ak ki koulè oswa desen, epi m ap rezève l pou ou.`,
@@ -317,6 +342,8 @@ export const asksMore = (text: string) => /¿Quieres? ver más\?|Èske ou vle w�
 export const asksCancelAll = (text: string) => /CANCELO TODO TU APARTADO\?|ANILE TOUT REZÈVASYON OU\?/.test(text);
 export const assistantTexts = (language: Language) => language === "ht" ? ht : es;
 export type { DataField };
+/** Qué dato del cliente pregunta ese mensaje de Winky. */
+export const askedField = (text: string) => dataFields.find((field) => askedWords[field].some((word) => text.includes(`*${word}*`)));
 /** Le preguntó si confirma su apartado. */
 export const asksConfirm = (text: string) => /CONFIRMAS TU PEDIDO\?|KONFIME KÒMAND OU\?/.test(text);
 /** Le preguntó si está seguro de quitar algo que ya tiene apartado. */

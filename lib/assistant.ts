@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { winBackMark } from "@/lib/win-back";
-import { asksCancelAll, asksChange, asksConfirm, asksHowMany, asksMore, asksRemove, asksWhichOf, assistantTexts, creoleGreeting, dataFields, dataMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
+import { asksCancelAll, asksChange, asksConfirm, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
@@ -16,7 +16,8 @@ import { itemName, money, reservedDays, reservedUntil } from "@/lib/orders";
 import { type Receipt } from "@/lib/receipt";
 import { mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
 import { getSupabaseClient } from "@/lib/supabase-server";
-import { answerFromSystem, readSignup } from "@/lib/winky-desk";
+import { zones } from "@/lib/dominican-republic";
+import { answerFromSystem, readDataChange, readSignup } from "@/lib/winky-desk";
 
 /** Solo en el servidor. Winky, el asistente digital de WhatsApp: reconoce la foto que manda el cliente y le aparta el producto. */
 
@@ -35,7 +36,19 @@ type Card = { product_id: string; variant_ids: string[] };
 type DataState = "asked" | "answered" | "person" | null;
 type Buyer = { state: "ok" | "new" | "incomplete" | "blocked"; name?: string; missing?: string[] };
 /** Lo que le falta para estar registrado completo. */
-const missingFields = (buyer: Buyer) => (buyer.missing ?? []).map((field) => field.split(" (")[0] as DataField);
+const missingFields = (buyer: Buyer) => {
+  const fields = (buyer.missing ?? []).map((field) => field.split(" (")[0] as DataField);
+  // La provincia y el municipio se guardan juntos: si falta uno, se preguntan los dos.
+  return dataFields.filter((field) => fields.includes(field) || (field === "Provincia" || field === "Municipio") && (fields.includes("Provincia") || fields.includes("Municipio")));
+};
+const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+/** Habla de un dato suyo y de cambiarlo. Es solo para saber si vale la pena leerlo con calma: lo decide la IA. */
+const maybeDataChange = (text: string) => {
+  const words = plain(text);
+  return /(?<!\p{L})(datos?|nombres?|apellidos?|provincia|municipio|sector|barrio|direccion|calle|registr\p{L}*|enfomasyon|non|siyati|pwovens|minisipalite|sekte|adres)(?!\p{L})/u.test(words)
+    && /(?<!\p{L})(corri\p{L}*|corre[cg]\p{L}*|cambi\p{L}*|modific\p{L}*|actualiz\p{L}*|arregl\p{L}*|edit\p{L}*|mal|equivoc\p{L}*|incorrect\p{L}*|error\p{L}*|es|era|son|no|pon\p{L}*|chanj\p{L}*|korij\p{L}*|pa|se)(?!\p{L})/u.test(words)
+    || /(?<!\p{L})(me mude|me mudo|nos mudamos|me llamo|ahora vivo|ya no vivo|yo vivo en|no vivo en|mwen demenaje|mwen rele|mwen rete)(?!\p{L})/u.test(words);
+};
 type Chat = { handled_at: string | null; items: Item[]; data_state: DataState };
 type LogEntry = { phone: string | null; kind: "reserved" | "asked" | "seller"; detail: string; order_id?: string };
 type Reserved = {
@@ -790,6 +803,57 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       return quiet(last, chat.items);
     }
   }
+  // Quiere corregir un dato suyo que ya está guardado: Winky misma lo cambia en el sistema.
+  const justSaved = /(datos que guardé|lo cambié en el sistema|Así mismo lo tengo guardado|enfòmasyon mwen sere yo|chanje l nan sistèm nan|konsa mwen gen l):/.test(question);
+  const correcting = question.includes(editMark);
+  if ((registered || buyer.state === "incomplete") && !sentOrder && hasWords(written) && !closes && !command && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) && (correcting || justSaved || maybeDataChange(written))) {
+    type Saved = { first_name: string; last_name: string | null; province: string | null; municipality: string | null; sector: string | null; address: string | null; order: number | null };
+    const toFields = (row: Saved): Record<DataField, string> => ({ Nombre: row.first_name, Apellido: row.last_name ?? "", Provincia: row.province ?? "", Municipio: row.municipality ?? "", Sector: row.sector ?? "", Dirección: row.address ?? "" });
+    const row = await rpc<Saved | null>(client, "assistant_update_customer", { p_phone: phone }).catch((error) => { console.error("Winky no pudo leer los datos del cliente.", error); return null; });
+    const saved = row && toFields(row);
+    const asked = correcting ? askedField(question) : undefined;
+    const read = saved && await readDataChange(apiKey, messages.slice(-16).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) })), saved, asked);
+    // A quien le faltan datos, los que faltan se le preguntan en su registro.
+    const lacking = registered ? [] : missingFields(buyer);
+    const mine = (field: DataField) => !lacking.includes(field);
+    if (saved && read?.about && (registered || dataFields.some((field) => mine(field) && read.given[field]) || read.missing.some(mine))) {
+      const language = await readLanguage(apiKey, messages);
+      const texts = assistantTexts(language);
+      // Se mudó: después del sector nuevo viene la dirección nueva.
+      const movedOn = asked === "Sector" && read.given.Sector && !read.given.Dirección && /• Municipio:/.test(question);
+      const missing = [...new Set<DataField>([...read.missing.filter(mine), ...(movedOn && mine("Dirección") ? ["Dirección" as const] : [])])];
+      const given = dataFields.filter((field) => mine(field) && read.given[field] && !((field === "Provincia" || field === "Municipio") && missing.includes("Municipio")));
+      const changed = given.filter((field) => read.given[field] !== saved[field]);
+      const details = (fields: DataField[], values: Record<DataField, string>) => fields.map((field) => `${field}: ${values[field] || "—"}`);
+      const parts: Outgoing[] = [];
+      if (changed.length > 0) {
+        const value = (field: DataField) => changed.includes(field) ? read.given[field] : null;
+        const moves = changed.includes("Provincia") || changed.includes("Municipio");
+        try {
+          const now = await rpc<Saved>(client, "assistant_update_customer", {
+            p_phone: phone, p_first_name: value("Nombre"), p_last_name: value("Apellido"),
+            p_province: moves ? read.given.Provincia || saved.Provincia : null, p_municipality: moves ? read.given.Municipio : null,
+            p_sector: value("Sector"), p_address: value("Dirección"),
+          });
+          const moved = changed.some((field) => field !== "Nombre" && field !== "Apellido");
+          parts.push({ body: texts.dataChanged(details(changed, toFields(now)), missing.length > 0), exact: true });
+          log.push({ phone, kind: now.order && moved ? "seller" : "asked", detail: `Corrigió sus datos: ${changed.map((field) => `${field}: ${saved[field] || "—"} → ${read.given[field]}`).join("; ")}.${now.order && moved ? ` Tiene en proceso el pedido N.º ${now.order}: revisa la dirección de entrega.` : ""}` });
+        } catch (error) {
+          console.error("Winky no pudo corregir los datos del cliente.", error);
+          await send([{ body: texts.dataFailed, exact: true }]);
+          log.push({ phone, kind: "seller", detail: `Quiere corregir sus datos y no pude guardarlos: ${changed.map((field) => `${field}: ${read.given[field]}`).join("; ")}.` });
+          return quiet(last, chat.items);
+        }
+      } else if (given.length > 0 && missing.length === 0) parts.push({ body: texts.dataSame(details(given, saved)), exact: true });
+      if (missing.length > 0) {
+        const [field] = missing;
+        const province = read.given.Provincia || saved.Provincia;
+        parts.push({ body: texts.askNewData(field, { again: field === asked || read.wrong.includes(field), ...(field === "Municipio" ? { province, options: zones[province] } : {}) }), exact: true });
+      } else if (parts.length === 0) parts.push({ body: texts.askWhichData(details(dataFields.filter((field) => saved[field]), saved)), exact: true });
+      await send(parts);
+      return quiet(last, chat.items);
+    }
+  }
   // Mientras se registra solo se le atiende si cancela o quita algo: lo demás son sus datos.
   const refersToOrder = !handedOver && Boolean(order) && (order!.stage !== "ready" || order!.cancelling || command === "cancel" || /^\W*(quiero |deseo )?(retir|quit)/i.test(written.trim())) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) && (hasWords(written) || justYes(written));
   if (buyer.state !== "blocked" && (sentOrder || refersToOrder)) {
@@ -1016,7 +1080,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const texts = assistantTexts(language);
     const known = buyer.name && (buyer.state === "incomplete" || !introduced) ? texts.known(buyer.name) : "";
     // A quien está registrado a medias se le pide enseguida lo que falta: sin eso no se le puede apartar.
-    const ask = buyer.state === "new" ? texts.helpNew : [known, buyer.state === "incomplete" ? texts.askData(false, missingFields(buyer), false) : anyOf(texts.help)].filter(Boolean).join(" ");
+    const ask = buyer.state === "new" ? texts.helpNew : [known, buyer.state === "incomplete" ? texts.askData(missingFields(buyer)[0], { isNew: false, first: true }) : anyOf(texts.help)].filter(Boolean).join(" ");
     return send([{ body: introduced ? `${called ? anyOf(texts.back) : greetAgain(texts)} ${ask}` : ask, exact: true }]);
   };
   const lines = messages.slice(-40).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) }));
@@ -1168,8 +1232,10 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const liked: Item[] = found.flatMap(({ message, result }) => result.kind === "match" ? [{ product_id: result.product.id, variant_ids: result.variantIds, since: message.createdAt, asked: 1, quantity: captionQuantity(message.body ?? ""), message_id: message.id }] : []);
     const seen = pending.filter((item) => item.asked > 0).flatMap((item) => { const product = catalog.find(({ id }) => id === item.product_id); return product ? [{ item, product }] : []; });
     const from = seen.reduce((oldest, { item }) => item.since < oldest ? item.since : oldest, fresh[0].createdAt);
+    /** El último dato que se le preguntó. */
+    const asked = askedField(messages.findLast((message) => message.fromMe && message.body?.includes(dataMark) && askedField(message.body))?.body ?? "");
     const [signup, heard] = await Promise.all([
-      readSignup(apiKey, lines),
+      readSignup(apiKey, lines, asked),
       opens || voice || nextPage || photos.length > 0 ? null : readRequest(apiKey, seen, messages.filter((message) => message.createdAt >= from), fresh[0].createdAt, []),
     ]);
     const keepSeen = (shown: Item[]) => [...pending.filter((item) => !shown.some((one) => one.product_id === item.product_id)).slice(-10), ...shown];
@@ -1217,12 +1283,20 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       return quiet(last, items, null);
     }
 
+    /** Se pregunta un solo dato por mensaje. */
+    const next = missing[0];
+    const timesAsked = messages.filter((message) => message.fromMe && message.body?.includes(dataMark) && askedField(message.body) === next).length;
     const intro = !kind ? "" : kind === "wholesale" && said(wholesaleMark) === 0 ? texts.forSale : said(dataMark) === 0 ? texts.forSelf : "";
-    const step: Outgoing = { body: needsKind ? texts.askKind : [intro, texts.askData(buyer.state === "new", missing, said(dataMark) > 0 && missing.length < wanted.length)].filter(Boolean).join("\n\n"), exact: true };
+    const step: Outgoing = { body: needsKind ? texts.askKind : [intro, texts.askData(next, { isNew: buyer.state === "new", first: said(dataMark) === 0, again: next === asked && signup.unclear, ...(next === "Municipio" ? { province: given.Provincia, options: zones[given.Provincia] } : {}) })].filter(Boolean).join("\n\n"), exact: true };
     /** Lo próximo que hace falta ya se le pidió: no se le repite en cada mensaje. */
-    const alreadyAsked = said(needsKind ? kindMark : dataMark) > 0;
+    const alreadyAsked = needsKind ? said(kindMark) > 0 : timesAsked > 0;
+    const noted = wanted.filter((field) => given[field]);
+    if (signup.fix && !confirmsOrder && photos.length === 0 && noted.length > 0) {
+      await send([{ body: texts.fixSignup(noted.map((field) => `${field}: ${given[field]}`)), exact: true }]);
+      return quiet(last, keepSeen(liked), "asked");
+    }
     const stepOnce = signup.gives || !alreadyAsked ? [step] : [];
-    if (!needsKind && signup.gives && said(dataMark) === 4) log.push({ phone, kind: "seller", detail: `Estoy registrándolo y todavía me falta: ${missing.join(", ")}.` });
+    if (!needsKind && signup.gives && timesAsked === 3) log.push({ phone, kind: "seller", detail: `Estoy registrándolo y todavía me falta: ${missing.join(", ")}.` });
     if (confirmsOrder) await send([{ body: texts.orderRegister(buyer.state === "new"), exact: true }, step]);
     else if (opens) await send([{ body: introduced ? `${greetAgain(texts)}\n\n${step.body}` : step.body, exact: true }]);
     else if (signup.refuses && !signup.gives) await send([{ body: texts.refused, exact: true }]);
@@ -1241,7 +1315,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     } else if (voice) {
       await send([{ body: texts.voice }, ...stepOnce]);
       log.push({ phone, kind: "seller", detail: "Mandó una nota de voz. Escúchala." });
-    } else if (signup.gives || !alreadyAsked) {
+    } else if (signup.gives || signup.unclear || !alreadyAsked) {
       const refers = heard && seen.length > 0 && !heard.cancelled && (heard.about_items || heard.mentioned.length > 0 || heard.lines.some(({ quantity }) => quantity > 0));
       await send([...(refers && !signup.gives ? [{ body: texts.firstRegister([...new Set((heard.mentioned.length > 0 ? heard.mentioned.flatMap((number) => seen[number - 1] ?? []) : seen).map(({ product }) => product.name))].slice(0, 5), buyer.state === "new") }] : []), step]);
     } else if (heard && waiting && asksMore(lastWords) && saysNo(written)) await say(texts.noMore);

@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
       : error.message.includes("PRICE_BELOW_COST")
       ? "El costo es muy alto para un precio ya puesto en la Lista de precios. Corrige uno de los dos."
       : error.message.includes("PRICE_TOO_HIGH")
-      ? "El precio que ya tiene en la Lista de precios es demasiado alto para ese costo. Revisa los dos: uno puede estar mal escrito."
+      ? "Falta un paso: ejecuta en Supabase el archivo 20270101050000_price_warning.sql."
       : error.code === "23514"
       ? "Revisa la categoría y los datos. Si son correctos, falta ejecutar en Supabase el archivo de categorías."
       : error.code === "42883"

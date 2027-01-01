@@ -13,34 +13,34 @@ function lowestPrice(cost: number) {
   return price;
 }
 
-/** Lo más que se le puede subir al costo, en por ciento. Él pone 85% al detalle y 40% en el primero al por mayor. */
+/** Lo más que se le sube normalmente al costo, en por ciento. De ahí en adelante se pregunta antes de guardar. Él pone 85% al detalle y 40% en el primero al por mayor. */
 const mostRetail = 90;
 const mostWholesale = 50;
-/** El precio más alto que se permite, redondeado hacia arriba de 5 en 5 pesos: si no, lo barato no se podría redondear. */
+/** El precio más alto que no pregunta nada, redondeado hacia arriba de 5 en 5 pesos: si no, lo barato no se podría redondear. */
 const highestPrice = (cost: number, percent: number) => Math.ceil(Math.round(cost * 100) * (100 + percent) / 50_000) * 5;
 
-/** Qué pasa si un precio es demasiado alto para el costo: uno de los dos está mal escrito. La base de datos hace la misma cuenta. */
+/** Qué pasa si un precio es demasiado alto para el costo: uno de los dos puede estar mal escrito. Solo avisa: quien administra decide si lo guarda así. */
 export function overpriceProblem(retail: number, wholesale: number, cost: number) {
   if (!(cost > 0)) return "";
   for (const [name, price, percent] of [["al detalle", retail, mostRetail], ["al por mayor de 1 a 2", wholesale, mostWholesale]] as const) {
     const highest = highestPrice(cost, percent);
-    if (price > highest) return `El precio ${name} (${money(price)}) es demasiado alto para un costo de ${money(cost)}: le estás subiendo un ${Math.round((price / cost - 1) * 100).toLocaleString("es-DO")}% y lo más que se permite es un ${percent}%, hasta ${money(highest)}. Revisa el costo y el precio: uno de los dos puede estar mal escrito.`;
+    if (price > highest) return `El precio ${name} (${money(price)}) está muy alto para un costo de ${money(cost)}: le estás subiendo un ${Math.round((price / cost - 1) * 100).toLocaleString("es-DO")}% y lo normal es hasta un ${percent}% (${money(highest)}). Revisa el costo y el precio: uno de los dos puede estar mal escrito.`;
   }
   return "";
 }
 
-/** En una compra el costo sí puede bajar de verdad: solo se rechaza si el precio pasa de 3 veces ese costo. */
+/** En una compra el costo sí puede bajar de verdad: solo se pregunta si el precio pasa de 3 veces ese costo. */
 export function costProblem(retail: number, cost: number) {
   if (!(retail > 0) || !(cost > 0) || retail <= cost * 3) return "";
-  return `El costo de ${money(cost)} es demasiado bajo para un producto que vendes a ${money(retail)}. Revísalo: parece que le falta un número.`;
+  return `El costo de ${money(cost)} está muy bajo para un producto que vendes a ${money(retail)}. Revísalo: parece que le falta un número.`;
 }
 
-/** Qué pasa si el precio más barato, con el 5% de la factura, sale al costo o por menos, o si son demasiado altos para ese costo. "prices": el de al detalle y después los de al por mayor. */
+/** Qué pasa si el precio más barato, con el 5% de la factura, sale al costo o por menos: eso nunca se guarda. "prices": el de al detalle y después los de al por mayor. */
 export function profitProblem(prices: number[], cost: number) {
   const valid = prices.filter((price) => price > 0);
   if (valid.length === 0 || !(cost > 0)) return "";
   const cheapest = Math.min(...valid);
-  if (keepsProfit(cheapest, cost)) return overpriceProblem(prices[0], prices[1], cost);
+  if (keepsProfit(cheapest, cost)) return "";
   return `El precio más bajo es ${money(cheapest)}. Con el 5% de descuento de la factura, el cliente pagaría ${money(afterDiscount(cheapest))} y te costó ${money(cost)}: no ganarías nada o perderías dinero. Ningún precio puede ser menor de ${money(lowestPrice(cost))}.`;
 }
 

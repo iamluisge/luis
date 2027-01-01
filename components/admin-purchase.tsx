@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { keepStrangePrice } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
@@ -21,7 +22,7 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_
 const variantName = (variant: Variant) => [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Cantidad";
 const unitsOf = (line: Line) => line.product.inventory_variants.reduce((total, variant) => total + (Number(line.quantities[variant.id]) || 0), 0);
 
-/** Un costo demasiado bajo para lo que se vende está mal escrito. */
+/** Un costo demasiado bajo para lo que se vende puede estar mal escrito. */
 const costProblemOf = (line: Line) => costProblem(Number(line.product.retail_price), Number(line.cost));
 
 /** Lo que costará cada unidad después de la compra; la base de datos hace la misma cuenta. */
@@ -157,8 +158,8 @@ export default function AdminPurchase() {
     const empty = lines.find((line) => unitsOf(line) === 0);
     if (empty) return setErrorMessage(`Escribe la cantidad comprada de ${empty.product.name}, o quítalo.`);
     const cheap = lines.find(costProblemOf);
-    if (cheap) return setErrorMessage(`${cheap.product.name}: ${costProblemOf(cheap)}`);
     setErrorMessage("");
+    if (cheap && !await keepStrangePrice(lines.flatMap((line) => costProblemOf(line) ? [`${line.product.name}: ${costProblemOf(line)}`] : []).join(" "))) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("admin_register_purchase", {
       p_supplier: supplierId,
@@ -172,7 +173,7 @@ export default function AdminPurchase() {
     setBusy(false);
     if (error) {
       console.error("No se pudo registrar la compra.", error);
-      return setErrorMessage(error.message === "COST_TOO_LOW" ? "El costo de uno de los productos es demasiado bajo para el precio al que se vende. Revisa los costos." : "No se pudo registrar la compra. Revisa los datos e inténtalo otra vez.");
+      return setErrorMessage(error.message === "COST_TOO_LOW" ? "Falta un paso: ejecuta en Supabase el archivo 20270101050000_price_warning.sql." : "No se pudo registrar la compra. Revisa los datos e inténtalo otra vez.");
     }
     setNotice(`Compra registrada: ${units.toLocaleString("es-DO")} unidades por ${money(total)}. Las existencias ya subieron.`);
     setBelowCost(data as string[]);

@@ -1,12 +1,15 @@
 import { useState, type KeyboardEvent } from "react";
-import { orderProblem, profitProblem } from "@/lib/price-safety";
+import { askConfirm } from "@/components/confirm-dialog";
+import { orderProblem, overpriceProblem, profitProblem } from "@/lib/price-safety";
 
 export const priceTiers = [{ from: 1, label: "1 a 2" }, { from: 3, label: "3 a 5" }, { from: 6, label: "6 a 11" }, { from: 12, label: "12 o más" }];
 /** Tal como se escriben: el de al detalle y los cuatro al por mayor. */
 export type SalePrices = { retail: string; wholesale: string[] };
 export const belowCost = "Con el 5% de descuento de la factura, el precio más bajo quedaría al costo o por debajo. Sube los precios o revisa el costo.";
 
-export const priceTooHigh = "El precio es demasiado alto para ese costo. Lo más que se permite es subirle un 90% al detalle y un 50% al por mayor. Revisa los dos: uno puede estar mal escrito.";
+export const priceTooHigh = "Falta un paso: ejecuta en Supabase el archivo 20270101050000_price_warning.sql.";
+/** El precio o el costo parecen mal escritos: quien administra decide si se guarda así. */
+export const keepStrangePrice = (problem: string, name?: string) => askConfirm({ title: "¿De verdad quieres guardarlo así?", text: `${name ? `${name}: ` : ""}${problem}`, confirm: "Sí, guardarlo así" });
 
 export const priceText = (value: number | null | undefined) => value == null ? "" : String(Number(value));
 export const savedPrices = (product: { retail_price: number | null; inventory_wholesale_tiers: { min_quantity: number; price: number }[] } | null): SalePrices => ({
@@ -42,7 +45,7 @@ export default function ProductPrices({ value, cost, onChange }: { value: SalePr
   const prices = [value.retail, ...value.wholesale].map(Number);
   const [typing, setTyping] = useState(-1);
   const wrong = orderProblem(prices[0], prices.slice(1), typing);
-  const problem = wrong.length > 0 ? wrong.map(({ text }) => text).join(" ") : prices.every((price) => price > 0) ? profitProblem(prices, cost) : "";
+  const problem = wrong.length > 0 ? wrong.map(({ text }) => text).join(" ") : prices.every((price) => price > 0) ? profitProblem(prices, cost) || overpriceProblem(prices[0], prices[1], cost) : "";
   const field = (place: number, label: string, price: string, change: (price: string) => void) => (
     <label className="staff-field" key={label}>{label}<input type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={price} aria-invalid={wrong.some((item) => item.place === place)} onFocus={() => setTyping(place)} onBlur={() => setTyping(-1)} onChange={(event) => change(event.target.value)} /></label>
   );
