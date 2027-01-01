@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { departments } from "@/app/data/products";
+import DesignSeasons, { designSeasons } from "@/components/design-seasons";
 import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
 import PhotoEditor from "@/components/photo-editor";
 import PhotoRedo from "@/components/photo-redo";
@@ -27,7 +28,7 @@ type Editable = {
   retail_price: number | null;
   offer_price?: number | null;
   wholesale_offer_price?: number | null;
-  inventory_variants: EditableVariant[];
+  inventory_variants: (EditableVariant & { season?: Season | null })[];
   inventory_wholesale_tiers: { min_quantity: number; price: number }[];
   photos: SavedPhoto[];
 };
@@ -46,9 +47,10 @@ const problems: Record<string, string> = {
 };
 
 /** Corrige un producto ya registrado. Solo se manda lo que cambió. */
-export default function ProductEditor({ product, suppliers, onClose, onSaved, onPhotosSaved }: {
+export default function ProductEditor({ product, suppliers, hiddenSeasons, onClose, onSaved, onPhotosSaved }: {
   product: Editable;
   suppliers: { id: string; name: string }[];
+  hiddenSeasons: Season[];
   onClose: () => void;
   onSaved: () => Promise<void>;
   /** Trae otra vez los productos; null si no se pudo. */
@@ -59,6 +61,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
   const [category, setCategory] = useState(product.category ?? "");
   const [gender, setGender] = useState(product.gender ?? "");
   const [season, setSeason] = useState<string>(product.season ?? "");
+  const [designs, setDesigns] = useState(() => designSeasons(product.inventory_variants));
   const [appBlocked, setAppBlocked] = useState(product.app_blocked ?? false);
   const [cost, setCost] = useState(priceText(product.cost_price));
   const [supplierId, setSupplierId] = useState(product.supplier_id ?? "");
@@ -122,8 +125,10 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
     }
     if (renames.length > 0) changes.renames = renames;
     const seasonChanged = season !== (product.season ?? "");
+    const savedDesigns = designSeasons(product.inventory_variants);
+    const designsChanged = designs.filter((item, index) => item.season !== savedDesigns[index].season);
     const blockedChanged = appBlocked !== (product.app_blocked ?? false);
-    if (Object.keys(changes).length === 0 && !seasonChanged && !blockedChanged) return onClose();
+    if (Object.keys(changes).length === 0 && !seasonChanged && designsChanged.length === 0 && !blockedChanged) return onClose();
 
     const strange = (costChanged || changes.prices !== undefined) && overpriceProblem(Number(retail), Number(wholesale[0]), Number(cost));
     setErrorMessage("");
@@ -143,6 +148,15 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
         console.error("No se pudo guardar la temporada.", error);
         setBusy(false);
         return setErrorMessage("No se pudo guardar la temporada. No se perdió nada: inténtalo otra vez.");
+      }
+    }
+    // Antes de cambiar los nombres: cada diseño se busca por el que tiene ahora.
+    if (designsChanged.length > 0) {
+      const { error } = await supabase.rpc("admin_set_design_seasons", { p_product: product.id, p_seasons: designsChanged });
+      if (error) {
+        console.error("No se pudo guardar la temporada de los diseños.", error);
+        setBusy(false);
+        return setErrorMessage(error.code === "PGRST202" ? "Falta un paso: ejecuta en Supabase el archivo 20270101080000_design_seasons.sql." : "No se pudo guardar la temporada de los diseños. No se perdió nada: inténtalo otra vez.");
       }
     }
     const { error } = Object.keys(changes).length > 0 ? await supabase.rpc("admin_update_product", { p_product: product.id, p_changes: changes }) : { error: null };
@@ -193,6 +207,7 @@ export default function ProductEditor({ product, suppliers, onClose, onSaved, on
             {seasons.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
           </select></label>
         </div>
+        {!season && <DesignSeasons value={designs} photos={Object.fromEntries(designs.map(({ value }) => [value, photos.find((photo) => photo.color === value)?.url]))} hidden={hiddenSeasons} onChange={setDesigns} />}
         <label className="staff-field">¿Sale en la aplicación?<select value={appBlocked ? "no" : "si"} onChange={(event) => setAppBlocked(event.target.value === "no")}>
           <option value="si">Sí, sale en la aplicación</option>
           <option value="no">🚫 No, bloqueado en la aplicación (en la página web sí sale)</option>

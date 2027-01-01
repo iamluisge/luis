@@ -1,4 +1,11 @@
 {
+ "Todo el año": "All year",
+ "Ninguno": "None",
+ "¿Tiene diseños de temporada?": "Any seasonal designs?",
+ "¿Tiene colores de temporada?": "Any seasonal colors?",
+ "Ponle temporada solo a los que la tienen. Al apagarla, se quitan esos de la web y el producto sigue saliendo con los demás.": "Set a season only on the ones that have one. When you turn it off, those are removed from the website and the product keeps showing with the rest.",
+ "Temporada apagada: no sale en la web": "Season off: not on the website",
+ "Apaga una temporada y sus productos dejan de salir en la página web. Si solo son algunos diseños, se quitan esos y el producto sigue saliendo. En la tienda se siguen vendiendo.": "Turn off a season and its products stop showing on the website. If only some designs are seasonal, those are removed and the product keeps showing. They are still sold in the store.",
  "Marcar asistencia": "Mark attendance",
  "El servidor no respondió.": "The server didn't respond.",
  "¡Hola, {0}!": "Hi, {0}!",

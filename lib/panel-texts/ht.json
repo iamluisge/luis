@@ -1,4 +1,11 @@
 {
+ "Todo el año": "Tout ane a",
+ "Ninguno": "Okenn",
+ "¿Tiene diseños de temporada?": "Èske li gen desen pou sezon?",
+ "¿Tiene colores de temporada?": "Èske li gen koulè pou sezon?",
+ "Ponle temporada solo a los que la tienen. Al apagarla, se quitan esos de la web y el producto sigue saliendo con los demás.": "Mete sezon sèlman sou sa ki genyen l yo. Lè ou etenn li, sa yo retire sou sit la epi pwodwi a kontinye parèt ak lòt yo.",
+ "Temporada apagada: no sale en la web": "Sezon etenn: li pa parèt sou sit la",
+ "Apaga una temporada y sus productos dejan de salir en la página web. Si solo son algunos diseños, se quitan esos y el producto sigue saliendo. En la tienda se siguen vendiendo.": "Etenn yon sezon epi pwodwi li yo sispann parèt sou sit la. Si se kèk desen sèlman, se sa yo ki retire epi pwodwi a kontinye parèt. Yo kontinye vann nan boutik la.",
  "Marcar asistencia": "Make prezans",
  "El servidor no respondió.": "Sèvè a pa reponn.",
  "¡Hola, {0}!": "Bonjou, {0}!",

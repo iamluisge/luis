@@ -19,7 +19,7 @@ export const maxDuration = 60;
 type Reserved = { id: string; number: number; units: number; created_at: string; customers: { first_name: string; phone: string | null; profile_id: string | null } };
 type RouteNotice = { id: string; number: number; units: number; public_token: string; phone: string; route_notified_on: string; first_name: string; profile_id: string; place: string | null; delivery_days: number[] };
 type Inactive = { id: string; first_name: string; phone: string; profile_id: string };
-type Alert = { id: string; inventory_variants: { stock: number; inventory_products: { id: string; name: string; is_listed: boolean } }; customers: { id: string; first_name: string; profile_id: string | null } };
+type Alert = { id: string; variant_id: string; inventory_variants: { stock: number; inventory_products: { id: string; name: string; is_listed: boolean } }; customers: { id: string; first_name: string; profile_id: string | null } };
 
 async function isAllowed(request: NextRequest) {
   const token = getAccessToken(request);
@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
     aboutToExpire(client, "reminded_at"),
     client
       .from("stock_alerts")
-      .select("id, inventory_variants!inner(stock, inventory_products!inner(id, name, is_listed)), customers(id, first_name, profile_id)")
+      .select("id, variant_id, inventory_variants!inner(stock, inventory_products!inner(id, name, is_listed)), customers(id, first_name, profile_id)")
       .not("available_at", "is", null)
       .is("emailed_at", null)
       .is("seen_at", null)
@@ -201,9 +201,12 @@ export async function GET(request: NextRequest) {
   }
 
   // Un correo por cliente y producto, aunque hayan vuelto varios colores o tallas.
+  // Un diseño de una temporada apagada no sale en la web: avisarle lo llevaría a algo que no está. Sin 20270101080000_design_seasons.sql no hay ninguno.
+  const { data: off } = await client.from("inventory_variants").select("id").eq("web_off", true).limit(1000);
+  const hiddenDesigns = new Set(off?.map((variant) => variant.id));
   const groups = new Map<string, Alert[]>();
   for (const alert of alerts) {
-    if (!alert.customers.profile_id || !alert.inventory_variants.inventory_products.is_listed) continue;
+    if (!alert.customers.profile_id || !alert.inventory_variants.inventory_products.is_listed || hiddenDesigns.has(alert.variant_id)) continue;
     const key = `${alert.customers.id}:${alert.inventory_variants.inventory_products.id}`;
     groups.set(key, [...groups.get(key) ?? [], alert]);
   }

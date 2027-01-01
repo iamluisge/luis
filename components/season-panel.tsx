@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { seasons, type Season } from "@/lib/seasons";
+import { hasSeason, seasons, type Season, type Seasonal } from "@/lib/seasons";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /** Apaga o enciende en la página web los productos de cada temporada. */
 export default function SeasonPanel({ products, hidden, showing, onShow, onChanged }: {
-  products: { season?: Season | null }[];
+  products: Seasonal[];
   hidden: Season[];
   /** La temporada que se está viendo en la lista. */
   showing: Season | null;
@@ -15,7 +15,7 @@ export default function SeasonPanel({ products, hidden, showing, onShow, onChang
 }) {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const used = seasons.map((season) => ({ ...season, count: products.filter((product) => product.season === season.value).length }))
+  const used = seasons.map((season) => ({ ...season, count: products.filter((product) => hasSeason(product, season.value)).length }))
     .filter((season) => season.count > 0 || hidden.includes(season.value));
   const allHidden = used.length > 0 && used.every((season) => hidden.includes(season.value));
 
@@ -35,9 +35,9 @@ export default function SeasonPanel({ products, hidden, showing, onShow, onChang
   return (
     <details className="season-panel">
       <summary>Artículos de temporada</summary>
-      {used.length === 0 ? <p>Todavía ningún producto tiene temporada. Elígela al registrarlo, o en «Temporada» debajo de cada producto.</p> : (
+      {used.length === 0 ? <p>Todavía ningún producto tiene temporada. Elígela al registrarlo, o en «Temporada» debajo de cada producto. Si son solo algunos diseños, pulsa «Editar».</p> : (
         <>
-          <p>Apaga una temporada y sus productos dejan de salir en la página web. En la tienda se siguen vendiendo.</p>
+          <p>Apaga una temporada y sus productos dejan de salir en la página web. Si solo son algunos diseños, se quitan esos y el producto sigue saliendo. En la tienda se siguen vendiendo.</p>
           <button className="staff-button" type="button" disabled={busy} onClick={() => void change(used.map((season) => season.value), !allHidden)}>{allHidden ? "Mostrar todos en la web" : "Quitar todos de la web"}</button>
           <ul>
             {used.map((season) => {

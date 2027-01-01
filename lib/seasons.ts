@@ -17,3 +17,7 @@ export type Season = (typeof seasons)[number]["value"];
 export function isSeason(value: unknown): value is Season {
   return seasons.some((season) => season.value === value);
 }
+
+export type Seasonal = { season?: Season | null; inventory_variants: { season?: Season | null }[] };
+/** El producto completo es de esa temporada, o tiene algún diseño que lo es. */
+export const hasSeason = (product: Seasonal, season: Season) => product.season === season || product.inventory_variants.some((variant) => variant.season === season);

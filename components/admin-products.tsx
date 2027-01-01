@@ -17,8 +17,9 @@ import { reportBackground } from "@/lib/background-error";
 import { fetchRetry } from "@/lib/fetch-retry";
 import { newId } from "@/lib/new-id";
 import { colorSamples } from "@/lib/colors";
+import DesignSeasons, { designSeasons, type DesignSeason } from "@/components/design-seasons";
 import SeasonPanel from "@/components/season-panel";
-import { isSeason, seasons, type Season } from "@/lib/seasons";
+import { hasSeason, isSeason, seasons, type Season } from "@/lib/seasons";
 import { genders, isGender, type Gender } from "@/lib/store-sections";
 import { colorFolder, productColor } from "@/lib/photo";
 import PhotoWarningDialog from "@/components/photo-warning";
@@ -26,7 +27,7 @@ import { acceptPhotos, isAccepted, photoWarning, type PhotoWarning } from "@/lib
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-type InventoryVariant = { id: string; color: string; design: string; size: string; stock: number };
+type InventoryVariant = { id: string; color: string; design: string; size: string; stock: number; season?: Season | null };
 type ProductPhoto = { color: string; url: string; sort_order: number };
 type WholesaleTier = { min_quantity: number; price: number };
 type InventoryProduct = {
@@ -102,6 +103,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   const [missingPart, setMissingPart] = useState("");
   const [gender, setGender] = useState<Gender | "">("");
   const [season, setSeason] = useState<Season | "">("");
+  const [chosenDesigns, setChosenDesigns] = useState<Record<string, Season | null>>({});
   const [hiddenSeasons, setHiddenSeasons] = useState(() => recall<Season[]>(staff.id, "temporadas") ?? []);
   useEffect(() => keep(staff.id, "temporadas", hiddenSeasons), [hiddenSeasons, staff.id]);
   const [onlySeason, setOnlySeason] = useState<Season | null>(null);
@@ -220,6 +222,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     setAppBlocked(product?.app_blocked ?? false);
     setGender(product?.gender ?? "");
     setSeason(product?.season ?? "");
+    setChosenDesigns({});
     setNotice("");
     setErrorMessage("");
   }
@@ -233,6 +236,18 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     // Sin código es un tropiezo de la conexión: repetirlo deja los mismos precios.
     if (error && !error.code) ({ error } = await save());
     if (error) console.error("No se pudieron guardar los precios del producto.", error);
+    return !error;
+  }
+
+  /** Los diseños que se están registrando, con la temporada que se les eligió. */
+  const newDesigns: DesignSeason[] = designSeasons(variantsOf(options)).map((item) => ({ ...item, season: chosenDesigns[item.value] ?? null }));
+  async function saveDesigns(productId: string) {
+    const chosen = newDesigns.filter((item) => item.season);
+    if (chosen.length === 0) return true;
+    const save = () => supabase!.rpc("admin_set_design_seasons", { p_product: productId, p_seasons: chosen });
+    let { error } = await save();
+    if (error && !error.code) ({ error } = await save());
+    if (error) console.error("No se pudo guardar la temporada de los diseños.", error);
     return !error;
   }
 
@@ -399,6 +414,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
       uploadedPaths.length = 0;
       // Los precios se guardan después: hace falta que el producto ya exista.
       const pricesFailed = priced && !await savePrices(productId);
+      const designsFailed = !season && !await saveDesigns(productId);
       const hasPrice = priced ? !pricesFailed : completing?.retail_price != null;
       openForm(null);
       const webNotice = !showOnWeb
@@ -410,6 +426,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
         : hasPrice ? "Ya sale en la página web." : "Saldrá en la página web cuando le pongas los precios.";
       setNotice(`${completing ? "Producto completado" : "Producto registrado"} correctamente. ${webNotice}${priced && !pricesFailed ? " Los precios de venta quedaron guardados." : ""} Las cantidades se ponen en Mercancía → Registrar compra.`);
       if (isRecord(result) && result.notBlocked) setErrorMessage("El producto se guardó, pero no se pudo bloquear en la aplicación, y por eso no se publicó. Bloquéalo desde la lista y después muéstralo en la web.");
+      if (designsFailed) setErrorMessage("El producto se guardó, pero no la temporada de sus diseños. Ponla desde la lista, en «Editar».");
       if (pricesFailed) setErrorMessage("El producto se guardó, pero sus precios no. Ponlos en Lista de precios.");
       const refreshed = await fetch("/api/inventory/products", {
         headers: { Authorization: `Bearer ${data.session.access_token}` },
@@ -539,7 +556,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
   }
 
   const query = plain(search.trim());
-  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || product.season === onlySeason) && (!onlyBlocked || product.app_blocked) && plain(product.name).includes(query));
+  const visible = inventory.filter((product) => (!onlyIncomplete || product.needs_data) && (!onlyWithoutPrice || !product.retail_price || product.inventory_wholesale_tiers.length === 0) && (!onlySeason || hasSeason(product, onlySeason)) && (!onlyBlocked || product.app_blocked) && plain(product.name).includes(query));
 
   return (
     <div className="inventory-page">
@@ -613,6 +630,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                 <button type="button" aria-pressed={!season} onClick={() => setSeason("")}>No</button>
                 {seasons.map((item) => <button key={item.value} type="button" aria-pressed={season === item.value} onClick={() => setSeason(item.value)}>{item.name}</button>)}
               </div>
+              {!season && <DesignSeasons value={newDesigns} hidden={hiddenSeasons} onChange={(next) => setChosenDesigns(Object.fromEntries(next.map((item) => [item.value, item.season])))} />}
               <p>{!season ? "Sale todo el año." : hiddenSeasons.includes(season) ? "Esa temporada está apagada ahora: saldrá en la web cuando la enciendas." : "Podrás quitarlo de la web junto con toda su temporada."}</p>
             </fieldset>
 
@@ -677,6 +695,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
                           <span>{product.category} · {product.retail_price === null ? "Sin precio" : `Venta ${formatPrice(Number(product.retail_price))}`}</span>
                           <span>{product.cost_price === null ? "Costo pendiente" : `Costo ${formatPrice(Number(product.cost_price))}`}</span>
                           <span>Suplidor: {product.supplier ?? "pendiente"}</span>
+                          {product.inventory_variants.some((variant) => variant.season) && <span>De temporada → {seasons.filter(({ value }) => product.inventory_variants.some((variant) => variant.season === value)).map(({ value, name: seasonName }) => `${seasonName}${hiddenSeasons.includes(value) ? " (apagada)" : ""}: ${[...new Set(product.inventory_variants.filter((variant) => variant.season === value).map((variant) => variant.design || variant.color))].join(", ")}`).join(" · ")}</span>}
                           {product.app_blocked && <span><strong className="staff-pill is-out">🚫 No sale en la aplicación</strong></span>}
                         </div>
                         <span className={product.is_listed ? "inventory-badge is-published" : "inventory-badge"}>{product.is_listed ? "En la web" : product.web_wanted ? (product.retail_price === null ? "Web: falta precio" : seasonOff(product) ? "Oculto: temporada apagada" : "Oculto: 1 mes agotado") : "No sale en la web"}</span>
@@ -723,7 +742,7 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
               </div>
             </div>
           )}
-          {editing && <ProductEditor key={editing.id} product={editing} suppliers={suppliers} onClose={() => setEditing(null)} onSaved={() => edited(editing)} onPhotosSaved={reload} />}
+          {editing && <ProductEditor key={editing.id} product={editing} suppliers={suppliers} hiddenSeasons={hiddenSeasons} onClose={() => setEditing(null)} onSaved={() => edited(editing)} onPhotosSaved={reload} />}
         </div>
       )}
     </div>
