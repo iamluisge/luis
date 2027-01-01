@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
-import { nextPrice } from "@/components/product-prices";
+import { priceTooHigh, nextPrice } from "@/components/product-prices";
 import { orderProblem, profitProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -32,14 +32,6 @@ const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g
 const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(amount);
 
 const byName = (products: PricedProduct[] | undefined) => products ? [...products].sort((first, second) => first.name.localeCompare(second.name, "es", { numeric: true })) : null;
-
-/** Qué tienen mal los precios guardados: suben en vez de bajar, o no dejan ganancia. */
-function savedProblem(product: PricedProduct) {
-  if (product.retail_price === null) return "";
-  const retail = Number(product.retail_price);
-  const values = tiers.map(({ from }) => Number(product.inventory_wholesale_tiers.find((tier) => tier.min_quantity === from)?.price ?? 0));
-  return orderProblem(retail, values).map(({ text }) => text).join(" ") || profitProblem([retail, ...values], Number(product.cost_price));
-}
 
 function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
   const supabase = getSupabaseBrowserClient();
@@ -73,7 +65,7 @@ function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (prod
     setBusy(false);
     if (error) {
       console.error("No se pudieron guardar los precios.", error);
-      return fail("No se pudieron guardar los precios. Inténtalo otra vez.");
+      return fail(error.message === "PRICE_TOO_HIGH" ? priceTooHigh : "No se pudieron guardar los precios. Inténtalo otra vez.");
     }
     setMessage({ text: product.web_wanted && !product.needs_data ? "Precios guardados. Este producto sale en la página web. Si cambió el precio, se les avisará a los clientes que lo tienen pedido." : "Precios guardados. Este producto no sale en la página web.", failed: false });
     onSaved({
@@ -119,7 +111,6 @@ export default function AdminPrices() {
   const [fresh, setFresh] = useState(false);
   const [search, setSearch] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
-  const [onlyWrong, setOnlyWrong] = useState(false);
   const [limit, setLimit] = useState(pageSize);
   const [errorMessage, setErrorMessage] = useState("");
   // Al filtrar "sin precio", el que se acaba de guardar sigue a la vista.
@@ -145,9 +136,6 @@ export default function AdminPrices() {
     }
   }, [staff.id, supabase]);
 
-  // El enlace con ?errores abre solo los que hay que corregir.
-  useEffect(() => { setOnlyWrong(new URLSearchParams(window.location.search).has("errores")); }, []);
-
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
@@ -155,8 +143,7 @@ export default function AdminPrices() {
   if (!isAdmin) return <p>Solo la administración puede cambiar los precios.</p>;
 
   const query = plain(search.trim());
-  const wrong = new Set((products ?? []).filter(savedProblem).map(({ id }) => id));
-  const visible = (products ?? []).filter((product) => plain(product.name).includes(query) && (!onlyMissing || product.retail_price === null || saved.has(product.id)) && (!onlyWrong || wrong.has(product.id) || saved.has(product.id)));
+  const visible = (products ?? []).filter((product) => plain(product.name).includes(query) && (!onlyMissing || product.retail_price === null || saved.has(product.id)));
   const missing = (products ?? []).filter((product) => product.retail_price === null).length;
 
   return (
@@ -166,9 +153,8 @@ export default function AdminPrices() {
       <section className="staff-card">
         <label className="staff-field">Buscar producto<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} /></label>
         <label className="staff-check"><input type="checkbox" checked={onlyMissing} onChange={(event) => { setOnlyMissing(event.target.checked); setSaved(new Set()); setLimit(pageSize); }} />Solo sin precio</label>
-        <label className="staff-check"><input type="checkbox" checked={onlyWrong} onChange={(event) => { setOnlyWrong(event.target.checked); setSaved(new Set()); setLimit(pageSize); }} />Solo los que tienen error en los precios ({wrong.size})</label>
         <p>Los precios 1 a 4 son al por mayor: el precio de cada unidad según cuántas compre el cliente.</p>
-        <p>Las ofertas, liquidaciones y combos se ponen en <Link href="/admin/ofertas">Ofertas</Link>.</p>
+        <p>Las ofertas, liquidaciones y combos se ponen en <Link href="/admin/ofertas">Ofertas</Link>. Si lo que está mal es el costo, corrígelo en <Link href="/admin/productos">Productos</Link>, pulsando «Editar».</p>
         <ul className="staff-price-list" inert={!fresh}>
           {visible.slice(0, limit).map((product) => (
             <PriceRow
@@ -181,7 +167,7 @@ export default function AdminPrices() {
             />
           ))}
         </ul>
-        {products && visible.length === 0 && <p>{products.length === 0 ? "Todavía no hay productos registrados." : onlyWrong && !query ? "Ningún producto tiene error en los precios." : "No hay productos con esa búsqueda."}</p>}
+        {products && visible.length === 0 && <p>{products.length === 0 ? "Todavía no hay productos registrados." : "No hay productos con esa búsqueda."}</p>}
         {visible.length > limit && <button className="staff-button is-light" type="button" onClick={() => setLimit((current) => current + pageSize)}>Ver más</button>}
       </section>
     </>

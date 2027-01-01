@@ -5,7 +5,7 @@ import { departments } from "@/app/data/products";
 import MissingPhotos, { type SavedPhoto } from "@/components/missing-photos";
 import PhotoEditor from "@/components/photo-editor";
 import PhotoRedo from "@/components/photo-redo";
-import ProductPrices, { belowCost, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
+import ProductPrices, { belowCost, priceTooHigh, priceText, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
 import VariantEditor, { type EditableVariant } from "@/components/variant-editor";
 import { seasons, type Season } from "@/lib/seasons";
@@ -37,6 +37,7 @@ type Kind = "color" | "design" | "size";
 const kinds: { kind: Kind; title: string }[] = [{ kind: "color", title: "Colores" }, { kind: "design", title: "Diseños" }, { kind: "size", title: "Tallas" }];
 const problems: Record<string, string> = {
   PRICE_BELOW_COST: belowCost,
+  PRICE_TOO_HIGH: priceTooHigh,
   DUPLICATE_NAME: "Ya hay otro producto con ese nombre. Ponle uno distinto.",
   INVALID_PRICES: "Revisa los precios: mientras más compra el cliente, más barato le sale, y ninguno al por mayor puede ser más alto que el de al detalle.",
   SUPPLIER_REQUIRED: "Ese suplidor ya no está activo. Elige otro.",

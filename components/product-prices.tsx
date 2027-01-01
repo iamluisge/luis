@@ -6,6 +6,8 @@ export const priceTiers = [{ from: 1, label: "1 a 2" }, { from: 3, label: "3 a 5
 export type SalePrices = { retail: string; wholesale: string[] };
 export const belowCost = "Con el 5% de descuento de la factura, el precio más bajo quedaría al costo o por debajo. Sube los precios o revisa el costo.";
 
+export const priceTooHigh = "El precio es demasiado alto para ese costo. Lo más que se permite es subirle un 90% al detalle y un 50% al por mayor. Revisa los dos: uno puede estar mal escrito.";
+
 export const priceText = (value: number | null | undefined) => value == null ? "" : String(Number(value));
 export const savedPrices = (product: { retail_price: number | null; inventory_wholesale_tiers: { min_quantity: number; price: number }[] } | null): SalePrices => ({
   retail: priceText(product?.retail_price),

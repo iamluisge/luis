@@ -8,10 +8,11 @@ import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import SearchPicker from "@/components/search-picker";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
+import { costProblem, overpriceProblem } from "@/lib/price-safety";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Variant = { id: string; color: string; design: string; size: string; stock: number };
-type StockProduct = { id: string; name: string; needs_data: boolean; cost_price: number | null; supplier_id: string | null; supplier: string | null; inventory_variants: Variant[]; photos?: { color: string; url: string }[] };
+type StockProduct = { id: string; name: string; needs_data: boolean; retail_price: number | null; inventory_wholesale_tiers?: { min_quantity: number; price: number }[]; cost_price: number | null; supplier_id: string | null; supplier: string | null; inventory_variants: Variant[]; photos?: { color: string; url: string }[] };
 type Line = { product: StockProduct; cost: string; before: number | null; quantities: Record<string, string> };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -19,6 +20,9 @@ const money = (amount: number) => new Intl.NumberFormat("es-DO", { style: "curre
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santo_Domingo" }).format(new Date());
 const variantName = (variant: Variant) => [variant.color, variant.design, variant.size].filter(Boolean).join(" · ") || "Cantidad";
 const unitsOf = (line: Line) => line.product.inventory_variants.reduce((total, variant) => total + (Number(line.quantities[variant.id]) || 0), 0);
+
+/** Un costo demasiado bajo para lo que se vende está mal escrito. */
+const costProblemOf = (line: Line) => costProblem(Number(line.product.retail_price), Number(line.cost));
 
 /** Lo que costará cada unidad después de la compra; la base de datos hace la misma cuenta. */
 function averageOf(line: Line) {
@@ -152,6 +156,8 @@ export default function AdminPurchase() {
     if (strange.length > 0) return setErrorMessage(`${strange.map((line) => line.product.name).join(", ")} no es de ese suplidor. Quítalo, o cambia el suplidor.`);
     const empty = lines.find((line) => unitsOf(line) === 0);
     if (empty) return setErrorMessage(`Escribe la cantidad comprada de ${empty.product.name}, o quítalo.`);
+    const cheap = lines.find(costProblemOf);
+    if (cheap) return setErrorMessage(`${cheap.product.name}: ${costProblemOf(cheap)}`);
     setErrorMessage("");
     setBusy(true);
     const { data, error } = await supabase.rpc("admin_register_purchase", {
@@ -166,7 +172,7 @@ export default function AdminPurchase() {
     setBusy(false);
     if (error) {
       console.error("No se pudo registrar la compra.", error);
-      return setErrorMessage("No se pudo registrar la compra. Revisa los datos e inténtalo otra vez.");
+      return setErrorMessage(error.message === "COST_TOO_LOW" ? "El costo de uno de los productos es demasiado bajo para el precio al que se vende. Revisa los costos." : "No se pudo registrar la compra. Revisa los datos e inténtalo otra vez.");
     }
     setNotice(`Compra registrada: ${units.toLocaleString("es-DO")} unidades por ${money(total)}. Las existencias ya subieron.`);
     setBelowCost(data as string[]);
@@ -239,6 +245,9 @@ export default function AdminPurchase() {
         {strange.length > 0 && <p className="staff-error" role="alert">{strange.map((line) => line.product.name).join(", ")} no es de ese suplidor. Quítalo, o cambia el suplidor.</p>}
         {lines.map((line) => {
           const average = averageOf(line);
+          const wrongCost = costProblemOf(line);
+          const firstPrice = line.product.inventory_wholesale_tiers?.find((tier) => tier.min_quantity === 1)?.price;
+          const high = !wrongCost && average && overpriceProblem(Number(line.product.retail_price), Number(firstPrice), average.cost);
           return (
           <section className="purchase-item" key={line.product.id} aria-label={line.product.name}>
             <header>{line.product.photos?.[0] && <Image src={line.product.photos[0].url} alt="" width={56} height={56} />}<strong>{line.product.name}</strong><button type="button" aria-label={`Quitar ${line.product.name}`} onClick={() => removeLine(line.product.id)}>Quitar</button></header>
@@ -262,6 +271,8 @@ export default function AdminPurchase() {
                 </label>
               ))}
             </div>
+            {wrongCost && <p className="staff-error repeated-photo" role="alert">⚠️ {wrongCost}</p>}
+            {high && <p className="staff-error repeated-photo">⚠️ {high} Puedes guardar la compra y después corregir los precios en Lista de precios.</p>}
             {average && line.before !== null && (line.before === 0
               ? <p className="purchase-average">No quedaban unidades: el costo pasa a ser <strong>{money(average.cost)}</strong>.</p>
               : <p className="purchase-average">Tenías {line.before.toLocaleString("es-DO")} a {money(average.old)} y compras {unitsOf(line).toLocaleString("es-DO")} a {money(Number(line.cost))}. Costo promedio nuevo: <strong>{money(average.cost)}</strong> por unidad.</p>)}
