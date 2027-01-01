@@ -177,6 +177,23 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
 
   const isReserved = customerCode !== null && loadedFor === customerCode;
 
+  /** La tienda cambió algo de su apartado o de lo que hay: se mira otra vez, sin tocar lo que está guardando en este momento. */
+  const refresh = useCallback(() => {
+    if (!isReserved) return;
+    void enqueue(async () => {
+      if (pendingRef.current > 1) return;
+      try {
+        const server = await reload();
+        if (pendingRef.current > 1) return;
+        showServer(server);
+        // Lo que ya no tiene en el carrito vuelve a mandar el inventario.
+        setAvailable(Object.fromEntries((server?.items ?? []).map((item) => [item.variant_id, item.available])));
+      } catch (error) {
+        console.warn("No se pudo poner al día el carrito.", error);
+      }
+    });
+  }, [enqueue, isReserved, reload, showServer]);
+
   function setQuantity(key: string, quantity: number) {
     const next = { ...cartRef.current };
     const isFirst = quantity > 0 && Object.keys(next).length === 0 && (!customerCode || isReserved);
@@ -257,6 +274,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
     setQuantity,
     setVariant,
     setBenefits,
+    refresh,
     clear: () => showServer(null),
   };
 }

@@ -16,19 +16,25 @@ export async function readAll<Row, Failure>(page: (from: number, to: number) => 
   }
 }
 
-/** Los productos con sus opciones, precios y fotos, más sus etiquetas y su género. Todo a la vez: en fila tardaba el triple. */
-export async function readProducts(client: Client) {
-  const [{ data, error }, { data: marks, error: marksError }, { data: genders, error: gendersError }, { data: seasonal, error: seasonalError }] = await Promise.all([readAll((from, to) => client
-    .from("inventory_products")
-    .select("id, name, description, category, retail_price, is_listed, web_wanted, needs_data, created_at, inventory_variants(id, color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)")
-    .order("created_at", { ascending: false })
-    .order("name")
-    .order("id")
-    .order("sort_order", { foreignTable: "inventory_variant_images", ascending: true })
-    .range(from, to)),
+/** Los productos con sus opciones, precios y fotos, más sus etiquetas y su género. Todo a la vez: en fila tardaba el triple. "only": solo esos. */
+export async function readProducts(client: Client, only?: string[]) {
+  const [{ data, error }, { data: marks, error: marksError }, { data: genders, error: gendersError }, { data: seasonal, error: seasonalError }] = await Promise.all([readAll((from, to) => {
+    const rows = client
+      .from("inventory_products")
+      .select("id, name, description, category, retail_price, is_listed, web_wanted, needs_data, created_at, inventory_variants(id, color, design, size, stock), inventory_wholesale_tiers(min_quantity, price), inventory_variant_images(color, storage_path, sort_order)");
+    return (only ? rows.in("id", only) : rows)
+      .order("created_at", { ascending: false })
+      .order("name")
+      .order("id")
+      .order("sort_order", { foreignTable: "inventory_variant_images", ascending: true })
+      .range(from, to);
+  }),
   client.rpc("product_marks"),
   client.rpc("product_genders"),
-  readAll((from, to) => client.from("inventory_variants").select("id, season, web_off").not("season", "is", null).order("id").range(from, to).returns<{ id: string; season: Season; web_off: boolean }[]>())]);
+  readAll((from, to) => {
+    const rows = client.from("inventory_variants").select("id, season, web_off").not("season", "is", null);
+    return (only ? rows.in("product_id", only) : rows).order("id").range(from, to).returns<{ id: string; season: Season; web_off: boolean }[]>();
+  })]);
   // Sin estas marcas la tienda funciona igual, solo que sin "Nuevo", "Reservado" ni ofertas.
   if (marksError) console.error("No se pudo saber qué productos son nuevos, están reservados o en oferta.", marksError);
   // Sin el género la tienda usa el de la categoría (Ropa de mujer, Ropa de hombre…).
@@ -63,10 +69,10 @@ function withoutSeasonsOff<Product extends Shown>(product: Product): Product {
 }
 
 /** Lo que ve cualquiera en la tienda. Null si no se pudo cargar. "complete": con todas sus ofertas y etiquetas; si faltan, no se guarda copia. */
-export async function publicCatalog() {
+export async function publicCatalog(only?: string[]) {
   const client = getSupabaseClient();
   if (!client) return null;
-  const { products, error, marks, genders, offers, complete } = await readProducts(client);
+  const { products, error, marks, genders, offers, complete } = await readProducts(client, only);
   if (error) {
     if (error.code === "PGRST205") {
       console.warn("El catálogo dinámico no está disponible; se mostrarán los productos de ejemplo.", error);

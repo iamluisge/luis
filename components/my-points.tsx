@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { reportBackground } from "@/lib/background-error";
 import { pointsMoveNames, type PointsMove } from "@/lib/benefits";
 import type { Translate } from "@/lib/i18n";
+import { useMineChanged } from "@/lib/live-store";
 import { money, shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /** Los puntos del cliente, en Mi cuenta. */
 export default function MyPoints({ t }: { t: Translate }) {
   const [points, setPoints] = useState<{ balance: number; minimum: number; movements: PointsMove[] } | null>(null);
-  useEffect(() => {
+  const load = useCallback(() => {
     void getSupabaseBrowserClient()!.rpc("my_points").then(({ data, error }) => {
       if (error) reportBackground("No se pudieron cargar los puntos.", error);
       else setPoints(data as typeof points);
     });
   }, []);
+  useEffect(load, [load]);
+  useMineChanged(load);
   if (!points) return null;
   const count = (amount: number) => amount.toLocaleString("en-US");
   const missing = points.minimum - points.balance;

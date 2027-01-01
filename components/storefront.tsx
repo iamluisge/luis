@@ -42,6 +42,7 @@ import { compressPhoto } from "@/lib/photo";
 import { daysSince, pesos, reminderDays, reservedUntil } from "@/lib/orders";
 import { longDay } from "@/lib/calendar";
 import { productLimit } from "@/lib/limits";
+import { mergeProducts, mineChanged, sharedMoment, useLiveAccount, useLiveStore, useMineChanged } from "@/lib/live-store";
 import { offerNames, type Promotion, type WholesaleOffers } from "@/lib/offers";
 import { useCart } from "@/lib/use-cart";
 import { askOrderNotices } from "@/lib/ask-notices";
@@ -273,7 +274,7 @@ export default function Storefront() {
   const [wholesaleOffers, setWholesaleOffers] = useState<WholesaleOffers>(noOffers);
   // Los productos de ejemplo no se pueden pedir: solo salen mientras no haya ninguno real publicado.
   const catalog = publishedProducts === null ? noProducts : publishedProducts.length > 0 ? publishedProducts : products;
-  const { cart, reserved, loaded: cartLoaded, firstAdds, soldOut, reduced, removeSoldOut, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, clear: clearCart } = useCart({
+  const { cart, reserved, loaded: cartLoaded, firstAdds, soldOut, reduced, removeSoldOut, available, errorCode: cartError, saving: savingCart, setQuantity, setVariant, setBenefits, refresh: refreshCart, clear: clearCart } = useCart({
     customerCode,
     signedIn,
     ready: publishedProducts !== null,
@@ -302,109 +303,129 @@ export default function Storefront() {
   } : product), [available, pricedCatalog]);
   const quickViewProduct = quickViewOpened && (availableProducts.find((product) => product.id === quickViewOpened.id) ?? quickViewOpened);
 
+  /** Lee los productos que manda el sistema. Null si no se pudo; "age": los segundos que tiene esa copia. */
+  const fetchProducts = useCallback(async (query: string) => {
+    const response = await fetch(`/api/store-catalog${query}`, query.startsWith("?ahora") ? { cache: "no-store" } : undefined);
+    const result: unknown = await response.json();
+    if (!response.ok || !isRecord(result) || !Array.isArray(result.products)) {
+      console.warn("No se pudieron cargar los productos publicados.", result);
+      return null;
+    }
+    const validCategories = new Set<string>(categories);
+    const dynamicProducts = result.products.flatMap((item): Product[] => {
+      if (
+        !isRecord(item) ||
+        typeof item.id !== "string" ||
+        typeof item.name !== "string" ||
+        typeof item.description !== "string" ||
+        typeof item.category !== "string" ||
+        !validCategories.has(item.category) ||
+        typeof item.price !== "number" ||
+        !Number.isFinite(item.price) ||
+        item.price <= 0
+      ) return [];
+
+      const variants = Array.isArray(item.variants)
+        ? item.variants.flatMap((variant) => {
+            if (
+              !isRecord(variant) ||
+              typeof variant.color !== "string" ||
+              typeof variant.design !== "string" ||
+              typeof variant.size !== "string" ||
+              typeof variant.stock !== "number" ||
+              !Number.isSafeInteger(variant.stock) ||
+              variant.stock < 0
+            ) return [];
+            return [{
+              id: typeof variant.id === "string" ? variant.id : undefined,
+              color: variant.color,
+              design: variant.design,
+              size: variant.size,
+              stock: variant.stock,
+              reserved: variant.reserved === true,
+            }];
+          })
+        : [];
+      const photos: ProductPhoto[] = Array.isArray(item.photos)
+        ? item.photos.flatMap((photo): ProductPhoto[] => {
+            if (
+              !isRecord(photo) ||
+              typeof photo.color !== "string" ||
+              typeof photo.url !== "string" ||
+              !photo.url.startsWith("https://") ||
+              typeof photo.sort_order !== "number" ||
+              !Number.isSafeInteger(photo.sort_order)
+            ) return [];
+            return [{
+              color: photo.color,
+              url: photo.url,
+              sort_order: photo.sort_order,
+              swatch: typeof photo.swatch === "string" && /^#[0-9a-f]{6}$/.test(photo.swatch) ? photo.swatch : undefined,
+            }];
+          })
+        : [];
+      return [{
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        category: item.category as Category,
+        gender: isGender(item.gender) ? item.gender : undefined,
+        price: item.price,
+        offerPrice: typeof item.offerPrice === "number" ? item.offerPrice : undefined,
+        emoji: "📦",
+        color: "sand",
+        offerKind: item.offerKind === "clearance" ? "clearance" : "offer",
+        offerEndsAt: typeof item.offerEndsAt === "string" ? item.offerEndsAt : undefined,
+        badges: [
+          typeof item.offerPrice === "number" && offerNames[item.offerKind === "clearance" ? "clearance" : "offer"],
+          item.isLow === true && "Pocas unidades",
+          item.isHot === true && "Más vendido",
+          item.isFast === true && "Se vende rápido",
+          item.isTrending === true && "En tendencia",
+          item.isNew === true && "Nuevo",
+        ].filter((badge) => badge !== false),
+        variants,
+        photos,
+        cover: typeof item.cover === "string" ? item.cover : undefined,
+      }];
+    });
+    return { products: dynamicProducts, age: Number(response.headers.get("age") ?? 0) };
+  }, []);
+
   useEffect(() => {
     let active = true;
-    /** "fresh": recién sacada de la base de datos. Si no, la última copia, que llega al instante. Devuelve si hace falta pedir la de ahora. */
-    async function loadPublishedProducts(fresh: boolean) {
-      try {
-        const response = await (fresh ? fetch(`/api/store-catalog?ahora=${Date.now()}`, { cache: "no-store" }) : fetch("/api/store-catalog"));
-        const result: unknown = await response.json();
-        if (!response.ok || !isRecord(result) || !Array.isArray(result.products)) {
-          console.warn("No se pudieron cargar los productos publicados.", result);
-          if (active && fresh) setPublishedProducts((current) => current ?? []);
-          return true;
-        }
-        const validCategories = new Set<string>(categories);
-        const dynamicProducts = result.products.flatMap((item): Product[] => {
-          if (
-            !isRecord(item) ||
-            typeof item.id !== "string" ||
-            typeof item.name !== "string" ||
-            typeof item.description !== "string" ||
-            typeof item.category !== "string" ||
-            !validCategories.has(item.category) ||
-            typeof item.price !== "number" ||
-            !Number.isFinite(item.price) ||
-            item.price <= 0
-          ) return [];
-
-          const variants = Array.isArray(item.variants)
-            ? item.variants.flatMap((variant) => {
-                if (
-                  !isRecord(variant) ||
-                  typeof variant.color !== "string" ||
-                  typeof variant.design !== "string" ||
-                  typeof variant.size !== "string" ||
-                  typeof variant.stock !== "number" ||
-                  !Number.isSafeInteger(variant.stock) ||
-                  variant.stock < 0
-                ) return [];
-                return [{
-                  id: typeof variant.id === "string" ? variant.id : undefined,
-                  color: variant.color,
-                  design: variant.design,
-                  size: variant.size,
-                  stock: variant.stock,
-                  reserved: variant.reserved === true,
-                }];
-              })
-            : [];
-          const photos: ProductPhoto[] = Array.isArray(item.photos)
-            ? item.photos.flatMap((photo): ProductPhoto[] => {
-                if (
-                  !isRecord(photo) ||
-                  typeof photo.color !== "string" ||
-                  typeof photo.url !== "string" ||
-                  !photo.url.startsWith("https://") ||
-                  typeof photo.sort_order !== "number" ||
-                  !Number.isSafeInteger(photo.sort_order)
-                ) return [];
-                return [{
-                  color: photo.color,
-                  url: photo.url,
-                  sort_order: photo.sort_order,
-                  swatch: typeof photo.swatch === "string" && /^#[0-9a-f]{6}$/.test(photo.swatch) ? photo.swatch : undefined,
-                }];
-              })
-            : [];
-          return [{
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            category: item.category as Category,
-            gender: isGender(item.gender) ? item.gender : undefined,
-            price: item.price,
-            offerPrice: typeof item.offerPrice === "number" ? item.offerPrice : undefined,
-            emoji: "📦",
-            color: "sand",
-            offerKind: item.offerKind === "clearance" ? "clearance" : "offer",
-            offerEndsAt: typeof item.offerEndsAt === "string" ? item.offerEndsAt : undefined,
-            badges: [
-              typeof item.offerPrice === "number" && offerNames[item.offerKind === "clearance" ? "clearance" : "offer"],
-              item.isLow === true && "Pocas unidades",
-              item.isHot === true && "Más vendido",
-              item.isFast === true && "Se vende rápido",
-              item.isTrending === true && "En tendencia",
-              item.isNew === true && "Nuevo",
-            ].filter((badge) => badge !== false),
-            variants,
-            photos,
-            cover: typeof item.cover === "string" ? item.cover : undefined,
-          }];
-        });
-        if (active) setPublishedProducts((current) => sameProducts(current, dynamicProducts));
-        return Number(response.headers.get("age") ?? 0) > 20 || dynamicProducts.length === 0;
-      } catch (error) {
-        console.error("Falló la carga de los productos publicados.", error);
-        if (active && fresh) setPublishedProducts((current) => current ?? []);
-        return true;
-      }
+    /** "query": vacío, la última copia, que llega al instante. Devuelve si hace falta pedir la de ahora. */
+    async function loadPublishedProducts(query: string) {
+      const received = await fetchProducts(query).catch((error: unknown) => { console.error("Falló la carga de los productos publicados.", error); return null; });
+      if (active && received) setPublishedProducts((current) => sameProducts(current, received.products));
+      else if (active && query) setPublishedProducts((current) => current ?? []);
+      return !received || received.age > 5 || received.products.length === 0;
     }
 
-    if (catalogVersion > 0) void loadPublishedProducts(true);
-    else void loadPublishedProducts(false).then((old) => { if (old && active) void loadPublishedProducts(true); });
+    if (catalogVersion > 0) void loadPublishedProducts(`?ahora=${Date.now()}`);
+    else void loadPublishedProducts("").then((old) => { if (old && active) void loadPublishedProducts(`?v=${sharedMoment()}`); });
     return () => { active = false; };
-  }, [catalogVersion]);
+  }, [catalogVersion, fetchProducts]);
+
+  // Cada cambio de la tienda se ve al momento, sin recargar y sin perder lo que el cliente está haciendo.
+  const [liveVersion, setLiveVersion] = useState(0);
+  useLiveStore(async ({ ids, version }) => {
+    const received = await fetchProducts(`?v=${version}${ids ? `&solo=${ids.toSorted().join()}` : ""}`);
+    if (!received) return false;
+    setPublishedProducts((current) => {
+      if (!current || !ids) return sameProducts(current, received.products);
+      // La portada se elige mirando toda la tienda: se queda la que tenía mientras siga existiendo.
+      const fresh = received.products.map((product) => {
+        const cover = current.find((old) => old.id === product.id)?.cover;
+        return cover && product.photos?.some((photo) => photo.color === cover) ? { ...product, cover } : product;
+      });
+      return sameProducts(current, mergeProducts(current, ids, fresh));
+    });
+    setLiveVersion((live) => live + 1);
+    refreshCart();
+    return true;
+  }, publishedProducts !== null);
+  useMineChanged(() => { refreshCart(); setLiveVersion((live) => live + 1); });
 
   // Los combos de hoy. Sin ellos la tienda funciona igual.
   useEffect(() => {
@@ -416,11 +437,12 @@ export default function Storefront() {
       else if (active) setPromotions(data as Promotion[]);
     });
     return () => { active = false; };
-  }, [catalogVersion]);
+  }, [catalogVersion, liveVersion]);
 
   // Los productos en el idioma elegido. Mientras llegan, o si fallan, se ven en español.
+  const writtenTexts = useMemo(() => language === "es" ? "" : (publishedProducts ?? []).map((product) => `${product.name}|${product.description}`).join(), [language, publishedProducts]);
   useEffect(() => {
-    if (language === "es" || !publishedProducts?.length) return;
+    if (!writtenTexts) return;
     let active = true;
     void fetch(`/api/product-translations?lang=${language}`).then(async (response) => {
       const result: unknown = await response.json();
@@ -428,7 +450,7 @@ export default function Storefront() {
       if (active) setProductTexts({ language, texts: result.translations as Record<string, string> });
     }).catch((error) => console.warn("No se pudieron traducir los productos.", error));
     return () => { active = false; };
-  }, [language, publishedProducts]);
+  }, [language, writtenTexts]);
 
   // Los correos enlazan directo a un producto con ?producto=.
   useEffect(() => {
@@ -535,7 +557,8 @@ export default function Storefront() {
   });
   const itemCount = cartLines.reduce((total, line) => total + line.quantity, 0);
   const unitsInCart = (productId: string) => cartLines.reduce((total, line) => total + (line.product.id === productId ? line.quantity : 0), 0);
-  const { customer, customerCode: accountCode, signedIn: hasSession, loading: pricesLoading, failed: pricesFailed, unitPrice } = useCustomerPrices(itemCount + (quickViewProduct ? quickViewQuantity : 0), catalogVersion);
+  const { customer, customerCode: accountCode, signedIn: hasSession, userId, loading: pricesLoading, failed: pricesFailed, unitPrice } = useCustomerPrices(itemCount + (quickViewProduct ? quickViewQuantity : 0), catalogVersion + liveVersion);
+  useLiveAccount(userId);
   useEffect(() => {
     setCustomerCode(accountCode);
     setSignedIn(hasSession);
@@ -569,10 +592,12 @@ export default function Storefront() {
     const timer = window.setInterval(back, 30_000);
     document.addEventListener("visibilitychange", back);
     window.addEventListener("pageshow", back);
+    window.addEventListener(mineChanged, back);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("pageshow", back);
+      window.removeEventListener(mineChanged, back);
     };
   }, [accountCode, closeStore, codeCancelled]);
   const loadStockAlerts = useCallback(async () => {

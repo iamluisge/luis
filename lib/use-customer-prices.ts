@@ -62,6 +62,7 @@ export function useCustomerPrices(units: number, version: number) {
     // No cambia mientras se recargan los precios.
     customerCode: userId && account?.userId === userId ? account.code : null,
     signedIn: Boolean(userId),
+    userId: userId ?? null,
     loading: key !== "" && current === null,
     failed: current !== null && current.data === null,
     unitPrice,

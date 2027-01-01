@@ -4630,9 +4630,13 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .is-in .my-orders > ul > li small { font-size: 14px; }
 .is-in .my-orders .order-state { padding: 7px 12px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid color-mix(in srgb, var(--state) 55%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--state) 20%, #0b0b0c); color: color-mix(in srgb, var(--state) 80%, #fff); font-size: 13px; font-weight: 700; }
 .is-in .order-state::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--state); box-shadow: 0 0 9px var(--state); }
-.account-drawer.is-in .my-orders > ul > li:is(.is-reserved, .is-payment_review, .is-confirmed, .is-collecting, .is-preparing) { --state: #ffb84d; }
-.account-drawer.is-in .my-orders > ul > li:is(.is-packed, .is-shipped) { --state: #5cb3ff; }
-.account-drawer.is-in .my-orders > ul > li:is(.is-received, .is-delivered) { --state: #3ddc84; }
+/* Un color por estado: morado entregado, azul confirmado, amarillo en preparación, verde empacado, turquesa enviado, naranja esperando el pago, rojo cancelado y gris eliminado o anulado. */
+.account-drawer.is-in .my-orders > ul > li:is(.is-reserved, .is-payment_review) { --state: #ff9a3d; }
+.account-drawer.is-in .my-orders > ul > li.is-confirmed { --state: #4d9dff; }
+.account-drawer.is-in .my-orders > ul > li:is(.is-collecting, .is-preparing) { --state: #ffe03d; }
+.account-drawer.is-in .my-orders > ul > li.is-packed { --state: #35e07f; }
+.account-drawer.is-in .my-orders > ul > li.is-shipped { --state: #2fe3ec; }
+.account-drawer.is-in .my-orders > ul > li:is(.is-received, .is-delivered) { --state: #b794ff; }
 .account-drawer.is-in .my-orders > ul > li:is(.is-payment_rejected, .is-cancelled) { --state: #ff5a72; }
 .is-in .my-returns { padding-top: 22px; border-color: #ffffff29; }
 .is-in .my-reviews li { border-color: #ffffff29; background: linear-gradient(145deg, #ffffff24, #ffffff0d); color: #fff; }

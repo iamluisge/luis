@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { catalogOrderText, type CatalogItem, type CatalogOption } from "@/lib/customer-catalog";
+import { mergeProducts, sharedMoment, useLiveStore, type StoreChange } from "@/lib/live-store";
 import { productLimit } from "@/lib/limits";
 import { pesos } from "@/lib/orders";
 import { savePhotos } from "@/lib/save-photos";
@@ -117,22 +118,32 @@ export default function CustomerCatalog() {
     try { window.localStorage.setItem(chosenKey, JSON.stringify(next)); } catch { /* Sin espacio o en privado: vale mientras la página esté abierta. */ }
   }, []);
 
-  const load = useCallback(async () => {
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  /** "change": lo que avisó la base de datos que cambió. Devuelve si se pudo. */
+  const load = useCallback(async (change?: StoreChange) => {
+    const shown = itemsRef.current;
+    const asked = shown && change?.ids;
     try {
-      const response = await fetch("/api/customer-catalog", { signal: AbortSignal.timeout(25_000) });
+      const response = await fetch(`/api/customer-catalog${change ? `?v=${change.version}${asked ? `&solo=${asked.toSorted().join()}` : ""}` : ""}`, { signal: AbortSignal.timeout(25_000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { items: fresh } = await response.json() as { items: CatalogItem[] };
+      const { items: received } = await response.json() as { items: CatalogItem[] };
+      const fresh = asked ? mergeProducts(itemsRef.current ?? [], asked, received) : received;
       const kept = fitting(fresh, chosenRef.current);
       const before = Object.values(chosenRef.current).reduce((sum, quantity) => sum + quantity, 0);
       if (Object.values(kept).reduce((sum, quantity) => sum + quantity, 0) < before) setNotice("Algo de lo que elegiste ya se agotó y lo quitamos de tu lista.");
       save(kept);
       setItems(fresh);
       setFailed(false);
+      return true;
     } catch (error) {
       console.warn("No se pudo cargar el catálogo.", error);
-      setFailed(true);
+      // Si ya lo está viendo, se queda como está y se intenta otra vez.
+      if (!change) setFailed(true);
+      return false;
     }
   }, [save]);
+  useLiveStore(load, items !== null);
 
   useEffect(() => {
     try {
@@ -154,7 +165,7 @@ export default function CustomerCatalog() {
       save({});
     };
     // Al volver de WhatsApp o de otro día, se enseña lo que hay ahora.
-    const back = () => { if (document.visibilityState === "visible") void load(); };
+    const back = () => { if (document.visibilityState === "visible") void load({ ids: null, version: sharedMoment() }); };
     const closed = () => setOpen(null);
     document.addEventListener("visibilitychange", back);
     document.addEventListener("visibilitychange", leaves);

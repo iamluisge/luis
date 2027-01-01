@@ -9,6 +9,7 @@ import ReturnForm from "@/components/return-form";
 import { reportBackground } from "@/lib/background-error";
 import { longDay } from "@/lib/calendar";
 import type { Translate } from "@/lib/i18n";
+import { useMineChanged } from "@/lib/live-store";
 import { dueOf, invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
 import UsedPayment from "@/components/used-payment";
 import { uploadNewVoucher, usedVoucher } from "@/lib/payments";
@@ -75,6 +76,7 @@ function useMyOrders(visible = true) {
   useEffect(() => {
     if (visible) void load();
   }, [load, visible]);
+  useMineChanged(load, visible);
   return { orders, failed, load };
 }
 
@@ -141,13 +143,14 @@ export default function MyOrders({ t }: { t: Translate }) {
   const { orders: placed, failed, load } = useMyOrders();
   // Los apartados que se eliminaron también salen, para que sepa qué pasó con ellos.
   const [removed, setRemoved] = useState<MyOrder[]>([]);
-  useEffect(() => {
+  const loadRemoved = useCallback(() => {
     void getSupabaseBrowserClient()!.rpc("my_removed_orders").then(({ data, error }) => {
       if (!error) setRemoved(data as MyOrder[]);
       // PGRST202: falta instalar 20270101070000_cancelled_order_notice.sql.
       else if (error.code !== "PGRST202") reportBackground("No se pudieron cargar los apartados eliminados.", error);
     });
   }, []);
+  useEffect(loadRemoved, [loadRemoved]);
   const orders = placed && [...placed, ...removed].sort((a, b) => b.number - a.number);
   const [extras, setExtras] = useState<Extras | null>(null);
   const [returning, setReturning] = useState(false);
@@ -159,12 +162,14 @@ export default function MyOrders({ t }: { t: Translate }) {
   }, []);
   useEffect(() => { void loadExtras(); }, [loadExtras]);
   const [credit, setCredit] = useState(0);
-  useEffect(() => {
+  const loadCredit = useCallback(() => {
     void getSupabaseBrowserClient()!.rpc("my_credit").then(({ data, error }) => {
       if (error) reportBackground("No se pudo cargar el saldo a favor.", error);
       else setCredit(Number(data));
     });
   }, []);
+  useEffect(loadCredit, [loadCredit]);
+  useMineChanged(() => { loadRemoved(); loadCredit(); void loadExtras(); });
   const [all, setAll] = useState(false);
   // Lo que está en camino o espera un pago sale siempre, aunque no sea de los últimos.
   const shown = (orders ?? []).filter((order, index) => all || index < firstOrders || onTheWay.includes(order.status) || canResend(order));

@@ -5,6 +5,7 @@ import { reactivationDeposit } from "@/components/code-cancelled";
 import DangerSign from "@/components/danger-sign";
 import { reportBackground } from "@/lib/background-error";
 import type { Translate } from "@/lib/i18n";
+import { mineChanged } from "@/lib/live-store";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Cancelled = { numbers: number[]; total: number };
@@ -25,7 +26,8 @@ export default function CancelledOrder({ hidden, t }: { hidden: boolean; t: Tran
     back();
     const timer = window.setInterval(back, 60_000);
     document.addEventListener("visibilitychange", back);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
+    window.addEventListener(mineChanged, back);
+    return () => { window.clearInterval(timer); window.removeEventListener(mineChanged, back); document.removeEventListener("visibilitychange", back); };
   }, []);
 
   async function close(numbers: number[]) {
