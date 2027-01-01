@@ -4,12 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ItemPhoto from "@/components/item-photo";
+import ReceiptChange from "@/components/receipt-change";
 import Thumb from "@/components/thumb";
 import { reportBackground } from "@/lib/background-error";
 import { changeText, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-
-const storePhone = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
 
 /** La pre-factura que el cliente abre desde WhatsApp o su correo; al entregarse, su factura. */
 export default function OrderReceipt({ token }: { token: string }) {
@@ -105,8 +104,8 @@ export default function OrderReceipt({ token }: { token: string }) {
       {(canConfirm || asksPlace) && (
         <section className="receipt-confirm">
           {canConfirm
-            ? <><strong>¿Todo está en orden?</strong><p>Revisa los artículos, las cantidades y el total. Si todo está bien, confirma para darle salida a tu pedido.</p><button className="staff-button" type="button" disabled={busy} onClick={() => void confirm(receipt)}>{busy ? "Un momento…" : "Todo está bien: confirmar mi pedido"}</button>{storePhone && <a className="staff-button is-light" href={`https://wa.me/${storePhone}?text=${encodeURIComponent(`Hola, quiero agregar o cambiar algo en mi apartado N.º ${receipt.number} antes de confirmarlo.`)}`} target="_blank" rel="noreferrer">Quiero agregar o cambiar algo</a>}<small>Si te falta algo o algo no está bien, no confirmes todavía: escríbenos y te enviamos la cuenta otra vez.</small></>
-            : <>{receipt.status === "confirmed" && <strong role="status">✓ ¡Gracias! Tu pedido está confirmado.</strong>}<p>{receipt.located ? "Ya tenemos tu ubicación. Envía otra solo si vas a recibirlo en otro lugar." : "Ahora envíanos la ubicación donde lo vas a recibir, para que el delivery llegue más rápido."}</p><Link className={`staff-button${receipt.located ? " is-light" : ""}`} href={`/ubicacion/${token}`}>{receipt.located ? "Cambiar mi ubicación" : "Enviar mi ubicación"}</Link></>}
+            ? <><strong>¿Todo está en orden?</strong><p>Revisa los artículos, las cantidades y el total. Si todo está bien, confirma para darle salida a tu pedido.</p><button className="receipt-go" type="button" disabled={busy} onClick={() => void confirm(receipt)}><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" /></svg></i><span>{busy ? "Un momento…" : "Confirmar mi pedido"}<small>Todo está bien</small></span></button><ReceiptChange number={receipt.number} /><small>Si te falta algo o algo no está bien, no confirmes todavía: escríbenos y te enviamos la cuenta otra vez.</small></>
+            : <>{receipt.status === "confirmed" && <strong role="status">✓ ¡Gracias! Tu pedido está confirmado.</strong>}<p>{receipt.located ? "Ya tenemos tu ubicación. Envía otra solo si vas a recibirlo en otro lugar." : "Ahora envíanos la ubicación donde lo vas a recibir, para que el delivery llegue más rápido."}</p><Link className={`receipt-go${receipt.located ? " is-quiet" : ""}`} href={`/ubicacion/${token}`}><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.3a7 7 0 1 0-14 0C5 14.8 12 21 12 21Z" /><circle cx="12" cy="9.7" r="2.4" /></svg></i><span>{receipt.located ? "Cambiar mi ubicación" : "Enviar mi ubicación"}</span></Link></>}
           {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
         </section>
       )}

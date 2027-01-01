@@ -7,8 +7,8 @@ import { productLimit } from "@/lib/limits";
 import { pesos } from "@/lib/orders";
 import { savePhotos } from "@/lib/save-photos";
 import { wholesaleMinimum } from "@/lib/store-rules";
+import { whatsappLinks } from "@/lib/whatsapp-links";
 
-const storePhone = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
 const chosenKey = "winkel-catalogo-elegidos";
 /** Lo último que mandó, por si al final no salió. */
 const sentKey = "winkel-catalogo-enviado";
@@ -34,15 +34,11 @@ function fitting(items: CatalogItem[], chosen: Chosen) {
   return kept;
 }
 
-/** Para mandar el pedido. wa.me abre siempre el WhatsApp normal: a WhatsApp Business hay que llamarlo aparte, y cada teléfono lo hace a su manera. */
+/** Para mandar el pedido, por el WhatsApp que tenga. */
 function SendOrder({ text, onSend }: { text: string; onSend: () => void }) {
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
-  const query = `phone=${storePhone}&text=${encodeURIComponent(text)}`;
-  const normal = `https://wa.me/${storePhone}?text=${encodeURIComponent(text)}`;
-  const isAndroid = /android/i.test(navigator.userAgent);
-  const isApple = /iphone|ipad|ipod/i.test(navigator.userAgent) || /macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  if (!isAndroid && !isApple) return <a className="cat-send" href={normal} target="_blank" rel="noreferrer" onClick={onSend}>Enviar mi pedido por WhatsApp</a>;
-  const business = isApple ? `whatsapp-smb://send?${query}` : `intent://send?${query}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${encodeURIComponent(normal)};end`;
+  const { normal, business } = whatsappLinks(text);
+  if (!business) return <a className="cat-send" href={normal} target="_blank" rel="noreferrer" onClick={onSend}>Enviar mi pedido por WhatsApp</a>;
   const copy = () => navigator.clipboard.writeText(text).then(() => { setCopied("done"); onSend(); }, (error: unknown) => { console.warn("No se pudo copiar el pedido.", error); setCopied("failed"); });
   return (
     <div className="cat-ways">

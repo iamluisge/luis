@@ -1562,11 +1562,30 @@ body:has(.spot) { background: #07070f; }
 .bill-totals .is-due dd { flex: none; }
 .receipt.is-bill .bill-note { padding: 9px 11px; border: 1.5px solid #000; font-size: 13.5px; }
 @media print { .receipt.is-bill { width: 100%; margin: 0; padding: 0; box-shadow: none; } }
-.receipt-confirm { margin: 18px 0 0; padding: 16px; border-radius: 12px; background: #edf7f0; }
-.receipt .receipt-confirm p { margin: 6px 0 12px; }
-.receipt .receipt-confirm small { margin-top: 10px; }
-.receipt-confirm .staff-button { width: 100%; justify-content: center; text-align: center; }
-.receipt-confirm .staff-button + .staff-button { margin-top: 10px; }
+.receipt-confirm { margin-top: 22px; padding: 24px 18px; border: 1px solid #ff3bdb66; border-radius: 28px; background: radial-gradient(90% 90% at 0 0, #b30092b3, transparent 62%), radial-gradient(90% 90% at 100% 100%, #0089a8b3, transparent 62%), #0a0814; box-shadow: 0 26px 50px -26px #1a0b3a; color: #fff; }
+.receipt-confirm > strong { display: block; font-size: 23px; line-height: 1.2; }
+.receipt .receipt-confirm p { margin: 8px 0 18px; color: #e9e4f5; }
+.receipt .receipt-confirm > small { margin-top: 16px; color: #cfc8e0; font-size: 13.5px; }
+.receipt .receipt-confirm .staff-error { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: #fff; color: #a30d22; }
+.receipt-go { position: relative; width: 100%; min-height: 74px; padding: 12px 18px 12px 14px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 0; border-radius: 22px; background: linear-gradient(110deg, #12e6ff, #a9b4ff 52%, #ff6be3); box-shadow: inset 0 1px 0 #ffffff99, 0 0 34px #ff3bdb80, 0 0 16px #12e6ff80; color: #07070b; cursor: pointer; font: inherit; font-size: 19px; font-weight: 800; line-height: 1.2; text-align: left; text-decoration: none; transition: transform .15s, filter .15s; }
+.receipt-go::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(100deg, transparent, #ffffffb3, transparent); transform: translateX(-130%); animation: receipt-shine 3.2s ease-in-out infinite; }
+@keyframes receipt-shine { 55%, 100% { transform: translateX(300%); } }
+.receipt-go > * { position: relative; z-index: 1; }
+.receipt-go:active { transform: scale(.98); }
+.receipt-go:disabled { filter: saturate(.5); cursor: wait; }
+.receipt-go:focus-visible, .receipt-apps a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.receipt-go i { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 15px; background: #07070b; color: #12e6ff; }
+.receipt-go svg, .receipt-apps svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.receipt .receipt-go small { color: #07070b; font-size: 14px; font-weight: 600; }
+.receipt-go.is-quiet { min-height: 64px; border: 1.5px solid #12e6ff; background: #12e6ff1a; box-shadow: 0 0 22px -6px #12e6ff; color: #fff; font-size: 17px; font-weight: 700; }
+.receipt-go.is-quiet::after { content: none; }
+.receipt-go.is-quiet i { width: 40px; height: 40px; border-radius: 13px; background: #12e6ff; color: #07070b; }
+.receipt-go + .receipt-go { margin-top: 12px; }
+.receipt-apps { margin-top: 12px; padding: 16px 14px 14px; display: grid; gap: 10px; border-radius: 22px; background: #ffffff14; }
+.receipt-apps strong { font-size: 17px; text-align: center; }
+.receipt-apps a { min-height: 58px; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 18px; background: #25d366; box-shadow: 0 0 24px -6px #25d366; color: #07070b; font-size: 17px; font-weight: 800; text-decoration: none; }
+.receipt-apps a.is-business { background: #fff; box-shadow: 0 0 24px -6px #fff; }
+@media (prefers-reduced-motion: reduce) { .receipt-go::after { animation: none; } }
 .receipt-changes { margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: #fdf1dc; color: #7a4a00; font-size: 14px; }
 .receipt-changes ul { margin: 6px 0 0; padding-left: 18px; }
 .receipt > .staff-button + .staff-button { margin-left: 8px; }
@@ -2949,7 +2968,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .staff-action > .staff-icon { border-radius: 14px; background: var(--brand); }
 .staff-track { border-radius: 99px; }
 .staff-track i { border-radius: 99px; background: var(--brand); }
-.staff-button { min-height: 44px; border-radius: 14px; background: var(--brand); font-size: 15px; transition: transform .15s, box-shadow .15s, filter .15s; }
+.staff-button { min-height: 44px; border-radius: 14px; background: var(--brand, linear-gradient(115deg, #b30092, #db00b3 62%, #0089a8)); font-size: 15px; transition: transform .15s, box-shadow .15s, filter .15s; }
 .staff-app .staff-button:not(.is-light):not(:disabled) { box-shadow: 0 10px 22px -12px #db00b3; }
 .staff-app .staff-button:not(.is-light):hover { background: var(--brand); filter: brightness(1.08); transform: translateY(-1px); }
 .staff-app .staff-button.is-light { background: #ececf5; color: #14142b; }

@@ -5,7 +5,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 type Area = "orders" | "deliveries" | "products" | "customers" | "messages" | "staff" | "settings";
 type Marks = Partial<Record<Area, string>>;
 
-const everyMs = 5_000;
+const everyMs = 1_000;
+/** Tras un tropiezo de la conexión. */
+const retryMs = 10_000;
 /** Sin conexión, o si a la base de datos le falta el paso, se pregunta con más calma. */
 const calmMs = 60_000;
 const watchers = new Set<() => void>();
@@ -23,14 +25,14 @@ async function ask() {
     try {
       const { data, error } = await getSupabaseBrowserClient()!.rpc("panel_pulse");
       if (error) {
-        next = error.code ? calmMs : everyMs * 3;
+        next = error.code ? calmMs : retryMs;
         console.warn("No se pudo saber si hay algo nuevo.", error.message);
       } else {
         marks = data as Marks;
         watchers.forEach((look) => look());
       }
     } catch (error) {
-      next = everyMs * 3;
+      next = retryMs;
       console.warn("No se pudo saber si hay algo nuevo.", error);
     }
     asking = false;
