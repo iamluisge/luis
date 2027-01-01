@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { longDay } from "@/lib/calendar";
 import { money } from "@/lib/orders";
@@ -98,6 +99,7 @@ export default function AdminExpenses() {
   }, [compares, from, isAdmin, to, valid]);
 
   useEffect(() => void load(), [load]);
+  useLive(["orders", "settings", "staff", "products"], load, { on: isAdmin, gap: 15 });
 
   if (!isAdmin) return <p>Solo la administración puede ver los gastos.</p>;
 

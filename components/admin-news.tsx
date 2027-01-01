@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent, useRef } from "react"
 import { useStaff } from "@/components/admin-shell";
 import NewsCenter, { glowOf } from "@/components/news-center";
 import NewsIcon from "@/components/news-icon";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { isCreditAlert, lookOf, messageKind, messageKinds } from "@/lib/news-looks";
 import ItemPhoto from "@/components/item-photo";
@@ -65,6 +66,7 @@ export default function AdminNews() {
     window.addEventListener("winkel-news", load);
     return () => window.removeEventListener("winkel-news", load);
   }, [load]);
+  useLive(["messages"], load);
 
   useEffect(() => {
     if (!isAdmin || !supabase) return;

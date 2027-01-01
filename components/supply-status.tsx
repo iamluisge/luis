@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -30,6 +31,7 @@ export function useSupply(order: string | null, active: boolean) {
   }, [order]);
 
   useEffect(() => { if (active) void load(); }, [active, load]);
+  useLive(["orders"], load, { on: active });
   const isSending = requests?.some(({ status }) => status === "waiting") ?? false;
   useEffect(() => {
     if (!isSending) return;

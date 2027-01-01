@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { money } from "@/lib/orders";
 import { dayName, periods, rangeOf, today, type Period } from "@/lib/periods";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -49,6 +50,7 @@ export default function AdminCommission() {
     setLoaded({ key: `${from}|${to}`, report: data as Report });
   }, [from, isAdmin, to, valid]);
   useEffect(() => void load(), [load]);
+  useLive(["orders", "staff"], load, { on: isAdmin, gap: 15 });
 
   if (!isAdmin) return <p>Solo la administración puede ver la comisión.</p>;
 

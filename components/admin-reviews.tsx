@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { Stars } from "@/components/stars";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { shortDate } from "@/lib/orders";
@@ -30,6 +31,7 @@ export default function AdminReviews() {
     setReviews(data as StaffReview[]);
   }, []);
   useEffect(() => { if (allowed) void load(); }, [allowed, load]);
+  useLive(["messages"], load, { on: allowed });
   if (!allowed) return <p>Tu puesto no tiene acceso a las opiniones.</p>;
 
   async function hide(review: StaffReview) {

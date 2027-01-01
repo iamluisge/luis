@@ -9,6 +9,7 @@ import RoutesToValidate from "@/components/routes-to-validate";
 import DangerNote from "@/components/danger-note";
 import LocationMap from "@/components/location-map";
 import RouteWatch from "@/components/route-watch";
+import { useLive } from "@/components/use-live";
 import WriteCustomer from "@/components/write-customer";
 import { reportBackground } from "@/lib/background-error";
 import { hereName, inCountry, mapsLink, outsideRoute, palace, parsePoint, placeOf, roadKm, routeLinks, savedStart, startKey, stopsPerLink, tripOrder, type Delivery, type Start } from "@/lib/deliveries";
@@ -96,6 +97,8 @@ export default function AdminDayRoute() {
     const timer = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(timer);
   }, [canUse, load]);
+
+  useLive(["orders", "deliveries"], load, { on: canUse });
 
   const groups = useMemo(() => {
     const routes = new Map<string, Delivery[]>();

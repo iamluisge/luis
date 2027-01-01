@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -55,6 +56,7 @@ export default function AdminProblems() {
     } else setProblems(data);
   }, [showResolved]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  useLive(["messages"], load, { on: isAdmin });
   if (!isAdmin) return <p>Solo el administrador principal ve los problemas reportados.</p>;
 
   async function resolve(problem: Problem) {

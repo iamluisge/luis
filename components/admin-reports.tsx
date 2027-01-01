@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { money } from "@/lib/orders";
 import { addDays, dayName, periods, rangeOf, today, type Period } from "@/lib/periods";
@@ -79,6 +80,8 @@ export default function AdminReports() {
   const [period, setPeriod] = useState<Period>("month");
   const [range, setRange] = useState(() => rangeOf("month"));
   const [loaded, setLoaded] = useState<{ from: string; to: string; report: Report } | null>(null);
+  /** Sube cuando hay algo nuevo, para volver a pedirlo. */
+  const [round, setRound] = useState(0);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<keyof typeof sorts>("profit");
@@ -96,7 +99,8 @@ export default function AdminReports() {
       if (!error) setLoaded({ from, to, report: data as Report });
     });
     return () => { active = false; };
-  }, [from, isAdmin, to, valid]);
+  }, [from, isAdmin, round, to, valid]);
+  useLive(["orders"], () => setRound((current) => current + 1), { on: isAdmin, gap: 20 });
 
   if (!isAdmin) return <p>Solo la administración puede ver los reportes.</p>;
 

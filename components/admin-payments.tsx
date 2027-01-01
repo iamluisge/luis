@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import { CodeDepositList, type CodeDeposit } from "@/components/code-deposits";
 import { DeliveryDepositList, type DeliveryDeposit } from "@/components/delivery-deposits";
 import PaymentReview, { rejectedText, type ReviewResult } from "@/components/payment-review";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { dueOf, money, orderStatuses, shortDate, type OrderStatus } from "@/lib/orders";
@@ -94,6 +95,7 @@ export default function AdminPayments() {
     void load(() => active);
     return () => { active = false; };
   }, [load]);
+  useLive(["orders", "deliveries", "customers"], load, { on: isAdmin });
 
   // Lo confirmado y lo rechazado llega por partes: el total completo solo se sabe de los pagos de los clientes y de lo que falta por confirmar.
   const total = tab === "credits" || !payments ? null

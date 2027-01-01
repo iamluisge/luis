@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { couponValue, pointsMoveNames, type Coupon, type PointsMove } from "@/lib/benefits";
 import { stateOfDates } from "@/lib/offers";
@@ -49,6 +50,7 @@ function Coupons() {
     setCoupons(data as Coupon[]);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useLive(["customers"], load);
 
   async function run(name: string, values: Record<string, unknown>, success: string) {
     setBusy(true);
@@ -143,6 +145,7 @@ function Points() {
     void load(() => active);
     return () => { active = false; };
   }, [load]);
+  useLive(["customers"], load);
 
   return (
     <>

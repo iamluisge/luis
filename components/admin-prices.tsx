@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { keepStrangePrice, nextPrice, priceTooHigh } from "@/components/product-prices";
@@ -42,11 +43,23 @@ function savedProblem(product: PricedProduct) {
 
 function PriceRow({ product, onSaved }: { product: PricedProduct; onSaved: (product: PricedProduct) => void }) {
   const supabase = getSupabaseBrowserClient();
-  const [retail, setRetail] = useState(product.retail_price === null ? "" : String(Number(product.retail_price)));
-  const [prices, setPrices] = useState<string[]>(() => tiers.map((tier) => {
+  const savedRetail = product.retail_price === null ? "" : String(Number(product.retail_price));
+  const savedTiers = tiers.map((tier) => {
     const saved = product.inventory_wholesale_tiers.find((item) => item.min_quantity === tier.from);
     return saved ? String(Number(saved.price)) : "";
-  }));
+  });
+  const [retail, setRetail] = useState(savedRetail);
+  const [prices, setPrices] = useState(savedTiers);
+  // Si otra persona los cambió, salen los nuevos; lo que se está escribiendo aquí no se toca.
+  const savedNow = [savedRetail, ...savedTiers].join("|");
+  const [known, setKnown] = useState(savedNow);
+  if (known !== savedNow) {
+    setKnown(savedNow);
+    if ([retail, ...prices].join("|") === known) {
+      setRetail(savedRetail);
+      setPrices(savedTiers);
+    }
+  }
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(-1);
@@ -151,6 +164,7 @@ export default function AdminPrices() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["products"], load, { on: isAdmin, gap: 20 });
 
   if (!isAdmin) return <p>Solo la administración puede cambiar los precios.</p>;
 

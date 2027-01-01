@@ -12,6 +12,7 @@ import DangerNote from "@/components/danger-note";
 import ItemPhoto from "@/components/item-photo";
 import SignaturePad from "@/components/signature-pad";
 import TripIcon from "@/components/trip-icon";
+import { useLive } from "@/components/use-live";
 import WriteCustomer from "@/components/write-customer";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { reportBackground } from "@/lib/background-error";
@@ -85,6 +86,7 @@ export default function AdminDeliveries() {
     return () => window.clearInterval(timer);
   }, [canUse, load, waiting]);
 
+  useLive(["orders", "deliveries"], load, { on: canUse && !busy });
   // Desde «Organizar ruta» se llega directo al pedido que tocó.
   const ready = deliveries !== null;
   useEffect(() => {

@@ -7,6 +7,7 @@ import { useStaff } from "@/components/admin-shell";
 import PayDialog, { type PayOrder } from "@/components/pay-dialog";
 import PayrollBoard, { PaidWith, PayCuts, type PayContact } from "@/components/payroll-board";
 import StaffDebts, { type StaffDebt } from "@/components/staff-debts";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { clockField, dayStates, faultsText, hoursText, marksText, missingDatabase, movePeriod, needsDatabase, periodStart, storeToday, type AttendanceDay, dayMarks, type DayMark, type Payroll, type PayrollEmployee } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
@@ -72,6 +73,7 @@ export default function AdminPayroll() {
   }, [isAdmin, starts, supabase]);
 
   useEffect(() => void load(), [load]);
+  useLive(["staff"], load, { on: isAdmin && !busy, gap: 5 });
 
   if (!isAdmin) return <p>Solo la administración puede ver la nómina.</p>;
 

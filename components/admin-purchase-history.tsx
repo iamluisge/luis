@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -50,6 +51,7 @@ export default function AdminPurchaseHistory() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["products"], load, { on: isAdmin });
 
   if (!isAdmin) return <p>Solo la administración puede ver las compras.</p>;
 

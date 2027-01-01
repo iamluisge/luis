@@ -14,6 +14,7 @@ import IdleWatch from "@/components/idle-watch";
 import RemoteClock, { type RemoteToday } from "@/components/remote-clock";
 import WhatsappGate from "@/components/staff-whatsapp";
 import StaffWinky, { type StaffPending } from "@/components/staff-winky";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { loadReminders, type Reminders } from "@/lib/load-reminders";
 import CreditAlerts, { type CreditMessage } from "@/components/credit-alerts";
@@ -353,6 +354,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       window.removeEventListener("winkel-news", refresh);
     };
   }, [seesNews, staffId, supabase]);
+
+  // Un pedido que llega se anuncia enseguida, sin esperar el minuto.
+  useLive(["orders", "deliveries", "customers"], () => countAgain.current?.(), { on: seesOrders });
+  useLive(["orders", "deliveries", "products", "messages", "staff"], () => newsAgain.current?.(), { on: seesNews, gap: 5 });
 
   useEffect(() => {
     if (Date.now() - countedAt.current > freshMs) countAgain.current?.();

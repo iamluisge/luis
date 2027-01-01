@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { clock } from "@/lib/attendance";
 import { staffRoleNames, type StaffRole } from "@/lib/staff";
@@ -32,6 +33,8 @@ export default function StaffErrands() {
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60_000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  useLive(["staff"], load);
 
   async function save(name: "admin_start_errand" | "admin_end_errand", values: Record<string, string>) {
     setBusy(true);

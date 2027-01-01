@@ -6,6 +6,7 @@ import { askConfirm } from "@/components/confirm-dialog";
 import { useStaff } from "@/components/admin-shell";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
 import { tenDigits, WhatsappCode } from "@/components/staff-whatsapp";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { prepareFaceReader } from "@/lib/face-reader";
 import { hoursText, missingDatabase, needsDatabase, payRates, storeToday } from "@/lib/attendance";
@@ -107,6 +108,7 @@ export default function AdminStaff() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["staff"], load, { on: isAdmin && !busy, gap: 5 });
 
   if (!isAdmin) return <p>Solo la administración puede ver los empleados.</p>;
 

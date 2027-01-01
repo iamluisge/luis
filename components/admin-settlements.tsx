@@ -7,6 +7,7 @@ import { DeliveryExpenseList, NewDeliveryExpense, type DeliveryExpense } from "@
 import { DeliveryDepositList, NewDeliveryDeposit, type DeliveryDeposit } from "@/components/delivery-deposits";
 import ProofPhoto from "@/components/proof-photo";
 import RevokeCollection, { loadRevoked, type Revoked } from "@/components/revoke-collection";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { attemptText, type Attempt } from "@/lib/deliveries";
 import { invoiceName, money, shortDate } from "@/lib/orders";
@@ -115,6 +116,7 @@ export default function AdminSettlements() {
   useEffect(() => {
     if (canUse) void load();
   }, [canUse, load]);
+  useLive(["deliveries", "orders"], () => { void load(); void loadToReview(); }, { on: canUse && !busy });
 
   // Mientras el delivery no diga qué pasó con lo revocado, mira cada poco si ya lo marcó.
   const waiting = revoked.length > 0;

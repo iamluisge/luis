@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BestSellers from "@/components/best-sellers";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { lowStockLimit } from "@/lib/limits";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
@@ -43,6 +44,8 @@ const stockOf = (product: StockProduct) => product.inventory_variants.reduce((to
 export default function AdminDashboard() {
   const staff = useStaff();
   const [inventory, setInventory] = useState<StockProduct[] | null>(() => recall<StockProduct[]>(staff.id, catalogScreen) ?? null);
+  /** Sube cuando hay algo nuevo, para volver a pedirlo. */
+  const [round, setRound] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -66,7 +69,8 @@ export default function AdminDashboard() {
     }
     void load();
     return () => { active = false; };
-  }, [staff.id, staff.role]);
+  }, [round, staff.id, staff.role]);
+  useLive(["products"], () => setRound((current) => current + 1), { on: staff.role === "admin", gap: 20 });
 
   const lowStock = (inventory ?? []).flatMap((product) => product.inventory_variants
     .filter((variant) => variant.stock <= lowStockLimit)

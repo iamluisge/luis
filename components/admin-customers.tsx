@@ -6,6 +6,7 @@ import { reactivationDeposit } from "@/components/code-cancelled";
 import { SendCodeDeposit } from "@/components/code-deposits";
 import CompleteData from "@/components/complete-data";
 import CustomerFields from "@/components/customer-fields";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { customerPhone, emptyCustomer, formatPhone, type CustomerForm } from "@/lib/dominican-republic";
 import { translate } from "@/lib/i18n";
@@ -121,6 +122,8 @@ export default function AdminCustomers() {
     const timer = window.setTimeout(() => void load(), search ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [canUse, load, search]);
+
+  useLive(["customers"], load, { on: canUse });
 
   const openForm = useCallback((customer: Customer | null) => {
     setEditing(customer);

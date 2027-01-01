@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import NoticeCard from "@/components/notice-card";
 import InactiveCustomers from "@/components/inactive-customers";
+import { useLive } from "@/components/use-live";
 import WinBack from "@/components/win-back";
 import { reportBackground } from "@/lib/background-error";
 import { daysText } from "@/lib/calendar";
@@ -138,6 +139,7 @@ export default function AdminReminders() {
     return () => window.clearInterval(timer);
   }, [moving]);
   useEffect(() => { if (canUse) void load(); }, [canUse, load]);
+  useLive(["orders", "messages"], load, { on: canUse, gap: 10 });
   if (!canUse) return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
 
   const sent = (text: string) => { setNotice(text); void load(); window.setTimeout(() => void load(), 4000); };

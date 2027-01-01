@@ -6,6 +6,7 @@ import { barcodeBars } from "@/components/barcode";
 import ItemPhoto from "@/components/item-photo";
 import { PrintJob, ProductLabel } from "@/components/print";
 import Thumb from "@/components/thumb";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -83,6 +84,8 @@ export default function AdminBarcodes() {
   const supabase = getSupabaseBrowserClient();
   const [search, setSearch] = useState("");
   const [variants, setVariants] = useState<Variant[] | null>(null);
+  /** Sube cuando hay algo nuevo, para volver a pedirlo. */
+  const [round, setRound] = useState(0);
   const [printing, setPrinting] = useState<{ variant: Variant; copies: number }[] | null>(null);
   /** Lo escogido se queda aunque se busque otro producto, para imprimirlo todo junto. */
   const [picked, setPicked] = useState(new Map<string, Variant>());
@@ -111,7 +114,8 @@ export default function AdminBarcodes() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [isAdmin, search, supabase]);
+  }, [isAdmin, round, search, supabase]);
+  useLive(["products"], () => setRound((current) => current + 1), { on: isAdmin, gap: 10 });
 
   const copiesOf = (variant: Variant) => copies[variant.id] ?? String(Math.min(mostCopies, Math.max(1, variant.stock)));
   const isGood = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= mostCopies;

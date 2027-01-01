@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import RemoveButton from "@/components/remove-button";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { offerColumns, offerNames, stateOfDates, type OfferKind, type OfferState } from "@/lib/offers";
 import { money, shortDate } from "@/lib/orders";
@@ -213,6 +214,7 @@ export default function AdminOffers() {
     keep(staff.id, "combos", rows);
   }, [staff.id]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  useLive(["products"], load, { on: isAdmin });
   const productId = product?.id;
   useEffect(() => {
     setCost(0);

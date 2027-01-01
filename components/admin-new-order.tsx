@@ -16,6 +16,7 @@ import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import ProductHolders, { heldStatuses, holderColumns, stateOfHolder, type Holder } from "@/components/product-holders";
 import RemoveButton from "@/components/remove-button";
 import Thumb from "@/components/thumb";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
@@ -92,6 +93,8 @@ export default function AdminNewOrder() {
   /** Al cambiar, el buscador por foto queda vacío. */
   const [lookupKey, setLookupKey] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
+  /** Sube cuando cambia la mercancía: lo que se está buscando vuelve a salir con la existencia de ahora. */
+  const [stockRound, setStockRound] = useState(0);
   const [loadedFor, setLoadedFor] = useState<PhotoMatches | null>(null);
   const [chosen, setChosen] = useState<{ product: Product; quantities: Record<string, number> } | null>(null);
   const [holders, setHolders] = useState<Holder[] | null>(null);
@@ -156,10 +159,14 @@ export default function AdminNewOrder() {
       setReserved(new Set((marks as { reserved: string[] } | null)?.reserved));
       setHot(new Set((marks as { hot: string[] } | null)?.hot));
       setProducts(scanned ? scanned.ids.flatMap((id) => data?.find((product) => product.id === id) ?? []) : data ?? []);
+      setChosen((current) => {
+        const now = current && data?.find((product) => product.id === current.product.id);
+        return now ? { ...current, product: now } : current;
+      });
       setLoadedFor(scanned);
     }, scanned ? 0 : 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [cartVersion, customer, scanned, search, supabase]);
+  }, [cartVersion, customer, scanned, search, stockRound, supabase]);
 
   const productIds = [...new Set(cart?.items.map((item) => item.product_id))].sort().join(",");
   useEffect(() => {
@@ -197,6 +204,18 @@ export default function AdminNewOrder() {
       setErrorMessage("Ese producto todavía no se puede vender.");
     });
   }, [canUse, supabase]);
+
+  // El cliente también puede estar agregando o quitando desde su teléfono.
+  const latest = useRef({ cart, customer, busy });
+  latest.current = { cart, customer, busy };
+  useLive(["orders"], async () => {
+    if (!supabase || !customer || busy) return;
+    const { data, error } = await supabase.rpc("get_cart", { p_customer: customer.id });
+    if (error) return reportBackground("No se pudo poner al día el apartado.", error);
+    // Si mientras tanto se cambió algo aquí, vale lo de aquí.
+    if (!latest.current.busy && latest.current.customer === customer && latest.current.cart === cart) setCart(data as ServerCart | null);
+  }, { on: canUse && customer !== null });
+  useLive(["products", "orders"], () => setStockRound((current) => current + 1), { on: canUse, gap: 5 });
 
   const pickRef = useRef(pick);
   pickRef.current = pick;

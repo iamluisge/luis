@@ -6,6 +6,7 @@ import { useStaff } from "@/components/admin-shell";
 import AttendanceToday from "@/components/attendance-today";
 import IdleList from "@/components/idle-list";
 import StaffErrands from "@/components/staff-errands";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { clock, dayStates, faultsText, hoursText, marksText, missingDatabase, needsDatabase, periodStart, storeToday, type AttendanceDay, type Payroll, type StoreNetwork } from "@/lib/attendance";
 import { longDay } from "@/lib/calendar";
@@ -58,6 +59,7 @@ export default function AdminAttendance() {
   }, [isAdmin, staff.id, staff.isOwner, supabase]);
 
   useEffect(() => void load(), [load]);
+  useLive(["staff"], load, { on: !busy, gap: 5 });
   // Lo de hoy se pone al día solo, cada minuto y al volver a la pestaña.
   useEffect(() => {
     if (!supabase || !isAdmin) return;

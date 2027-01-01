@@ -21,6 +21,8 @@ const list = (lines: string[]) => lines.map((line) => `• ${line}`).join("\n");
 export const kindMark = "🛍️";
 export const dataMark = "📋";
 export const wholesaleMark = "📦";
+/** Va en el aviso de que con 6 artículos sale al por mayor: así se sabe si ya se le explicó. */
+export const bulkMark = "🏷️";
 /** Está corrigiendo un dato que ya tenía guardado. */
 export const editMark = "✏️";
 
@@ -169,6 +171,10 @@ const es = {
   orderGone: "¡Ay! Lo que elegiste se acaba de agotar 🥲. Abre otra vez el catálogo para ver lo que hay ahora, o dime qué buscas.",
   orderCancelled: "❌ *PEDIDO CANCELADO*\n\n¡Todo tranquilo! No te aparté nada de ese pedido 👌.",
   orderNotPlaced: (names: string[]) => `Esto no te lo pude apartar, porque ya no hay suficiente:\n${list(names)}`,
+  /** En su primera compra, mientras no llega a 6. La primera vez se le explica; después, solo lo que le falta. */
+  bulk: (units: number, missing: number, days: number, told: boolean) => told
+    ? `${bulkMark} Llevas ${units} ${units === 1 ? "artículo" : "artículos"}: con *${missing} más* te sale *al por mayor*, más barato.`
+    : `${bulkMark} *¡CON 6 ARTÍCULOS TE SALE MÁS BARATO!*\n\nEn tu primera compra, si llevas *6 artículos*, variados o del mismo, el precio te sale *al por mayor*. Llevas ${units}: te ${missing === 1 ? "falta" : "faltan"} *${missing}*.\n\n📅 Si quieres, aparta lo que llevas y complétalo más adelante: te lo guardo hasta ${days} días.\n\n🛒 Si no, puedes comprar así mismo, al detalle.`,
   orderNext: (days: number) => `Te lo guardo hasta *${days} días* ⏳`,
   orderRegister: (isNew: boolean) => `¡Excelente! 🎉 Ya tengo tu pedido confirmado. ${isNew ? "Solo me falta registrarte" : "Solo me falta completar tus datos"}, y te lo aparto enseguida.`,
   helpNew: `Dime: ¿eres vendedor o compras para uso personal? ${kindMark}`,
@@ -305,6 +311,9 @@ const ht: typeof es = {
   orderGone: "Ay! Sa ou te chwazi a fèk fini 🥲. Louvri katalòg la ankò pou wè sa ki genyen kounye a, oswa di m sa w ap chèche.",
   orderCancelled: "❌ *KÒMAND ANILE*\n\nPa gen pwoblèm! Mwen pa rezève anyen nan kòmand sa a 👌.",
   orderNotPlaced: (names) => `Mwen pa t ka rezève sa yo, paske pa gen ase ankò:\n${list(names)}`,
+  bulk: (units, missing, days, told) => told
+    ? `${bulkMark} Ou gen ${units} atik: ak *${missing} anplis* li soti nan *pri an gwo*, pi bon mache.`
+    : `${bulkMark} *AK 6 ATIK LI PI BON MACHE!*\n\nNan premye acha ou, si ou pran *6 atik*, diferan oswa menm bagay, ou jwenn *pri an gwo*. Ou gen ${units}: ou manke *${missing}*.\n\n📅 Si ou vle, rezève sa ou genyen epi konplete l pita: m ap sere l pou ou jiska ${days} jou.\n\n🛒 Sinon, ou ka achte konsa tou, an detay.`,
   orderNext: (days) => `M ap sere l pou ou jiska *${days} jou* ⏳`,
   orderRegister: (isNew) => `Trè byen! 🎉 Kòmand ou a konfime. ${isNew ? "Se anrejistre ou sèlman ki manke" : "Se konplete enfòmasyon ou yo sèlman ki manke"}, epi m ap rezève l touswit.`,
   helpNew: `Di m: èske ou se machann oswa se pou tèt ou? ${kindMark}`,

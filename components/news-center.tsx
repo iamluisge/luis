@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import ExcusesDialog from "@/components/excuses-dialog";
 import NewsIcon from "@/components/news-icon";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { lookOf } from "@/lib/news-looks";
 import { shortDate } from "@/lib/orders";
@@ -39,6 +40,8 @@ export default function NewsCenter({ messages }: { /** Mensajes y tareas sin hac
       window.removeEventListener("winkel-news", load);
     };
   }, [load]);
+
+  useLive(["orders", "deliveries", "products", "messages", "staff"], load, { gap: 5 });
 
   async function mark(marked: NewsTopic[], seen: boolean) {
     setBusy(true);

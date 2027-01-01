@@ -20,6 +20,7 @@ import ItemPhoto from "@/components/item-photo";
 import SendAccount from "@/components/send-account";
 import StatusIcon from "@/components/status-icon";
 import { OrderSlip, PackageJob, PrintJob, warmPrinter } from "@/components/print";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { longDay } from "@/lib/calendar";
@@ -163,6 +164,7 @@ export default function AdminOrders() {
   useEffect(() => {
     if (canUse && !opened) void load();
   }, [canUse, load, opened]);
+  useLive(["orders", "deliveries", "customers"], load, { on: canUse && !opened });
 
   useEffect(() => {
     if (!isAdmin || !supabase) return;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import AiBalance from "@/components/ai-balance";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { creoleGreeting, greetingOrShort } from "@/lib/assistant-texts";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -53,6 +54,8 @@ export default function AdminAssistant() {
     const timer = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(timer);
   }, [canUse, load]);
+
+  useLive(["messages"], load, { on: canUse, gap: 5 });
 
   async function save(event: FormEvent) {
     event.preventDefault();

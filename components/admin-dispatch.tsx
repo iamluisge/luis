@@ -8,6 +8,7 @@ import AssignOrders from "@/components/assign-orders";
 import BarcodeCamera from "@/components/barcode-camera";
 import ProofPhoto from "@/components/proof-photo";
 import SignaturePad from "@/components/signature-pad";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { codeOf } from "@/lib/barcode-reader";
 import { beep } from "@/lib/beep";
@@ -81,6 +82,11 @@ export default function AdminDispatch() {
 
   useEffect(() => { if (canUse && !own) void loadDrivers(); }, [canUse, loadDrivers, own]);
   useEffect(() => { if (canUse) void load(); }, [canUse, load]);
+  // Espera su turno detrás de los paquetes que se están pasando.
+  useLive(["orders", "deliveries"], () => {
+    queueRef.current = queueRef.current.then(load);
+    if (!own) void loadDrivers();
+  }, { on: canUse && !busy });
   useEffect(() => {
     // En el teléfono abriría el teclado.
     if (report && !signing && !camera && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();

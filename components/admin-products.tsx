@@ -9,6 +9,7 @@ import { isSingleColor } from "@/components/color-circle";
 import ProductAiFields, { aiFieldsProblem, emptyAiFields, type AiFieldsValue } from "@/components/product-ai-fields";
 import ProductOptions, { emptyOptions, optionsProblem, photoExtension, photoGroupsOf, variantsOf, type ProductOptionsValue } from "@/components/product-options";
 import ProductEditor from "@/components/product-editor";
+import { useLive } from "@/components/use-live";
 import { overpriceProblem } from "@/lib/price-safety";
 import ProductPrices, { keepStrangePrice, noPrices, pricesProblem, savedPrices } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
@@ -202,6 +203,9 @@ export default function AdminProducts({ signInLink }: AdminProductsProps) {
     void loadAccess();
     return () => { active = false; };
   }, [staff.id, supabase]);
+
+  // Con un producto abierto no: al guardarlo la lista se pone al día sola.
+  useLive(["products"], reload, { on: status === "ready" && !busy && !editing && !completing, gap: 20 });
 
   function openForm(product: InventoryProduct | null) {
     setCompleting(product);

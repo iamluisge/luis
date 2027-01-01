@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -28,6 +29,7 @@ export default function AssignOrders({ driver, name, onAssigned }: { driver: str
     setSelected((current) => new Set(answer.orders.filter((order) => current.has(order.id)).map((order) => order.id)));
   }, [driver]);
   useEffect(() => { void load(); }, [load]);
+  useLive(["orders", "deliveries"], load);
 
   function toggle(ids: string[], on: boolean) {
     setSelected((current) => {

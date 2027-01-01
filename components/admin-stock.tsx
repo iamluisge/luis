@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import BestSellers from "@/components/best-sellers";
 import ItemPhoto from "@/components/item-photo";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { lowStockLimit } from "@/lib/limits";
 import { money, shortDate } from "@/lib/orders";
@@ -27,6 +28,8 @@ export default function AdminStock() {
   const [idleFailed, setIdleFailed] = useState(false);
   const isAdmin = staff.role === "admin";
   const [filter, setFilter] = useState("");
+  /** Sube cuando hay algo nuevo, para volver a pedirlo. */
+  const [round, setRound] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -43,7 +46,7 @@ export default function AdminStock() {
       if (!error) setStock(data as typeof stock);
     });
     return () => { active = false; };
-  }, [canUse]);
+  }, [canUse, round]);
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
@@ -54,7 +57,8 @@ export default function AdminStock() {
       if (!error) setIdle(data as IdleProduct[]);
     });
     return () => { active = false; };
-  }, [isAdmin]);
+  }, [isAdmin, round]);
+  useLive(["products", "orders"], () => setRound((current) => current + 1), { on: canUse, gap: 20 });
   if (!canUse) return <p>Tu puesto no tiene acceso a esta pantalla.</p>;
 
   const matches = (item: { name: string }) => plain(item.name).includes(plain(filter.trim()));

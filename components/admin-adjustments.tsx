@@ -7,6 +7,7 @@ import AdjustRow, { type AdjustItem } from "@/components/adjust-row";
 import BarcodeCamera from "@/components/barcode-camera";
 import ClearProduct, { type ClearableProduct } from "@/components/clear-product";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { shortDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -61,6 +62,7 @@ export default function AdminAdjustments() {
     setPast(data as Adjustment[]);
   }, []);
   useEffect(() => { if (isAdmin) { void loadItems(); void loadPast(); } }, [isAdmin, loadItems, loadPast]);
+  useLive(["products"], () => { void loadItems(); void loadPast(); }, { on: isAdmin, gap: 20 });
   if (!isAdmin) return <p>Solo la administración puede ajustar el inventario.</p>;
 
   const words = plain(search.trim()).split(/\s+/);

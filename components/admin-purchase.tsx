@@ -7,6 +7,7 @@ import { useStaff } from "@/components/admin-shell";
 import PhotoLookup, { type PhotoMatches } from "@/components/photo-lookup";
 import { keepStrangePrice } from "@/components/product-prices";
 import SearchPicker from "@/components/search-picker";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { catalogScreen, keep, recall } from "@/lib/panel-memory";
 import { costProblem, overpriceProblem } from "@/lib/price-safety";
@@ -79,6 +80,7 @@ export default function AdminPurchase() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["products", "settings"], load, { on: isAdmin && !busy, gap: 20 });
 
   if (!isAdmin) return <p>Solo la administración puede registrar compras.</p>;
 

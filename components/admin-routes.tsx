@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
 import SearchPicker from "@/components/search-picker";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { weekdays, weekOrder, type DeliveryDay } from "@/lib/calendar";
 import { provinces, zones } from "@/lib/dominican-republic";
@@ -76,6 +77,7 @@ export default function AdminRoutes() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["settings"], load, { on: isAdmin && !busy });
 
   if (!isAdmin) return <p>Solo la administración puede cambiar las rutas.</p>;
 

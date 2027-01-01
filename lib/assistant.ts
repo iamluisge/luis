@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { winBackMark } from "@/lib/win-back";
-import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
+import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, bulkMark, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
@@ -725,6 +725,14 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     });
     return { kept, short };
   };
+  /** Mientras no llega a 6 en su primera compra: le dice cuántos le faltan para el precio al por mayor. Después de esa compra el precio ya quedó decidido, y no se le promete nada. */
+  const bulkNote = async (units: number, language: Language) => {
+    if (units < 1 || units >= wholesaleMinimum) return "";
+    const { data, error } = await client.from("customers").select("price_type").eq("phone", phone).limit(1).maybeSingle<{ price_type: string | null }>();
+    if (error) console.error("Winky no pudo saber si es su primera compra.", error);
+    if (error || data?.price_type) return "";
+    return `\n\n${assistantTexts(language).bulk(units, wholesaleMinimum - units, reservedDays, messages.some((message) => message.fromMe && message.body?.includes(bulkMark)))}`;
+  };
   /** Aparta el pedido que ya confirmó. Si algo falla, el pedido se queda esperando. */
   const placeOrder = async (language: Language): Promise<Outgoing[]> => {
     const texts = assistantTexts(language);
@@ -746,16 +754,16 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     return [
       { body: `${texts.reserved(done.map(({ product, variant, quantity }) => ({ quantity, name: label(product, language, variant), price: money(Number(saved.prices[variant.id])) })))}\n\n${texts.order({ number: saved.number, units: saved.units, total: money(Number(saved.total)), shipping: Number(saved.shipping) > 0 ? money(Number(saved.shipping)) : null })}`, exact: true },
       ...missed,
-      { body: texts.orderNext(reservedDays), exact: true, ...receiptPictures(client, saved.token) },
+      { body: `${texts.orderNext(reservedDays)}${await bulkNote(saved.units, language)}`, exact: true, ...receiptPictures(client, saved.token) },
       { body: texts.nextSteps(true), exact: true, alone: true },
     ];
   };
   /** Le enseña la factura y le pregunta si lo confirma. */
-  const askToConfirm = (placed: Order, language: Language): Outgoing[] => {
+  const askToConfirm = async (placed: Order, language: Language): Promise<Outgoing[]> => {
     const texts = assistantTexts(language);
     const total = money(Number(placed.total));
     return [
-      { body: texts.finalize({ number: placed.number, units: placed.units, total, shipping: null }), exact: true, ...receiptPictures(client, placed.public_token) },
+      { body: `${texts.finalize({ number: placed.number, units: placed.units, total, shipping: null })}${await bulkNote(placed.units, language)}`, exact: true, ...receiptPictures(client, placed.public_token) },
       { body: texts.askConfirm(total), exact: true, alone: true },
     ];
   };
@@ -766,7 +774,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (!placed) return [{ body: texts.nothing, exact: true }];
     const again = async () => {
       const now = await openOrder(client, phone);
-      return [{ body: texts.totalChanged, exact: true }, ...(now ? askToConfirm(now, language) : [])];
+      return [{ body: texts.totalChanged, exact: true }, ...(now ? await askToConfirm(now, language) : [])];
     };
     if (!question.includes(`*${money(Number(placed.total))}*`)) return again();
     // Con la clave pública, igual que cuando lo confirma en la página: su enlace es el permiso.
@@ -815,7 +823,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       return quiet(last, chat.items);
     }
     const placed = await openOrder(client, phone);
-    await send([{ body: placed ? texts.done({ number: placed.number, units: placed.units, total: money(Number(placed.total)) }, savedUntil(placed, language)) : texts.done(null, null), exact: true }]);
+    await send([{ body: placed ? texts.done({ number: placed.number, units: placed.units, total: money(Number(placed.total)) }, savedUntil(placed, language)) + await bulkNote(placed.units, language) : texts.done(null, null), exact: true }]);
     log.push({ phone, kind: "asked", ...(placed ? { order_id: placed.id } : {}), detail: placed ? "Terminó por hoy: le dije hasta cuándo se le guarda su apartado." : "Terminó por hoy." });
     return quiet(last, []);
   }
@@ -901,7 +909,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         await send([{ body: texts.orderGone, exact: true }]);
       } else {
         keepOrder(kept, "all");
-        await send([{ body: texts.orderAsk(listOf(kept), [...short, ...unknown]), exact: true }, { body: texts.orderAskAll, exact: true, alone: true }]);
+        await send([{ body: `${texts.orderAsk(listOf(kept), [...short, ...unknown])}${await bulkNote(unitsOf(kept), language)}`, exact: true }, { body: texts.orderAskAll, exact: true, alone: true }]);
       }
       return quiet(last, []);
     }
@@ -978,7 +986,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         await send([...(changes.length > 0 ? [{ body: texts.orderTook(changes), exact: true }] : []), { body: question, exact: true, alone: true }]);
       } else {
         const short = [left.map((line, index) => `*${index + 1}.* ${line.quantity} × ${nameOf(line)}`).join("\n"), totalOf(left) > 0 && texts.orderTotal(money(totalOf(left)), unitsOf(left) >= wholesaleMinimum)].filter(Boolean).join("\n\n");
-        await send([...(changes.length > 0 ? [{ body: texts.orderChanged(changes, short), exact: true }] : []), { body: texts.orderAskSure, exact: true, alone: true }]);
+        await send([...(changes.length > 0 ? [{ body: texts.orderChanged(changes, short) + await bulkNote(unitsOf(left), language), exact: true }] : []), { body: texts.orderAskSure, exact: true, alone: true }]);
       }
       return quiet(last, []);
     };
@@ -1495,7 +1503,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         steps = Boolean(order) ? "order" : "none";
         const summary = texts.changed(removed.map(({ name, had, quantity }) => `${had - quantity} × ${name}${quantity > 0 ? ` (${texts.leftWith(quantity)})` : ""}`), added.map(({ name, had, quantity }) => `${quantity - had} × ${name}${had > 0 ? ` (${texts.leftWith(quantity)})` : ""}`));
         const total = order ? texts.order({ number: order.number, units: order.units, total: money(Number(order.total)), shipping: Number(order.shipping_cost) > 0 ? money(Number(order.shipping_cost)) : null }) : texts.emptied;
-        parts.push({ body: !order ? texts.cancelledAll : `${summary}\n\n${total}`, ...(order ? receiptPictures(client, order.public_token) : {}) });
+        parts.push({ body: !order ? texts.cancelledAll : `${summary}\n\n${total}${await bulkNote(order.units, language)}`, ...(order ? receiptPictures(client, order.public_token) : {}) });
         const plain = (name: string) => name.replaceAll("*", "");
         log.push({ phone, kind: "reserved", order_id: order?.id, detail: [...removed.map(({ name, had, quantity }) => `Quitó ${had - quantity} × ${plain(name)}`), ...added.map(({ name, had, quantity }) => `Agregó ${quantity - had} × ${plain(name)}`)].join(", ") });
       } else if (result === "deposit") {
@@ -1638,7 +1646,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         const lines = texts.reserved(done.map(({ product, variant, quantity }) => ({ quantity, name: label(product, language, variant), price: money(Number(order.prices[variant.id])) })));
         const total = texts.order({ number: order.number, units: order.units, total: money(Number(order.total)), shipping: Number(order.shipping) > 0 ? money(Number(order.shipping)) : null });
         // Si falta una respuesta o ya dijo que terminó, no se le pregunta si quiere algo más.
-        parts.push({ body: [lines, total, ...await sparks(client, done, language)].join("\n\n") });
+        parts.push({ body: [lines, total, ...await sparks(client, done, language)].join("\n\n") + await bulkNote(order.units, language) });
         if (keep.length + offered.length === 0 && request.wish === "none") steps = "order";
         const companions = keep.length === 0 ? await companionsLoad : null;
         if (companions && done.some(({ product }) => product === companions.main)) {
@@ -1678,7 +1686,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       const { receipt, photo, pages } = await receiptPicture(client, order.public_token);
       const figures = { number: order.number, units: order.units, total: money(Number(order.total)), shipping: null };
       const lines = photo || !receipt ? [] : receipt.items.slice(0, 60).map((item) => `${item.quantity} × ${itemName(item)}: ${money(item.quantity * Number(item.unit_price))}`);
-      parts.push({ body: texts.detail(figures, lines), photo: Promise.resolve(photo), pages: Promise.resolve(pages) });
+      parts.push({ body: texts.detail(figures, lines) + await bulkNote(order.units, language), photo: Promise.resolve(photo), pages: Promise.resolve(pages) });
       log.push({ phone, kind: "asked", order_id: order.id, detail: "Pidió ver su apartado: le mandé la foto de la factura." });
       steps = "order";
     } else parts.push({ body: texts.nothing });
@@ -1690,11 +1698,11 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         // Ya se le había preguntado y lo aceptó con otras palabras: «sí, mándenmelo mañana».
         if (asksConfirm(lastWords) && !saysNo(written)) parts.push(...await confirmOrder(lastWords, language));
         else {
-          parts.push(...askToConfirm(order, language));
+          parts.push(...await askToConfirm(order, language));
           log.push({ phone, kind: "asked", order_id: order.id, detail: "Quiere finalizar su pedido: le mandé la factura y le pregunté si lo confirma." });
         }
       } else {
-        parts.push({ body: texts.done(figures, savedUntil(order, language)), exact: true });
+        parts.push({ body: texts.done(figures, savedUntil(order, language)) + await bulkNote(order.units, language), exact: true });
         if (!placed) log.push({ phone, kind: "asked", order_id: order.id, detail: "Terminó su apartado: le dije hasta cuándo se lo guardamos." });
       }
     } else if (request.wish === "finalize") parts.push({ body: texts.nothing });

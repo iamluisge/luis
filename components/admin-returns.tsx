@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import ItemPhoto from "@/components/item-photo";
 import ReturnForm from "@/components/return-form";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -93,6 +94,7 @@ export function CustomerReturns({ customerId, name }: { customerId: string; name
   const { requests, failed, load } = useReturns(customerId);
   const [adding, setAdding] = useState(false);
   useEffect(() => { void load(); }, [load]);
+  useLive(["orders"], load);
   return (
     <section className="staff-card customer-returns">
       <header><h2>Cambios y devoluciones</h2><button className="staff-button is-light" type="button" onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : `${name} va a enviar un artículo`}</button></header>
@@ -113,6 +115,7 @@ export default function AdminReturns() {
   const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
   useEffect(() => { if (canUse) void load(); }, [canUse, load]);
+  useLive(["orders"], load, { on: canUse });
   if (!canUse) return <p>Tu puesto no tiene acceso a los cambios y devoluciones.</p>;
 
   const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

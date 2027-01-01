@@ -284,6 +284,7 @@ export default function CustomerCatalog() {
               ))}
             </ul>
             <p className="cat-total"><span>Total al detalle</span><strong>{price(total)}</strong></p>
+            {units > 0 && units < wholesaleMinimum && <p className="cat-about">En tu primera compra, con {wholesaleMinimum} artículos, variados o del mismo, te sale al por mayor. Te {wholesaleMinimum - units === 1 ? "falta" : "faltan"} {wholesaleMinimum - units}.</p>}
             {units >= wholesaleMinimum && <p className="cat-about">Llevas {units} artículos: puede salirte al por mayor. Te confirmamos el total por WhatsApp.</p>}
             <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(item.price * quantity) })), price(total))} onSend={() => { sendingRef.current = Date.now(); }} />
             <p className="cat-about">Se abre WhatsApp con tu pedido escrito: solo toca enviar. Winky, nuestra asistente, te contesta por ahí para apartártelo.</p>

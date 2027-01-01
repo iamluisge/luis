@@ -13,6 +13,7 @@ import UndoRemoval from "@/components/undo-removal";
 import ReprintCode from "@/components/reprint-code";
 import SupplySend from "@/components/supply-send";
 import { SupplyList, useSupply } from "@/components/supply-status";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { beep } from "@/lib/beep";
 import { masterCodeErrors, masterCodeMissing, ownerCodeMissing, type MasterCodeResult } from "@/lib/master-code";
@@ -83,8 +84,10 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
   const isAdmin = staff.role === "admin";
   const canUse = isAdmin || staff.role === "packer";
 
-  const load = useCallback(async () => {
+  /** "live": se pone al día solo. Si mientras llegaba se pasó un artículo, vale lo de aquí. */
+  const load = useCallback(async (live = false) => {
     if (!supabase) return;
+    const before = orderRef.current;
     const { data, error } = await supabase.from("customer_orders").select(orderColumns).eq("id", id).maybeSingle<Order>();
     if (error || !data) {
       if (error) reportBackground("No se pudo cargar el pedido.", error);
@@ -101,6 +104,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
       data.status = "preparing";
       window.dispatchEvent(new Event("winkel-orders"));
     }
+    if (live && orderRef.current !== before) return;
     ready.current = true;
     show(data);
   }, [id, show, supabase]);
@@ -110,6 +114,7 @@ export default function AdminPrepare({ id, initial, onBack, onPacked }: Props) {
     // Las lecturas esperan a que el pedido esté abierto en el sistema.
     if (canUse) queueRef.current = load();
   }, [canUse, load]);
+  useLive(["orders"], () => { queueRef.current = queueRef.current.then(() => load(true)); }, { on: canUse && !busy && !printing });
 
   const pending = order?.customer_order_items.reduce((total, item) => total + item.quantity - item.scanned, 0) ?? 0;
   /** De lo que falta, lo que todavía no se ha pedido a los grupos. */

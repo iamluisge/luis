@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useStaff } from "@/components/admin-shell";
+import { useLive } from "@/components/use-live";
 import { reportBackground } from "@/lib/background-error";
 import { formatPhone } from "@/lib/dominican-republic";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -40,6 +41,7 @@ export default function AdminSuppliers() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+  useLive(["settings"], load, { on: isAdmin });
 
   if (!isAdmin) return <p>Solo la administración puede ver los suplidores.</p>;
 
