@@ -19,7 +19,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 type MyOrder = {
   id: string;
   number: number;
-  status: Exclude<OrderStatus, "expired">;
+  status: OrderStatus;
   units: number;
   total: number;
   paid: number;
@@ -57,6 +57,7 @@ const statusNames: Record<MyOrder["status"], string> = {
   delivered: "Entregado",
   voided: "Anulado",
   cancelled: "Cancelado",
+  expired: "Eliminado",
 };
 /** Cuántos pedidos salen de entrada; con «Ver más pedidos» salen los demás. */
 const firstOrders = 3;
@@ -137,7 +138,17 @@ export function RejectedPayment({ hidden, t }: { hidden: boolean; t: Translate }
 }
 
 export default function MyOrders({ t }: { t: Translate }) {
-  const { orders, failed, load } = useMyOrders();
+  const { orders: placed, failed, load } = useMyOrders();
+  // Los apartados que se eliminaron también salen, para que sepa qué pasó con ellos.
+  const [removed, setRemoved] = useState<MyOrder[]>([]);
+  useEffect(() => {
+    void getSupabaseBrowserClient()!.rpc("my_removed_orders").then(({ data, error }) => {
+      if (!error) setRemoved(data as MyOrder[]);
+      // PGRST202: falta instalar 20270101070000_cancelled_order_notice.sql.
+      else if (error.code !== "PGRST202") reportBackground("No se pudieron cargar los apartados eliminados.", error);
+    });
+  }, []);
+  const orders = placed && [...placed, ...removed].sort((a, b) => b.number - a.number);
   const [extras, setExtras] = useState<Extras | null>(null);
   const [returning, setReturning] = useState(false);
   const [requested, setRequested] = useState<number | null>(null);
@@ -175,7 +186,7 @@ export default function MyOrders({ t }: { t: Translate }) {
             {Number(order.paid) > 0 && !["received", "delivered"].includes(order.status) && <small>{t("Abonaste {paid}. Te falta pagar {due}.", { paid: money(Number(order.paid)), due: money(dueOf(order)) })}</small>}
             {order.delivery_date && onTheWay.includes(order.status) && <small>🚚 {t("Fecha aproximada de entrega:")} <strong>{longDay(order.delivery_date, t("es"))}</strong></small>}
             {changesOf(order).map((change) => <small className="order-due" key={itemName(change)}>{changeText(change)}</small>)}
-            {(onTheWay.includes(order.status) || order.invoice_number) && <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">{t(order.invoice_number ? "Ver factura" : "Ver pre-factura")}</a>}
+            {order.units > 0 && <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">{t("Ver factura")}</a>}
             {order.shipping_info && <small>{t("Envío:")} {order.shipping_info}</small>}
             {order.status === "voided" && order.payment_reason && <small>{t(order.payment_reason)}</small>}
             {canResend(order) && <ResendPayment order={order} t={t} onSent={() => void load()} />}

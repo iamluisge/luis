@@ -850,7 +850,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
                 </details>
               )}
               {user.email && <FaceAccess email={user.email} t={t} />}
-              <ProblemReport t={t} />
               <a className="account-delete" href="/eliminar-cuenta">{t("Eliminar mi cuenta")}</a>
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
@@ -951,6 +950,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
 
         {errorMessage && <p key={errorMessage} className="account-message account-error" role="alert">{t(errorMessage)}</p>}
         {notice && !(user && !choosingPassword && profile && !isStaff) && <p className="account-message account-success" role="status">{t(notice)}</p>}
+        <ProblemReport t={t} />
         </div>
       </aside>
     </div>

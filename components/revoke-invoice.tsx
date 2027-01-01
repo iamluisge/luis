@@ -9,7 +9,7 @@ type Result = "packed" | "voided" | "cancelled";
 const results: Record<Result, { label: string; detail: string }> = {
   packed: { label: "Se cobró por error: volver a Empacado", detail: "Queda como antes de cobrarlo, con el mismo delivery. Al entregarlo saldrá una factura nueva." },
   voided: { label: "Anular el pedido", detail: "La mercancía vuelve a las existencias. No afecta el código del cliente." },
-  cancelled: { label: "El cliente no lo quiso: cancelar", detail: "La mercancía vuelve a las existencias y cuenta como falta: con 2 seguidos o 3 en total se cancela su código." },
+  cancelled: { label: "El cliente no lo quiso: cancelar", detail: "La mercancía vuelve a las existencias y cuenta como falta: al acumular 3 se cancela su código." },
 };
 const errors: Record<string, string> = {
   WRONG_STATUS: "Esa factura ya cambió. Recarga la página.",

@@ -7,7 +7,7 @@ import ItemPhoto from "@/components/item-photo";
 import ReceiptChange from "@/components/receipt-change";
 import Thumb from "@/components/thumb";
 import { reportBackground } from "@/lib/background-error";
-import { changeText, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
+import { changeText, closedOrders, mergeChanges, mergePrices, priceText, receiptTicket, type Receipt } from "@/lib/receipt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /** La pre-factura que el cliente abre desde WhatsApp o su correo; al entregarse, su factura. */
@@ -21,10 +21,15 @@ export default function OrderReceipt({ token }: { token: string }) {
     const supabase = getSupabaseBrowserClient();
     if (!/^[0-9a-f-]{36}$/i.test(token)) return setReceipt(null);
     if (!supabase) return setReceipt("failed");
-    void supabase.rpc("order_receipt", { p_token: token }).then(({ data, error }) => {
+    void (async () => {
+      let { data, error } = await supabase.rpc("order_receipt", { p_token: token });
+      // Anulado, cancelado o eliminado: se ve igual, con el aviso de lo que pasó.
+      if (!error && !data) ({ data, error } = await supabase.rpc("closed_order_receipt", { p_token: token }));
+      // PGRST202: falta instalar 20270101070000_cancelled_order_notice.sql.
+      if (error?.code === "PGRST202") return setReceipt(null);
       if (error) console.error("No se pudo abrir la pre-factura.", error);
       setReceipt(error ? "failed" : data as Receipt | null);
-    });
+    })();
   }, [token]);
 
   if (!receipt || receipt === "failed") {
@@ -37,6 +42,8 @@ export default function OrderReceipt({ token }: { token: string }) {
     );
   }
   const ticket = receiptTicket(receipt);
+  const closed = closedOrders[receipt.status];
+  const ending = closed && <section className="receipt-closed" role="status"><strong>{closed.title}</strong><p>{closed.notice} Los artículos volvieron a la tienda y no tienes que pagarlo.</p></section>;
   const reserved = receipt.status === "reserved";
   const canConfirm = reserved && receipt.located !== undefined;
   const asksPlace = typeof receipt.located === "boolean" && ["confirmed", "collecting", "preparing", "packed"].includes(receipt.status);
@@ -69,6 +76,7 @@ export default function OrderReceipt({ token }: { token: string }) {
     <main className="receipt is-bill">
       <Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo.svg" alt="Winkel" width={680} height={220} priority /></Link>
       <p className="bill-store">{ticket.place}{ticket.phone && <strong>{ticket.phone}</strong>}</p>
+      {ending}
       <h1>{ticket.title} {ticket.number}</h1>
       <dl className="bill-details">{[{ label: "Orden", value: `N.º ${receipt.number}` }, ...ticket.details].map(({ label, value }) => <div key={label}><dt>{label}:</dt><dd>{value}</dd></div>)}</dl>
       <table>
@@ -77,8 +85,8 @@ export default function OrderReceipt({ token }: { token: string }) {
       </table>
       <p>{ticket.units}</p>
       <dl className="bill-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
-      {[ticket.returns, ...ticket.notes].map((note) => <p className="bill-note" key={note}>{note}</p>)}
-      <p className="bill-store"><strong>¡Gracias por comprar en Winkel!</strong></p>
+      {(closed ? [] : [ticket.returns, ...ticket.notes]).map((note) => <p className="bill-note" key={note}>{note}</p>)}
+      {!closed && <p className="bill-store"><strong>¡Gracias por comprar en Winkel!</strong></p>}
     </main>
   );
   const changes = reserved ? [] : [...mergeChanges(receipt.changes).map(changeText), ...mergePrices(receipt.price_changes ?? []).map(priceText)];
@@ -88,6 +96,7 @@ export default function OrderReceipt({ token }: { token: string }) {
         <div><Link href="/" aria-label="Winkel, inicio"><Image src="/winkel-logo-blanco.svg" alt="Winkel" width={680} height={220} priority /></Link><p>{ticket.place}{ticket.phone && <strong>{ticket.phone}</strong>}</p></div>
         <div><h1><span>{ticket.title}</span>{ticket.number}</h1>{ticket.order && <p>{ticket.order}</p>}</div>
       </header>
+      {ending}
       <dl className="receipt-details">{ticket.details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {changes.length > 0 && <section className="receipt-changes"><strong>Este pedido tuvo cambios</strong><ul>{changes.map((change) => <li key={change}>{change}</li>)}</ul></section>}
       <h2>Tu compra <small>{ticket.units}</small></h2>
@@ -99,7 +108,7 @@ export default function OrderReceipt({ token }: { token: string }) {
         </li>
       ))}</ul>
       <dl className="receipt-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
-      <p className="receipt-note is-returns">{ticket.returns}</p>
+      {!closed && <p className="receipt-note is-returns">{ticket.returns}</p>}
       {ticket.notes.map((note) => <p className="receipt-note" key={note}>{note}</p>)}
       {(canConfirm || asksPlace) && (
         <section className="receipt-confirm">

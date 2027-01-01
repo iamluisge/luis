@@ -18,7 +18,7 @@ const explains: Partial<Record<OrderStatus, string>> = {
   shipped: "Ya se entregó a la agencia de transporte.",
   delivered: "Acepta solo si ya recibiste el dinero.",
   voided: "El cliente no puede recibirlo. Los artículos vuelven a las existencias y no afecta su código.",
-  cancelled: "Por irresponsabilidad del cliente. Los artículos vuelven a las existencias y cuenta como falta: con 2 seguidas o 3 en total se cancela su código.",
+  cancelled: "Por irresponsabilidad del cliente. Los artículos vuelven a las existencias y cuenta como falta: al acumular 3 se cancela su código.",
 };
 
 /** A qué estados puede pasar. Los apartados solo se confirman o se eliminan. */

@@ -57,7 +57,7 @@ const questions: Record<Action, string> = {
   shipped: "¿Ya se entregó a la agencia de transporte?",
   delivered: "¿Recibiste el dinero de este pedido?",
   voided: "El cliente avisó que no puede recibirlo. No afecta su código.",
-  cancelled: "Por irresponsabilidad del cliente. Cuenta como falta: con 2 seguidos o 3 en total se cancela su código.",
+  cancelled: "Por irresponsabilidad del cliente. Cuenta como falta: al acumular 3 se cancela su código.",
 };
 /** Lo que cierra el pedido se pregunta en una ventana aparte. */
 const removes = (action: Action) => action === "voided" || action === "cancelled";

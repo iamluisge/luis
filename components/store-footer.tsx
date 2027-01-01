@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import ProblemReport from "@/components/problem-report";
 import type { Translate } from "@/lib/i18n";
 
 /** Las redes de Winkel. Sin enlace, el icono no sale. */
@@ -44,7 +43,6 @@ export default function StoreFooter({ t }: { t: Translate }) {
           {links.map(({ name, href, icon }) => <a key={name} href={href} target="_blank" rel="noreferrer" aria-label={name} title={name}><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d={icon} /></svg></a>)}
         </nav>
       )}
-      <ProblemReport t={t} />
       <div className="footer-legal">
         <p className="footer-links"><Link href="/privacidad">{t("Política de privacidad")}</Link></p>
         <p suppressHydrationWarning>© {year} Winkel<sup>®</sup>. {t("Todos los derechos reservados.")}</p>

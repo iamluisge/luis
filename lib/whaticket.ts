@@ -17,6 +17,7 @@ const templates = {
   code: "WHATICKET_TEMPLATE_CODE",
   cancelled: "WHATICKET_TEMPLATE_CANCELLED",
   reactivated: "WHATICKET_TEMPLATE_REACTIVATED",
+  strike: "WHATICKET_TEMPLATE_STRIKE",
   catalog: "WHATICKET_TEMPLATE_CATALOG",
 } as const;
 export type WhatsAppTemplate = keyof typeof templates;

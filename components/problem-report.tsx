@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { Translate } from "@/lib/i18n";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -73,7 +74,8 @@ export default function ProblemReport({ t }: { t: Translate }) {
   return (
     <>
       <button className="problem-button" type="button" onClick={() => { setSent(null); setErrorMessage(""); setOpen(true); }}>{t("¿Algo no funciona? Repórtalo aquí")}</button>
-      {open && (
+      {/* Fuera del pie de página y del panel de la cuenta: ahí dentro el cuadro saldría recortado. */}
+      {open && createPortal(
         <div className="staff-dialog">
           <form role="dialog" aria-modal="true" aria-labelledby="problem-title" onSubmit={(event) => void send(event)}>
             <h2 id="problem-title">{t(sent ? "✓ Reporte enviado" : "Reportar un problema")}</h2>
@@ -93,8 +95,7 @@ export default function ProblemReport({ t }: { t: Translate }) {
               </>
             )}
           </form>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }

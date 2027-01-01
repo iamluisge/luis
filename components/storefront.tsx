@@ -5,6 +5,7 @@ import Image from "next/image";
 import { categories, products, type Category, type Product, type ProductPhoto } from "@/app/data/products";
 import AccountPanel from "@/components/account-panel";
 import CancelledGate from "@/components/cancelled-gate";
+import CancelledOrder from "@/components/cancelled-order";
 import CartBenefits from "@/components/cart-benefits";
 import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/components/delivery-fields";
 import DrawerHero, { DrawerPicks } from "@/components/drawer-hero";
@@ -1395,6 +1396,7 @@ export default function Storefront() {
       <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onCancelled={closeStore} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
+      {customerCode && <CancelledOrder key={`cancelado-${customerCode}`} hidden={cartOpen || accountOpen} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} picks={picks} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
       <WinkyNews
         customerCode={customerCode}

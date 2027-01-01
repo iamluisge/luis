@@ -16,6 +16,13 @@ export const changeReasons = {
 export type ChangeReason = keyof typeof changeReasons;
 export type OrderChange = { product_name: string; option_name: string; quantity: number; reason: ChangeReason | null };
 
+/** Los pedidos que ya no siguen: cómo se llama su cuenta y lo que se le dice al cliente cuando la abre. */
+export const closedOrders: Partial<Record<OrderStatus, { title: string; notice: string }>> = {
+  voided: { title: "Pedido anulado", notice: "Este pedido se anuló." },
+  cancelled: { title: "Pedido cancelado", notice: "Este pedido se canceló por irresponsabilidad: no se cumplió con lo acordado." },
+  expired: { title: "Apartado eliminado", notice: "Este apartado se eliminó antes de confirmarse." },
+};
+
 /** Lo que devuelve "order_receipt". */
 export type Receipt = {
   number: number;
@@ -160,6 +167,7 @@ export type TicketTotal = { label: string; /** De qué es. */ reason?: string; a
 
 /** Lo que lleva la factura: lo usan la página del enlace y la foto. */
 export function receiptTicket(receipt: Receipt) {
+  const ended = closedOrders[receipt.status];
   const closed = receipt.invoice_number !== null;
   const reserved = receipt.status === "reserved";
   const total = Number(receipt.total);
@@ -172,7 +180,7 @@ export function receiptTicket(receipt: Receipt) {
     { label: "Cliente", value: receipt.customer },
     { label: "Código", value: receipt.code },
     { label: "Fecha", value: shortDate(receipt.date) },
-    ...(!closed && !reserved && receipt.delivery_date ? [{ label: "Entrega aproximada", value: shortDay(receipt.delivery_date) }] : []),
+    ...(!closed && !ended && !reserved && receipt.delivery_date ? [{ label: "Entrega aproximada", value: shortDay(receipt.delivery_date) }] : []),
     ...(receipt.seller ? [{ label: "Vendedora", value: receipt.seller }] : []),
     ...(receipt.route && receipt.route !== "SIN RUTA" ? [{ label: "Zona", value: receipt.route }] : []),
   ];
@@ -188,15 +196,15 @@ export function receiptTicket(receipt: Receipt) {
     { label: "ITBIS", amount: plainAmount(0) },
     // En un apartado, cero también puede ser que falte la tarifa de su zona: no se promete gratis.
     ...(!reserved || shipping > 0 ? [shipping > 0 ? { label: "Envío", amount: plainAmount(shipping) } : { label: "Envío", amount: "GRATIS", kind: "free" as const }] : []),
-    ...(closed || due === total ? [] : [
+    ...(closed || ended || due === total ? [] : [
       { label: "Total", amount: plainAmount(total) },
       ...off("Abonado", Number(receipt.paid)),
       ...off("Saldo a favor", Number(receipt.credit ?? 0)),
     ]),
-    { label: closed ? "Total" : "Total a pagar", amount: money(closed ? total : due), kind: "due" },
+    { label: closed || ended ? "Total" : "Total a pagar", amount: money(closed || ended ? total : due), kind: "due" },
   ];
   return {
-    title: closed ? "Factura" : "Pre-factura",
+    title: closed ? "Factura" : ended?.title ?? "Pre-factura",
     number: closed ? invoiceName(receipt.invoice_number!) : `${reserved ? "Apartado" : "Pedido"} N.º ${receipt.number}`,
     /** Ya facturado, también se dice de qué pedido es. */
     order: closed ? `Pedido N.º ${receipt.number}` : "",
@@ -216,7 +224,7 @@ export function receiptTicket(receipt: Receipt) {
     totals,
     notes: [
       ...(reserved ? ["Tu apartado sigue abierto: el total puede cambiar si agregas o quitas artículos."] : []),
-      ...(closed ? [] : ["Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo."]),
+      ...(closed || ended ? [] : ["Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo."]),
     ],
     returns: returnNote(closed),
   };
