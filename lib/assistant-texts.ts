@@ -158,7 +158,7 @@ const es = {
   catalog: catalogMessage,
   /** Después de apartar, cambiar o cancelar: qué puede hacer ahora. */
   /** Primero, si ya terminó; después, lo demás que puede hacer. */
-  nextSteps: (hasOrder: boolean) => `👇 *¿ESO ES TODO POR HOY?*\n\n✅ Escribe *ESO ES TODO* si ya terminaste${hasOrder ? ": te guardo tu apartado y regresas cuando quieras" : " y regresas cuando quieras"}\n\n*O si quieres hacer algo más:*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo\n\n📖 Escribe *CATÁLOGO* para ver todo lo que hay${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
+  nextSteps: (hasOrder: boolean) => `👇 *¿ESO ES TODO POR HOY?*\n\n✅ Escribe *LISTO* si ya terminaste${hasOrder ? ": te guardo tu apartado" : ""}\n\n*O si quieres hacer algo más:*\n\n🛍️ Escribe *SEGUIR* para apartar más conmigo\n\n📖 Escribe *CATÁLOGO* para ver todo lo que hay${hasOrder ? "\n\n📋 Escribe *VER MI APARTADO*\n\n🚚 Escribe *FINALIZAR PEDIDO* para que te lo enviemos\n\n❌ Escribe *CANCELAR TODO*" : ""}\n\n🙋‍♀️ Escribe *REPRESENTANTE* si prefieres que te atienda una persona`,
   orderSure: (count: string) => `¡Perfecto! 👌 Son ${count}.`,
   orderChanged: (changes: string[], order: string) => `✅ Listo:\n${list(changes)}\n\nTu pedido queda así:\n\n${order}`,
   orderRemoved: (name: string) => `Retiré ${name}`,
@@ -298,7 +298,7 @@ const ht: typeof es = {
   placeFailed: "😔 *MWEN PA T KA REZÈVE L TOUJOU*\n\nKòmand ou a toujou la. Ekri *WI* talè, m ap eseye ankò.",
   goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.\n\n📖 Ekri *KATALÒG* epi m ap voye tout sa ki disponib ba ou.",
   catalog: (name, link) => `Bonjou${name ? `, ${name}` : ""}! 👋 Men katalòg *Winkel* la, ak tout sa ki disponib kounye a pou rezève 🛍️\n\n👉 ${link}\n\n📸 Sere foto ou renmen yo nan telefòn ou.\n✅ Chwazi sa ou vle epi peze *Enviar mi pedido*.`,
-  nextSteps: (hasOrder) => `👇 *ÈSKE SE TOUT POU JODI A?*\n\n✅ Ekri *SE TOUT* si ou fini${hasOrder ? ": m ap sere rezèvasyon ou, epi ou tounen lè ou vle" : " epi ou tounen lè ou vle"}\n\n*Oswa si ou vle fè lòt bagay:*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
+  nextSteps: (hasOrder) => `👇 *ÈSKE SE TOUT POU JODI A?*\n\n✅ Ekri *SE TOUT* si ou fini${hasOrder ? ": m ap sere rezèvasyon ou" : ""}\n\n*Oswa si ou vle fè lòt bagay:*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
   orderSure: (count) => `Pafè! 👌 Se ${count}.`,
   orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}`,
   orderRemoved: (name) => `Mwen retire ${name}`,
