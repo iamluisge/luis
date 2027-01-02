@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -110,6 +111,7 @@ const signUpErrors: Record<string, string> = {
   email: "Revisa el correo electrónico.",
   password: "Esa contraseña es muy fácil de adivinar. Prueba con otra.",
   many: "Hubo demasiados intentos. Espera un momento y vuelve a intentarlo.",
+  consent: "Marca las dos casillas para crear tu cuenta.",
 };
 /** Crea la cuenta en la tienda, o encuentra la que quedó sin confirmar. */
 async function askSignUp(body: Record<string, unknown>) {
@@ -148,6 +150,9 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  /** Las dos casillas obligatorias para crear la cuenta. Nunca salen marcadas de antemano. */
+  const [acceptsPrivacy, setAcceptsPrivacy] = useState(false);
+  const [isAdult, setIsAdult] = useState(false);
   /** El campo donde se intentó copiar o pegar. */
   const [blockedField, setBlockedField] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -360,7 +365,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
   /** Guarda los datos nuevos en la cuenta de siempre y entra con ella. */
   async function finishRecovery(found: Recovery, newEmail: string) {
     const { state } = await askRecovery({
-      id: found.id, code: found.code, email: newEmail, password,
+      id: found.id, code: found.code, email: newEmail, password, accepted: acceptsPrivacy && isAdult,
       data: { first_name: customer.firstName.trim(), last_name: customer.lastName.trim(), province: customer.province, municipality: customer.municipality, sector: customer.sector.trim(), address: customer.address.trim() },
     });
     if (state === "expired") {
@@ -428,6 +433,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
           return;
         }
 
+        if (!acceptsPrivacy || !isAdult) {
+          showError("Marca las dos casillas para crear tu cuenta.");
+          return;
+        }
+
         if (recovery) return await finishRecovery(recovery, normalizedEmail);
 
         const wanted = username.trim().toLowerCase();
@@ -443,6 +453,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         const answer = await askSignUp({
           email: normalizedEmail,
           password,
+          accepted: acceptsPrivacy && isAdult,
           data: {
             full_name: `${customer.firstName.trim()} ${customer.lastName.trim()}`,
             first_name: customer.firstName.trim(),
@@ -934,6 +945,13 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
                   <label className="account-remember"><input type="checkbox" role="switch" checked={remember} onChange={(event) => setRemember(event.target.checked)} />{t("Recordar mi sesión")}</label>
                   <button type="button" onClick={() => go("forgot")}>{t("Olvidé mi contraseña")}</button>
                 </div>
+              )}
+              {mode === "register" && (
+                <fieldset className="account-consent">
+                  <legend>{t("Antes de crear tu cuenta")}</legend>
+                  <label><input type="checkbox" required checked={acceptsPrivacy} onChange={(event) => setAcceptsPrivacy(event.target.checked)} /><span>{t("He leído y acepto la")} <Link href="/privacidad" target="_blank">{t("Política de privacidad")}</Link>. <i className="required-mark" aria-hidden="true">*</i></span></label>
+                  <label><input type="checkbox" required checked={isAdult} onChange={(event) => setIsAdult(event.target.checked)} /><span>{t("Confirmo que tengo 18 años o más.")} <i className="required-mark" aria-hidden="true">*</i></span></label>
+                </fieldset>
               )}
               <button id="account-submit" className="account-submit" type="submit" disabled={busy}>
                 {busy && <span className="account-spinner" aria-hidden="true" />}{busy ? t("Un momento…") : mode === "register" ? t(recovery ? "Guardar mis datos y entrar" : "Crear cuenta") : mode === "verify" ? t("Reenviar verificación") : mode === "forgot" ? t("Enviar enlace") : mode === "new-password" ? t("Guardar contraseña") : t("Entrar")}{!busy && <Icon name="arrow" />}

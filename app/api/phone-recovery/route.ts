@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createClient, type AuthError } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { acceptanceOf } from "@/lib/acceptance";
 import { provinces, zones } from "@/lib/dominican-republic";
 import { emailAddress, hasEmail } from "@/lib/email";
 import { usernameOf } from "@/lib/staff";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey || !hasWhaticket()) return answer({ state: "failed" }, 503);
-  const body = (await request.json().catch(() => null) ?? {}) as { phone?: unknown; id?: unknown; code?: unknown; email?: unknown; password?: unknown; data?: Record<string, unknown> };
+  const body = (await request.json().catch(() => null) ?? {}) as { phone?: unknown; id?: unknown; code?: unknown; email?: unknown; password?: unknown; accepted?: unknown; data?: Record<string, unknown> };
   const recovery = typeof body.id === "string" && id.test(body.id) ? body.id : null;
   const code = text(body.code).replace(/\D/g, "");
   const client = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
@@ -54,6 +55,8 @@ export async function POST(request: Request) {
     const { password } = body;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || usernameOf(email)) return answer({ state: "email" });
     if (typeof password !== "string" || password.length < 8 || password.length > 72) return answer({ state: "password" });
+    const accepted = acceptanceOf(body.accepted);
+    if (!accepted) return answer({ state: "consent" });
     const person = Object.fromEntries(["first_name", "last_name", "province", "municipality", "sector", "address"].map((field) => [field, text(body.data?.[field])]));
     const fits = (field: string, least: number, most: number) => person[field].length >= least && person[field].length <= most;
     if (!fits("first_name", 2, 60) || !fits("last_name", 2, 60) || !fits("sector", 2, 80) || !fits("address", 5, 250)
@@ -62,7 +65,7 @@ export async function POST(request: Request) {
     const { data, error } = await client.rpc("save_phone_recovery", { p_id: recovery, p_code: code, p_email: email, p_data: person });
     if (error) throw error;
     const saved = data as { state: string; account?: string; phone?: string; email?: string };
-    const access = { email, password, email_confirm: true, user_metadata: { ...person, full_name: `${person.first_name} ${person.last_name}`, phone: saved.phone } };
+    const access = { email, password, email_confirm: true, user_metadata: { ...person, full_name: `${person.first_name} ${person.last_name}`, phone: saved.phone }, app_metadata: accepted };
     if (saved.state === "fresh") {
       // El número es de alguien del equipo: su cuenta del panel no se toca, y aquí se le abre una de cliente aparte.
       const { data: made, error: madeError } = await client.auth.admin.createUser(access);

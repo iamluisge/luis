@@ -20,6 +20,7 @@ export const recoveryProblems: Record<string, string> = {
   email: "Revisa el correo electrónico.",
   password: "Esa contraseña es muy fácil de adivinar. Prueba con otra.",
   data: "Completa todos los datos marcados con asterisco.",
+  consent: "Marca las dos casillas para crear tu cuenta.",
 };
 
 type Answer = { state: string; id?: string; wait?: number; undelivered?: true; fresh?: true; saved?: SavedData };

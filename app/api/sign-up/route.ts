@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { acceptanceOf } from "@/lib/acceptance";
 import { sendAccountLink } from "@/lib/account-email";
 import { hasEmail } from "@/lib/email";
 import { getSupabaseClient } from "@/lib/supabase-server";
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey || !hasEmail()) return NextResponse.json({ state: "failed" }, { status: 503 });
-  const body = (await request.json().catch(() => null) ?? {}) as { email?: unknown; password?: unknown; data?: Record<string, unknown>; resume?: unknown };
+  const body = (await request.json().catch(() => null) ?? {}) as { email?: unknown; password?: unknown; data?: Record<string, unknown>; accepted?: unknown; resume?: unknown };
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const { password } = body;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return NextResponse.json({ state: "email" });
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
       return NextResponse.json(account ? { state: "pending", account } : { state: "unknown" });
     }
 
+    const accepted = acceptanceOf(body.accepted);
+    if (!accepted) return NextResponse.json({ state: "consent" });
+
     // Solo pasan los datos del formulario, y con un largo razonable.
     const data = Object.fromEntries(fields.flatMap((field) => {
       const value = body.data?.[field];
@@ -50,7 +54,7 @@ export async function POST(request: Request) {
 
     let account = start.id;
     if (account && start.same_phone && await pendingAccount(email, password)) {
-      const { error } = await client.auth.admin.updateUserById(account, { user_metadata: data });
+      const { error } = await client.auth.admin.updateUserById(account, { user_metadata: data, app_metadata: accepted });
       if (error) throw error;
     } else {
       // Con otra contraseña u otro teléfono se empieza de cero: los enlaces y códigos de antes dejan de servir.
@@ -58,7 +62,7 @@ export async function POST(request: Request) {
         const { error } = await client.auth.admin.deleteUser(account);
         if (error) throw error;
       }
-      const { data: made, error } = await client.auth.admin.createUser({ email, password, email_confirm: false, user_metadata: data });
+      const { data: made, error } = await client.auth.admin.createUser({ email, password, email_confirm: false, user_metadata: data, app_metadata: accepted });
       if (error) {
         if (error.code === "email_exists") return NextResponse.json({ state: "taken" });
         if (error.code === "weak_password") return NextResponse.json({ state: "password" });

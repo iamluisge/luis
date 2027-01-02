@@ -4815,3 +4815,50 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 /* «Ver»: cristal translúcido, sin color. */
 .futuro .card-see, .futuro .card-see:hover { border: 1.5px solid #ffffffcc; background: #ffffff73; backdrop-filter: blur(8px) brightness(1.15); color: #0b0b0c; box-shadow: 0 6px 18px #0000002e; }
 .futuro .card-see:hover { background: #ffffff99; }
+
+/* Política de privacidad */
+html:has(.privacy) { scroll-behavior: smooth; background: #08080b; }
+.privacy { --title: "Sora", "Outfit", sans-serif; min-height: 100vh; padding: 0 max(18px, calc((100vw - 1080px) / 2)) 64px; background: radial-gradient(700px 460px at 100% 0, #b3009266, transparent 70%), radial-gradient(640px 460px at 0 12%, #0089a84d, transparent 70%), linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 28px 28px, #08080b; color: #f4f4f8; font-family: "Outfit", sans-serif; font-size: 17px; line-height: 1.5; }
+.privacy :is(h1, h2, h3, p, ul) { margin: 0; }
+.privacy-hero { padding: 30px 0 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; border-bottom: 2px solid; border-image: linear-gradient(90deg, #12e6ff, #ff3bdb, transparent) 1; }
+.privacy-hero > div { padding-bottom: 38px; display: grid; justify-items: start; gap: 16px; }
+.privacy-hero h1 { margin-top: 26px; font-family: var(--title); font-size: clamp(34px, 6.4vw, 68px); font-weight: 800; line-height: 1.04; letter-spacing: -.04em; }
+.privacy-hero em { display: block; background: linear-gradient(100deg, #12e6ff, #a9b4ff 50%, #ff6be3); background-clip: text; color: transparent; font-style: normal; }
+.privacy-hero p { max-width: 30em; color: #dcdce6; font-size: clamp(17px, 2vw, 21px); }
+.privacy-hero small { color: #a9a9b8; font-size: 14px; }
+.privacy-winky { width: clamp(150px, 30vw, 320px); height: auto; flex: none; filter: drop-shadow(0 0 34px #ff3bdb55); }
+.privacy-nav { position: sticky; z-index: 2; top: 0; margin: 0 -18px; padding: 14px 18px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; background: #08080be6; backdrop-filter: blur(10px); }
+.privacy-nav a { min-height: 44px; padding: 0 18px; display: flex; align-items: center; flex: none; border: 1px solid #ffffff33; border-radius: 99px; background: #ffffff12; color: #fff; font-weight: 600; text-decoration: none; }
+.privacy-nav a:is(:hover, :focus-visible) { border-color: #12e6ff; box-shadow: 0 0 18px #12e6ff55; }
+.privacy-promise { margin-top: 20px !important; padding: 20px 24px; border-radius: 20px; background: linear-gradient(110deg, #12e6ff, #a9b4ff 52%, #ff6be3); color: #0b0b0c; font-size: 19px; }
+.privacy-section { padding-top: 54px; scroll-margin-top: 30px; }
+.privacy-section > h2, .privacy-contact h2 { font-family: var(--title); font-size: clamp(25px, 4vw, 38px); font-weight: 800; line-height: 1.12; letter-spacing: -.03em; }
+.privacy-intro { margin-top: 10px !important; color: #c3c3d0; }
+.privacy-cards { margin-top: 22px !important; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; list-style: none; }
+.privacy-cards.is-small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+#derechos .privacy-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+.privacy-cards li { padding: 22px; display: flex; gap: 16px; border: 1px solid #ffffff24; border-radius: 22px; background: linear-gradient(145deg, #ffffff1f, #ffffff0a); }
+.privacy-cards h3 { font-family: var(--title); font-size: 19px; font-weight: 700; line-height: 1.25; }
+.privacy-cards p { margin-top: 6px; color: #d3d3de; }
+.privacy-cards a { color: #5cefff; font-weight: 600; }
+.privacy-icon { width: 50px; height: 50px; display: grid; flex: none; place-items: center; border-radius: 16px; background: linear-gradient(145deg, #c800a8, #7a0068); color: #fff; box-shadow: 0 0 20px #ff3bdb4d; }
+.privacy-cards li:nth-child(even) .privacy-icon { background: linear-gradient(145deg, #12c9e0, #006c86); box-shadow: 0 0 20px #12e6ff4d; }
+.privacy-contact { margin-top: 60px; padding: clamp(26px, 5vw, 48px); border: 1px solid #ff3bdb80; border-radius: 28px; background: linear-gradient(120deg, #0089a84d, #b3009266); scroll-margin-top: 90px; }
+.privacy-contact p { margin-top: 10px; color: #e6e6ee; }
+.privacy-contact div { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 12px; }
+.privacy-contact a { min-height: 52px; padding: 0 24px; display: flex; align-items: center; border: 1px solid #ffffff66; border-radius: 16px; color: #fff; font-weight: 700; text-decoration: none; }
+.privacy-contact a.is-main { border-color: transparent; background: linear-gradient(110deg, #12e6ff, #a9b4ff 52%, #ff6be3); color: #0b0b0c; }
+@media (max-width: 700px) {
+  .privacy-hero { position: relative; gap: 0; }
+  .privacy-hero > div { padding-bottom: 28px; }
+  .privacy-hero h1 { margin-top: 118px; }
+  .privacy-winky { position: absolute; top: 18px; right: -6px; width: 44vw; max-width: 200px; }
+}
+
+/* Las casillas obligatorias al crear la cuenta */
+.account-drawer .account-form .account-consent { min-width: 0; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; border: 0; }
+.account-consent legend { margin-bottom: 10px; padding: 0; font-weight: 700; }
+.account-drawer .account-form .account-consent label { min-height: 56px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; border: 1.5px solid #d9d9e0; border-radius: 16px; background: #fafafc; font-weight: 500; line-height: 1.35; cursor: pointer; }
+.account-drawer .account-form .account-consent label:has(input:checked) { border-color: #b30092; background: #fdf0fa; }
+.account-drawer .account-form .account-consent input { width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: #b30092; cursor: pointer; }
+.account-consent a { color: #b30092; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
