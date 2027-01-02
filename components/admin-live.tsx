@@ -25,7 +25,7 @@ const kinds: Record<Kind, { text: string; tone: string }> = {
   store_cart: { text: "Apartado hecho en la tienda", tone: "blue" },
   confirmed: { text: "Pedido confirmado", tone: "green" },
 };
-/** Lo que pasa ahora mismo en la página: quién está, quién se registra y quién aparta. Se actualiza sola cada 5 segundos. */
+/** Lo que pasa ahora mismo en la página: quién está, quién se registra y quién aparta. Se actualiza sola cada segundo. */
 export default function AdminLive() {
   const staff = useStaff();
   const isAdmin = staff.role === "admin";
@@ -51,7 +51,7 @@ export default function AdminLive() {
       busy = false;
     }
     void look();
-    const timer = window.setInterval(() => void look(), 5000);
+    const timer = window.setInterval(() => void look(), 1000);
     const returned = () => void look();
     document.addEventListener("visibilitychange", returned);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
@@ -76,11 +76,11 @@ export default function AdminLive() {
       <header>
         <div>
           <h1>En vivo</h1>
-          <p><i aria-hidden="true" /> Se actualiza sola cada 5 segundos.</p>
+          <p><i aria-hidden="true" /> Se actualiza sola cada segundo.</p>
         </div>
         {live && <time dateTime={live.at}>{clockTime(live.at)}</time>}
       </header>
-      {failed && <p className="att-note is-problem" role="alert">No se pudo actualizar. Lo intento otra vez en 5 segundos.</p>}
+      {failed && <p className="att-note is-problem" role="alert">No se pudo actualizar. Lo estoy intentando otra vez.</p>}
       {!live && !failed && <p className="att-note">Buscando quién está en la página…</p>}
       {live && totals && (
         <>

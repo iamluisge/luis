@@ -37,14 +37,25 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
   useEffect(() => {
     if (name === "online") return;
     let active = true;
-    void getSupabaseBrowserClient()!.rpc("live_list", { p_what: name }).then(({ data, error }) => {
-      if (error) reportBackground("No se pudo abrir la lista de «En vivo».", error);
-      if (!active) return;
-      setFailed(Boolean(error));
-      if (!error) setRows(data as Row[]);
-    });
-    return () => { active = false; };
-  }, [name, now]);
+    let busy = false;
+    async function look() {
+      // Con internet lento, la vuelta siguiente espera a que llegue esta.
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const { data, error } = await getSupabaseBrowserClient()!.rpc("live_list", { p_what: name });
+        if (error) throw error;
+        if (active) { setRows(data as Row[]); setFailed(false); }
+      } catch (error) {
+        reportBackground("No se pudo abrir la lista de «En vivo».", error);
+        if (active) setFailed(true);
+      }
+      busy = false;
+    }
+    void look();
+    const timer = window.setInterval(() => void look(), 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [name]);
 
   const wanted = plain(search.trim());
   const fits = (row: { name: string | null; code: string | null; phone?: string | null; number?: number }) => !wanted
@@ -62,7 +73,7 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
           <button type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
         </header>
         {(loaded?.length ?? 0) > 6 && <input type="search" aria-label="Buscar" placeholder="Nombre, teléfono o código" value={search} onChange={(event) => setSearch(event.target.value)} />}
-        {failed && <p className="att-note is-problem" role="alert">No se pudo actualizar. Lo intento otra vez en 5 segundos.</p>}
+        {failed && <p className="att-note is-problem" role="alert">No se pudo actualizar. Lo estoy intentando otra vez.</p>}
         {!loaded && !failed && <p className="att-note">Cargando…</p>}
         {nothing && <p className="att-note">{wanted ? "No encontré a nadie con eso." : empty[name]}</p>}
         <ul className="live-list">
