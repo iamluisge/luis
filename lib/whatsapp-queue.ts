@@ -4,7 +4,7 @@ import { emailAccount, hasEmail } from "@/lib/email";
 import { alertHtml } from "@/lib/email-look";
 import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
 
-/** Solo en el servidor. Los avisos salen uno cada 2 minutos, y las ubicaciones, 5 cada 5 minutos: la base de datos lleva la cuenta y el turno. */
+/** Solo en el servidor. Los avisos salen uno cada 2 minutos; las ubicaciones, 5 cada 5 minutos, y el recordatorio de confirmar el correo, uno cada 5 segundos: la base de datos lleva la cuenta y el turno. */
 type Kind = "due" | "route" | "inactive" | "price" | "location" | "cancelled" | "reactivated" | "stock" | "strike" | "unconfirmed";
 export type QueuedMessage = { kind: Kind; order_id?: string; customer_id?: string; phone: string; name: string; body: string; variables: string[]; queued_by?: string };
 type Claimed = { id: number; kind: Kind; phone: string; name: string; body: string; variables: string[] };
@@ -48,6 +48,7 @@ const longestRun = 38_000;
 export async function sendQueued(client: SupabaseClient) {
   const started = Date.now();
   let sent = 0;
+  let quick = false;
   while (Date.now() - started < longestRun) {
     const { data, error } = await client.rpc("claim_whatsapp_queue");
     if (error) {
@@ -65,7 +66,13 @@ export async function sendQueued(client: SupabaseClient) {
     if (finishError) console.error(`No se pudo anotar el mensaje ${id} de la cola.`, finishError);
     const subject = emailed[kind];
     if (subject) await emailToo(client, id, subject, message.body, alert).catch((cause) => console.error(`No salió el correo del aviso ${id}.`, cause));
-    await new Promise((resolve) => setTimeout(resolve, 7000 + Math.random() * 4000));
+    quick = kind === "unconfirmed";
+    await new Promise((resolve) => setTimeout(resolve, quick ? 5000 : 7000 + Math.random() * 4000));
+  }
+  // Quedan recordatorios del correo: que otra llamada siga enseguida, sin esperar al próximo minuto.
+  if (quick) {
+    const { error } = await client.rpc("whatsapp_queue_tick");
+    if (error) console.warn("La cola de WhatsApp sigue en el próximo minuto.", error.message);
   }
   return sent;
 }

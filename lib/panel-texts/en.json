@@ -4685,7 +4685,7 @@
  "¿Enviar WhatsApp a {0} clientes?": "Send WhatsApp to {0} customers?",
  "¿Enviar WhatsApp a 1 cliente?": "Send WhatsApp to 1 customer?",
  "Winky les recuerda que falta confirmar su correo y les manda el enlace para reenviarlo o cambiarlo.": "Winky reminds them to confirm their email and sends them the link to resend it or change it.",
- "Salen uno cada 2 minutos: el último, en unos {0} minutos.": "They go out one every 2 minutes: the last one in about {0} minutes.",
+ "Salen uno cada 5 segundos, hasta terminar.": "They go out one every 5 seconds until done.",
  "Listo: los mensajes están saliendo. Puedes cerrar esta ventana.": "Done: the messages are going out. You can close this window.",
  "A esos clientes ya se les avisó, o ya confirmaron su correo.": "Those customers were already notified or have confirmed their email."
 }

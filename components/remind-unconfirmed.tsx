@@ -4,7 +4,7 @@ import { useState } from "react";
 import { askConfirm } from "@/components/confirm-dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-/** Manda el recordatorio a los elegidos de «Sin confirmar el correo», uno cada 2 minutos. */
+/** Manda el recordatorio a los elegidos de «Sin confirmar el correo», uno cada 5 segundos. */
 export default function RemindUnconfirmed({ chosen, able, waiting, onAll }: { chosen: string[]; /** A cuántos se les puede escribir ahora. */ able: number; waiting: number; onAll: (on: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -19,11 +19,10 @@ export default function RemindUnconfirmed({ chosen, able, waiting, onAll }: { ch
   }
   async function send() {
     const many = chosen.length !== 1;
-    const minutes = (chosen.length - 1) * 2;
     const sure = await askConfirm({
       kind: "send", title: many ? `¿Enviar WhatsApp a ${chosen.length} clientes?` : "¿Enviar WhatsApp a 1 cliente?", confirm: "Enviar",
       text: "Winky les recuerda que falta confirmar su correo y les manda el enlace para reenviarlo o cambiarlo.",
-      notes: many ? [`Salen uno cada 2 minutos: el último, en unos ${minutes} minutos.`] : [],
+      notes: many ? ["Salen uno cada 5 segundos, hasta terminar."] : [],
     });
     if (!sure) return;
     await run(async () => {
