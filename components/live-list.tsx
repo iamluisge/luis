@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { reportBackground } from "@/lib/background-error";
+import { gentleLoop } from "@/lib/gentle-loop";
 import { formatPhone } from "@/lib/dominican-republic";
 import { clockTime, money, orderStatuses, plainDate, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -37,24 +38,19 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
   useEffect(() => {
     if (name === "online") return;
     let active = true;
-    let busy = false;
-    async function look() {
-      // Con internet lento, la vuelta siguiente espera a que llegue esta.
-      if (document.hidden || busy) return;
-      busy = true;
+    const stop = gentleLoop(async () => {
       try {
         const { data, error } = await getSupabaseBrowserClient()!.rpc("live_list", { p_what: name });
         if (error) throw error;
         if (active) { setRows(data as Row[]); setFailed(false); }
+        return true;
       } catch (error) {
         reportBackground("No se pudo abrir la lista de «En vivo».", error);
         if (active) setFailed(true);
+        return false;
       }
-      busy = false;
-    }
-    void look();
-    const timer = window.setInterval(() => void look(), 1000);
-    return () => { active = false; window.clearInterval(timer); };
+    });
+    return () => { active = false; stop(); };
   }, [name]);
 
   const wanted = plain(search.trim());

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
+import { gentleLoop } from "@/lib/gentle-loop";
 import { clockTime, plainDate } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import LiveList, { type ListName } from "@/components/live-list";
@@ -36,25 +37,19 @@ export default function AdminLive() {
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    let busy = false;
-    async function look() {
-      if (document.hidden || busy) return;
-      busy = true;
+    const stop = gentleLoop(async () => {
       try {
         const { data, error } = await getSupabaseBrowserClient()!.rpc("live_now");
         if (error) throw error;
         if (active) { setLive(data as Live); setFailed(false); }
+        return true;
       } catch (error) {
         reportBackground("No se pudo ver lo que pasa en la página.", error);
         if (active) setFailed(true);
+        return false;
       }
-      busy = false;
-    }
-    void look();
-    const timer = window.setInterval(() => void look(), 1000);
-    const returned = () => void look();
-    document.addEventListener("visibilitychange", returned);
-    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
+    });
+    return () => { active = false; stop(); };
   }, [isAdmin]);
   if (!isAdmin) return <p>Esta pantalla es solo para administradores.</p>;
 

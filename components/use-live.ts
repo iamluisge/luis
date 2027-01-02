@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
+import { restAfter } from "@/lib/gentle-loop";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 /** Las partes del sistema que avisan cuando algo cambia. Qué tabla va en cada una lo dice la base de datos. */
 type Area = "orders" | "deliveries" | "products" | "customers" | "messages" | "staff" | "settings";
 type Marks = Partial<Record<Area, string>>;
 
-const everyMs = 1_000;
 /** Tras un tropiezo de la conexión. */
-const retryMs = 10_000;
+const retryMs = 20_000;
 /** Sin conexión, o si a la base de datos le falta el paso, se pregunta con más calma. */
 const calmMs = 60_000;
 const watchers = new Set<() => void>();
@@ -18,10 +18,11 @@ let asking = false;
 async function ask() {
   window.clearTimeout(timer);
   if (asking || watchers.size === 0) return;
-  let next = everyMs;
+  let next = restAfter(0);
   // Con la página en otra pestaña no se gasta nada: al volver se pregunta enseguida.
   if (!document.hidden) {
     asking = true;
+    const start = Date.now();
     try {
       const { data, error } = await getSupabaseBrowserClient()!.rpc("panel_pulse");
       if (error) {
@@ -30,6 +31,7 @@ async function ask() {
       } else {
         marks = data as Marks;
         watchers.forEach((look) => look());
+        next = restAfter(Date.now() - start);
       }
     } catch (error) {
       next = retryMs;
