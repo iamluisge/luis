@@ -12,7 +12,7 @@ import { PersonRow, whole, type Person } from "@/components/live-people";
 type Kind = "guest" | "enter" | "register" | "web_cart" | "store_cart" | "confirmed";
 type Live = {
   at: string; people: Person[]; online: number; customers: number; visitors_today: number;
-  registered_today: number; pending_today: number; registered_week: number; registered: number;
+  registered_today: number; pending_today: number; /** Falta hasta instalar 20270102130000_unconfirmed_accounts.sql. */ pending?: number; registered_week: number; registered: number;
   making: number; held_web: number; held_store: number; held_total: number; held_today: number;
   confirmed_today: number; confirmed_total: number; staff: string[];
   events: { kind: Kind; at: string; name: string | null; number: number | null; total: number | null }[];
@@ -58,6 +58,7 @@ export default function AdminLive() {
     { name: "online", label: "En la página ahora", value: live.online, tone: "green", notes: [`Con cuenta: ${live.customers}`, `Sin entrar a su cuenta: ${guests}`] },
     { name: "making", label: "Apartando ahora", value: live.making, tone: "amber", notes: ["Están en la página con mercancía apartada"] },
     { name: "registered_today", label: "Registrados hoy", value: live.registered_today, tone: "pink", notes: [live.pending_today ? `Sin confirmar el correo: ${live.pending_today}` : "Todos con el correo confirmado"] },
+    ...(live.pending === undefined ? [] : [{ name: "unconfirmed" as const, label: "Sin confirmar el correo", value: live.pending, tone: "red", notes: ["Se registraron y les falta terminar"] }]),
     { name: "registered", label: "Cuentas en total", value: live.registered, tone: "cyan", notes: [`En los últimos 7 días: ${live.registered_week}`] },
     { name: "visitors_today", label: "Visitantes de hoy", value: live.visitors_today, tone: "blue", notes: ["Personas distintas que entraron"] },
     { name: "held", label: "Apartados abiertos", value: live.held_web + live.held_store, tone: "amber", notes: [`De la web: ${live.held_web}`, `De la tienda: ${live.held_store}`, `Suman ${whole(live.held_total)}`] },

@@ -18,11 +18,11 @@ function spent(since: string, now: string) {
 }
 
 /** Una persona de «En vivo». Tocar su nombre abre su ficha. Sin "children", es alguien que está en la página ahora. */
-export function PersonRow({ person, now, side, children }: { person: Partial<Person> & Pick<Person, "name" | "customer" | "code">; now: string; side?: ReactNode; children?: ReactNode }) {
+export function PersonRow({ person, now, side, pick, children }: { person: Partial<Person> & Pick<Person, "name" | "customer" | "code">; now: string; side?: ReactNode; /** Para elegirla: va en lugar de sus iniciales. */ pick?: ReactNode; children?: ReactNode }) {
   const holding = !children && Number(person.units) > 0;
   return (
     <li data-tone={holding ? "amber" : person.name ? "green" : "gray"}>
-      <i className="att-face" aria-hidden="true">{person.name ? initials(person.name) : "?"}</i>
+      {pick ?? <i className="att-face" aria-hidden="true">{person.name ? initials(person.name) : "?"}</i>}
       <div>
         {person.name
           ? <strong translate="no">{person.customer ? <Link href={`/admin/clientes?completar=${person.customer}`}>{person.name}</Link> : person.name}{person.code && <em>{person.code}</em>}</strong>

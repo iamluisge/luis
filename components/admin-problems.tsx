@@ -68,6 +68,7 @@ export default function AdminProblems() {
       console.error("No se pudo cambiar el reporte.", error);
       return setErrorMessage("No se pudo guardar. Inténtalo otra vez.");
     }
+    window.dispatchEvent(new Event("winkel-news"));
     await load();
   }
 

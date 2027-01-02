@@ -4695,5 +4695,21 @@
  "{0} unidades · {1}": "{0} inite · {1}",
  "Ver mercancía": "Gade machandiz yo",
  "Tienda": "Magazen",
- "Aquí salen los 300 más recientes.": "Men 300 ki pi resan yo."
+ "Aquí salen los 300 más recientes.": "Men 300 ki pi resan yo.",
+ "Sin confirmar el correo": "Imèl pa konfime",
+ "Se registraron y les falta terminar": "Yo enskri, men yo poko fini",
+ "Todos confirmaron su correo.": "Tout moun konfime imèl yo.",
+ "WhatsApp en espera": "WhatsApp ap tann",
+ "Enviando el WhatsApp": "N ap voye WhatsApp la",
+ "El WhatsApp no salió": "WhatsApp la pa soti",
+ "WhatsApp enviado: {0}, {1}": "WhatsApp voye: {0}, {1}",
+ "Tampoco ha confirmado su WhatsApp": "Li poko konfime WhatsApp li tou",
+ "Enviar WhatsApp ({0})": "Voye WhatsApp ({0})",
+ "Por salir: {0}": "Ki poko soti: {0}",
+ "¿Enviar WhatsApp a {0} clientes?": "Voye WhatsApp bay {0} kliyan?",
+ "¿Enviar WhatsApp a 1 cliente?": "Voye WhatsApp bay 1 kliyan?",
+ "Winky les recuerda que falta confirmar su correo y les manda el enlace para reenviarlo o cambiarlo.": "Winky raple yo konfime imèl yo epi li voye lyen pou yo mande l ankò oswa chanje l.",
+ "Salen uno cada 2 minutos: el último, en unos {0} minutos.": "Yo soti youn chak 2 minit: dènye a nan anviwon {0} minit.",
+ "Listo: los mensajes están saliendo. Puedes cerrar esta ventana.": "Bon: mesaj yo ap soti. Ou ka fèmen fenèt sa a.",
+ "A esos clientes ya se les avisó, o ya confirmaron su correo.": "Yo te deja avize kliyan sa yo, oswa yo konfime imèl yo deja."
 }

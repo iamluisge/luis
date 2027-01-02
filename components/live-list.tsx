@@ -7,24 +7,30 @@ import { gentleLoop } from "@/lib/gentle-loop";
 import { formatPhone } from "@/lib/dominican-republic";
 import { clockTime, money, orderStatuses, plainDate, type OrderStatus } from "@/lib/orders";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import RemindUnconfirmed from "@/components/remind-unconfirmed";
+import { canRemind, type Unconfirmed } from "@/lib/unconfirmed";
 import { devices, parts, PersonRow, type Person } from "@/components/live-people";
 
-export type ListName = "online" | "making" | "registered_today" | "registered" | "visitors_today" | "held" | "started_today" | "confirmed_today";
+export type ListName = "online" | "making" | "registered_today" | "unconfirmed" | "registered" | "visitors_today" | "held" | "started_today" | "confirmed_today";
 type Row = {
   id: string; name: string | null; customer: string | null; code: string | null; phone: string | null; at: string;
   pending?: boolean; doing?: Person["doing"]; device?: Person["device"];
   number?: number; status?: OrderStatus; source?: string; seller?: string | null; units?: number | null; total?: number | null; items?: string[] | null;
-};
+} & Partial<Pick<Unconfirmed, "email" | "verified" | "told" | "told_at">>;
 const empty: Record<ListName, string> = {
   online: "Ahora mismo no hay nadie en la página.",
   making: "Ahora mismo nadie está apartando.",
   registered_today: "Hoy no se ha registrado nadie.",
+  unconfirmed: "Todos confirmaron su correo.",
   registered: "Todavía no hay cuentas.",
   visitors_today: "Hoy no ha entrado nadie.",
   held: "No hay apartados abiertos.",
   started_today: "Hoy no se ha empezado ningún pedido.",
   confirmed_today: "Hoy no se ha confirmado ningún pedido.",
 };
+const tellings = { waiting: "WhatsApp en espera", sending: "Enviando el WhatsApp", failed: "El WhatsApp no salió" };
+/** Quien se acaba de registrar quizás lo está confirmando ahora mismo: se puede elegir, pero no sale elegido. */
+const settled = (at: string, now: string) => Date.parse(now) - Date.parse(at) > 15 * 60_000;
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Lo que hay detrás de un cuadro de «En vivo»: quiénes son. Se actualiza junto con la pantalla. */
@@ -33,6 +39,7 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -59,6 +66,8 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
   const loaded = name === "online" ? people : rows;
   const shownPeople = people.filter(fits);
   const shown = (rows ?? []).filter(fits);
+  const able = name === "unconfirmed" ? (rows ?? []).filter((row) => canRemind({ verified: Boolean(row.verified), phone: row.phone, told: row.told ?? null, told_at: row.told_at ?? null }, Date.parse(now))) : [];
+  const isPicked = (row: Row) => picked[row.id] ?? settled(row.at, now);
   const nothing = loaded !== null && (name === "online" ? shownPeople : shown).length === 0;
 
   return (
@@ -69,6 +78,7 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
           <button type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
         </header>
         {(loaded?.length ?? 0) > 6 && <input type="search" aria-label="Buscar" placeholder="Nombre, teléfono o código" value={search} onChange={(event) => setSearch(event.target.value)} />}
+        {name === "unconfirmed" && rows && rows.length > 0 && <RemindUnconfirmed chosen={able.filter(isPicked).map((row) => row.id)} able={able.length} waiting={rows.filter((row) => row.told === "waiting").length} onAll={(on) => setPicked(Object.fromEntries(able.map((row) => [row.id, on])))} />}
         {failed && <p className="att-note is-problem" role="alert">No se pudo actualizar. Lo estoy intentando otra vez.</p>}
         {!loaded && !failed && <p className="att-note">Cargando…</p>}
         {nothing && <p className="att-note">{wanted ? "No encontré a nadie con eso." : empty[name]}</p>}
@@ -76,9 +86,12 @@ export default function LiveList({ name, title, tone, people, online, now, onClo
           {name === "online"
             ? shownPeople.map((person) => <PersonRow key={person.id} person={person} now={now} />)
             : shown.map((row) => (
-              <PersonRow key={row.id} now={now} person={row} side={<><span>{plainDate(row.at)}</span><span>{clockTime(row.at)}</span></>}>
+              <PersonRow key={row.id} now={now} person={row} pick={able.includes(row) ? <input type="checkbox" className="live-pick" aria-label={`Elegir a ${row.name}`} checked={isPicked(row)} onChange={(event) => setPicked({ ...picked, [row.id]: event.target.checked })} /> : undefined} side={<><span>{plainDate(row.at)}</span><span>{clockTime(row.at)}</span></>}>
                 {row.phone && <span>{formatPhone(row.phone)}</span>}
                 {row.pending !== undefined && <b data-tone={row.pending ? "red" : "green"}>{row.pending ? "No ha confirmado el correo" : "Correo confirmado"}</b>}
+                {row.email && <span translate="no">{row.email}</span>}
+                {row.verified === false && <b data-tone="red">Tampoco ha confirmado su WhatsApp</b>}
+                {row.told === "sent" ? <b data-tone="green">{`WhatsApp enviado: ${plainDate(row.told_at!)}, ${clockTime(row.told_at!)}`}</b> : row.told && <b data-tone={row.told === "failed" ? "red" : "amber"}>{tellings[row.told]}</b>}
                 {row.doing && <span>{parts[row.doing]}</span>}
                 {row.device && <span>{devices[row.device]}</span>}
                 {row.status && <>

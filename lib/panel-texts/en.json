@@ -4671,5 +4671,21 @@
  "{0} unidades · {1}": "{0} units · {1}",
  "Ver mercancía": "See items",
  "Tienda": "Store",
- "Aquí salen los 300 más recientes.": "These are the 300 most recent."
+ "Aquí salen los 300 más recientes.": "These are the 300 most recent.",
+ "Sin confirmar el correo": "Email not confirmed",
+ "Se registraron y les falta terminar": "They signed up but have not finished",
+ "Todos confirmaron su correo.": "Everyone confirmed their email.",
+ "WhatsApp en espera": "WhatsApp waiting to go out",
+ "Enviando el WhatsApp": "Sending the WhatsApp",
+ "El WhatsApp no salió": "The WhatsApp was not sent",
+ "WhatsApp enviado: {0}, {1}": "WhatsApp sent: {0}, {1}",
+ "Tampoco ha confirmado su WhatsApp": "Has not confirmed their WhatsApp either",
+ "Enviar WhatsApp ({0})": "Send WhatsApp ({0})",
+ "Por salir: {0}": "Waiting to go out: {0}",
+ "¿Enviar WhatsApp a {0} clientes?": "Send WhatsApp to {0} customers?",
+ "¿Enviar WhatsApp a 1 cliente?": "Send WhatsApp to 1 customer?",
+ "Winky les recuerda que falta confirmar su correo y les manda el enlace para reenviarlo o cambiarlo.": "Winky reminds them to confirm their email and sends them the link to resend it or change it.",
+ "Salen uno cada 2 minutos: el último, en unos {0} minutos.": "They go out one every 2 minutes: the last one in about {0} minutes.",
+ "Listo: los mensajes están saliendo. Puedes cerrar esta ventana.": "Done: the messages are going out. You can close this window.",
+ "A esos clientes ya se les avisó, o ya confirmaron su correo.": "Those customers were already notified or have confirmed their email."
 }

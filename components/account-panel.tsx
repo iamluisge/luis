@@ -203,6 +203,20 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
   }, [supabase, typedPhone]);
 
   useEffect(() => {
+    // El recordatorio de WhatsApp trae cuál es la cuenta: abre donde se pide otro enlace o se cambia el correo.
+    const url = new URL(window.location.href);
+    const reminded = url.searchParams.get("account") === "correo" && url.searchParams.get("cuenta");
+    if (reminded && /^[0-9a-f-]{36}$/i.test(reminded)) {
+      if (reminded !== window.sessionStorage.getItem(newAccountKey)) {
+        window.sessionStorage.setItem(newAccountKey, reminded);
+        window.sessionStorage.removeItem(newEmailKey);
+        window.sessionStorage.removeItem(newTicketKey);
+      }
+      url.searchParams.delete("account");
+      url.searchParams.delete("cuenta");
+      window.history.replaceState(null, "", url);
+      window.setTimeout(onOpen, 0);
+    }
     const created = window.sessionStorage.getItem(newAccountKey);
     if (created) {
       setNewAccount(created);
@@ -214,7 +228,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
     setAccounts(saved);
     // El correo de la última cuenta ya sale escrito.
     if (saved[0]) setEmail((current) => current || usernameOf(saved[0].email) || saved[0].email);
-  }, []);
+  }, [onOpen]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -443,7 +457,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
     setNewEmail(address);
   }
 
-  /** Pasó más de una hora sin confirmar: la cuenta se borró y hay que crearla de nuevo. Lo que ya se escribió sigue ahí. */
+  /** Pasó el tiempo para confirmar: la cuenta se borró y hay que crearla de nuevo. Lo que ya se escribió sigue ahí. */
   function registrationGone() {
     window.sessionStorage.removeItem(newAccountKey);
     setNewAccount("");
