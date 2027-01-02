@@ -4,8 +4,8 @@ import { useState } from "react";
 import { askConfirm } from "@/components/confirm-dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-/** Manda el recordatorio a los elegidos de «Sin confirmar el correo», uno cada 5 segundos. */
-export default function RemindUnconfirmed({ chosen, able, waiting, onAll }: { chosen: string[]; /** A cuántos se les puede escribir ahora. */ able: number; waiting: number; onAll: (on: boolean) => void }) {
+/** Manda el recordatorio a los elegidos de «Registro sin terminar»: los de WhatsApp, uno cada 5 segundos; los correos, enseguida. */
+export default function RemindUnconfirmed({ chosen, emails, able, waiting, onAll }: { chosen: string[]; /** A cuántos de los elegidos les llega por correo. */ emails: number; /** A cuántos se les puede escribir ahora. */ able: number; waiting: number; onAll: (on: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
@@ -20,9 +20,12 @@ export default function RemindUnconfirmed({ chosen, able, waiting, onAll }: { ch
   async function send() {
     const many = chosen.length !== 1;
     const sure = await askConfirm({
-      kind: "send", title: many ? `¿Enviar WhatsApp a ${chosen.length} clientes?` : "¿Enviar WhatsApp a 1 cliente?", confirm: "Enviar",
-      text: "Winky les recuerda que falta confirmar su correo y les manda el enlace para reenviarlo o cambiarlo.",
-      notes: many ? ["Salen uno cada 5 segundos, hasta terminar."] : [],
+      kind: "send", title: many ? `¿Enviar mensaje a ${chosen.length} clientes?` : "¿Enviar mensaje a 1 cliente?", confirm: "Enviar",
+      text: "Les recuerda lo que les falta confirmar y les manda el enlace para terminar.",
+      notes: [
+        ...(chosen.length > emails ? [`Por WhatsApp: ${chosen.length - emails}. Salen uno cada 5 segundos.`] : []),
+        ...(emails > 0 ? [`Por correo: ${emails}. Ya confirmaron el correo y les falta el WhatsApp.`] : []),
+      ],
     });
     if (!sure) return;
     await run(async () => {
@@ -45,7 +48,7 @@ export default function RemindUnconfirmed({ chosen, able, waiting, onAll }: { ch
   return (
     <div className="live-send">
       {able > 0 && <label><input type="checkbox" checked={chosen.length === able} onChange={(event) => onAll(event.target.checked)} /><span>Elegir todos</span></label>}
-      {able > 0 && <button type="button" disabled={busy || chosen.length === 0} onClick={() => void send()}>{busy ? "Enviando…" : `Enviar WhatsApp (${chosen.length})`}</button>}
+      {able > 0 && <button type="button" disabled={busy || chosen.length === 0} onClick={() => void send()}>{busy ? "Enviando…" : `Enviar mensaje (${chosen.length})`}</button>}
       {waiting > 0 && <p><span>{`Por salir: ${waiting}`}</span><button type="button" disabled={busy} onClick={() => void stop()}>Detener</button></p>}
       {note && <p role="status">{note}</p>}
       {problem && <p className="att-note is-problem" role="alert">{problem}</p>}

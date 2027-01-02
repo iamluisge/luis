@@ -1,13 +1,17 @@
 import { publicSite } from "@/lib/deliveries";
+import { formatPhone } from "@/lib/dominican-republic";
 import { firstName } from "@/lib/win-back";
 
-/** Quien creó su cuenta y no ha confirmado el correo, como lo devuelve "live_list". "verified": ya confirmó su WhatsApp. */
-export type Unconfirmed = { id: string; name: string | null; phone: string | null; email: string | null; at: string; verified: boolean; told: "waiting" | "sending" | "sent" | "failed" | null; told_at: string | null };
+/** Quien creó su cuenta y le falta confirmar algo, como lo devuelve "live_list". "verified": ya confirmó su WhatsApp. "email_ok": ya confirmó su correo. */
+export type Unconfirmed = { id: string; name: string | null; phone: string | null; email: string | null; at: string; verified: boolean; email_ok?: boolean; told: "waiting" | "sending" | "sent" | "failed" | null; told_at: string | null };
 
 const oneDay = 24 * 3600_000;
-/** Se le puede escribir: confirmó su WhatsApp y no se le ha mandado hoy. La base de datos lo comprueba otra vez. */
-export const canRemind = (person: Pick<Unconfirmed, "verified" | "phone" | "told" | "told_at">, now: number) =>
-  person.verified && Boolean(person.phone) && !(person.told && person.told !== "failed" && now - Date.parse(person.told_at!) < oneDay);
+type Reminded = Pick<Unconfirmed, "verified" | "email_ok" | "phone" | "told" | "told_at">;
+/** Se le escribe por lo que ya confirmó: lo otro podría ser de otra persona. Nulo si no confirmó nada. */
+export const reminderWay = (person: Reminded) => person.email_ok ? "email" : person.verified && person.phone ? "whatsapp" : null;
+/** Se le puede escribir, y no se le ha escrito hoy. La base de datos lo comprueba otra vez. */
+export const canRemind = (person: Reminded, now: number) =>
+  reminderWay(person) !== null && !(person.told && person.told !== "failed" && now - Date.parse(person.told_at!) < oneDay);
 
 /** Abre la página donde pide otro enlace o cambia el correo. */
 export const finishLink = (account: string) => `${publicSite()}/?account=correo&cuenta=${account}`;
@@ -26,4 +30,16 @@ ${person.email ? `📧 El correo que pusiste es:\n${person.email}\n\n` : ""}Si n
 ${finishLink(person.id)}
 
 Mira también en la carpeta de spam. ¿Necesitas ayuda para terminar? Escríbeme por aquí.`;
+}
+
+/** Por correo, a quien le falta confirmar el WhatsApp. Al entrar en su cuenta le llega el código, y ahí mismo puede corregir el número. */
+export function missingWhatsApp(person: Pick<Unconfirmed, "name" | "phone">) {
+  const name = firstName(person.name ?? "");
+  return {
+    subject: "Te falta un paso en Winkel: confirma tu WhatsApp",
+    title: name ? `¡Ya casi, ${name}!` : "¡Ya casi!",
+    text: `Ya confirmaste tu correo, pero todavía falta confirmar tu WhatsApp para terminar de crear tu cuenta.\n\n${person.phone ? `El número que pusiste es ${formatPhone(person.phone)}. ` : ""}Entra en tu cuenta: te mandamos un código por WhatsApp y lo escribes ahí. Si el número está mal, ahí mismo lo cambias.`,
+    button: { name: "Confirmar mi WhatsApp", link: `${publicSite()}/?account=login` },
+    end: "¿Necesitas ayuda para terminar? Escríbenos por WhatsApp y te ayudamos.",
+  };
 }

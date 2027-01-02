@@ -672,6 +672,7 @@
 .live-dialog header svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .staff-content .live-dialog input[type="search"]:not(#x) { width: 100%; min-height: 50px; margin: 0; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--lit) 55%, transparent); border-radius: 15px; background: #0d0b18; color: #fff; font: inherit; font-size: 16px; }
 .live-send { padding: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #ffffff33; border-radius: 16px; background: #ffffff12; }
+.live-send:empty { display: none; }
 .live-send label { display: flex; align-items: center; gap: 12px; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
 .live-dialog :is(.live-send input, .live-pick) { width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: #12e6ff; cursor: pointer; }
 .live-dialog .live-pick { margin: 8px; }
