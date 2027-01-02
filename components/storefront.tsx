@@ -1108,9 +1108,9 @@ export default function Storefront() {
           <button className="header-icon favorites-button" type="button" aria-label={`${t("Favoritos")} (${favorites.length})`} title={t("Favoritos")} onClick={() => { setAlertError(false); setFavoritesOpen(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
           </button>
-          <button className="header-icon cart-button" type="button" aria-label={t("Abrir carrito, {count} artículos", { count: itemCount })} onClick={() => setCartOpen(true)}>
+          <button className={`header-icon cart-button${itemCount > 0 ? " has-items" : ""}`} type="button" aria-label={t("Abrir carrito, {count} artículos", { count: itemCount })} onClick={() => setCartOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>
-            {itemCount > 0 && <span className="cart-count">{itemCount}</span>}
+            {itemCount > 0 && <span key={itemCount} className="cart-count">{itemCount}</span>}
           </button>
           <div className="region-selector" ref={regionSelectorRef}>
             <button

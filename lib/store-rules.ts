@@ -22,3 +22,6 @@ export function discountName(discount: number, lines: number[], promo: number) {
   const reached = discount * 100 / promotionPercent >= promotionMinimum - .2;
   return { label: `Descuento ${promotionPercent}%`, reason: reached ? `Por comprar RD$${promotionMinimum.toLocaleString("en-US")} o más` : "" };
 }
+
+/** Cuál de los 4 precios al por mayor toca: depende de cuántas unidades de ese producto se llevan. */
+export const tierFor = (units: number) => units >= 12 ? 3 : units >= 6 ? 2 : units >= 3 ? 1 : 0;

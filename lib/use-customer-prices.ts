@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { WholesaleOffers } from "@/lib/offers";
-import { wholesaleMinimum } from "@/lib/store-rules";
+import { tierFor, wholesaleMinimum } from "@/lib/store-rules";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 // Unidades en el carrito para que un cliente sin primera compra pase al por mayor.
 // La base de datos aplica la misma regla en "customer_prices".
-export { wholesaleMinimum };
+export { tierFor, wholesaleMinimum };
 
 type CustomerPrices = {
   code: string | null;
@@ -18,11 +18,6 @@ type CustomerPrices = {
   offers?: WholesaleOffers;
 };
 type Loaded = { key: string; data: CustomerPrices | null };
-
-// El precio de un producto depende de cuántas unidades de ese producto se llevan.
-export function tierFor(units: number) {
-  return units >= 12 ? 3 : units >= 6 ? 2 : units >= 3 ? 1 : 0;
-}
 
 export function useCustomerPrices(units: number, version: number) {
   const supabase = getSupabaseBrowserClient();

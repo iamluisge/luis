@@ -1,4 +1,6 @@
+import type { WholesaleOffers } from "@/lib/offers";
 import type { publicCatalog } from "@/lib/public-catalog";
+import { tierFor } from "@/lib/store-rules";
 
 /** Lo que se le manda a un cliente por WhatsApp: solo lo que se puede apartar ahora mismo, con las fotos de lo que queda. */
 export type CatalogOption = { id: string; name: string; stock: number; photo: string };
@@ -31,19 +33,27 @@ export function catalogItems(products: Published, now = Date.now()): CatalogItem
   });
 }
 
+/** Los precios al por mayor, como los entrega "customer_prices". */
+export type WholesalePrices = { prices: Record<string, number[]>; offers?: WholesaleOffers };
+/** Lo que cuesta cada uno. "units": cuántos lleva de ese artículo. Sin "wholesale", el precio al detalle. Es la misma cuenta que hace "price_order" en la base de datos. */
+export const catalogPrice = (item: { id: string; price: number }, units: number, wholesale: WholesalePrices | null) =>
+  wholesale ? Math.min(item.price, Number(wholesale.prices[item.id]?.[tierFor(units)] ?? item.price), Number(wholesale.offers?.[item.id]?.price ?? item.price)) : item.price;
+
 export const catalogMessage = (name: string, link: string) => `¡Hola${name ? `, ${name}` : ""}! 👋 Este es el catálogo de *Winkel* con todo lo que hay disponible ahora mismo para apartar 🛍️
 
 👉 ${link}
 
 📸 Guarda en tu galería las fotos que quieras.
-✅ Elige lo que te guste y toca *Enviar mi pedido*.`;
+✅ Elige lo que te guste y toca *Enviar mi pedido*.
+
+💰 Los precios que ves son *al detalle*. Para comprar *al por mayor*, elige *6 artículos*, variados o del mismo, y los precios de todo el catálogo cambian solos.`;
 
 const orderTitle = "PEDIDO DEL CATÁLOGO";
 const oneLine = (text: string) => text.replace(/[*\s]+/g, " ").trim();
 
 /** Lo que el cliente manda por WhatsApp desde el catálogo. Sin emojis: al abrir WhatsApp desde el navegador llegan rotos. Winky lo lee con "readCatalogOrder": si cambia uno, cambia el otro. */
-export const catalogOrderText = (lines: { name: string; option: string; quantity: number; amount: string }[], total: string) =>
-  `*${orderTitle}*\n\n${lines.map(({ name, option, quantity, amount }, index) => `*${index + 1}. ${oneLine(name)}*\n${option ? `${oneLine(option)}\n` : ""}Cantidad: ${quantity} | ${amount}`).join("\n\n")}\n\n*TOTAL AL DETALLE: ${total}*`;
+export const catalogOrderText = (lines: { name: string; option: string; quantity: number; amount: string }[], total: string, wholesale: boolean) =>
+  `*${orderTitle}*\n\n${lines.map(({ name, option, quantity, amount }, index) => `*${index + 1}. ${oneLine(name)}*\n${option ? `${oneLine(option)}\n` : ""}Cantidad: ${quantity} | ${amount}`).join("\n\n")}\n\n*TOTAL AL ${wholesale ? "POR MAYOR" : "DETALLE"}: ${total}*`;
 
 export type CatalogOrderLine = { name: string; option: string; quantity: number };
 /** Los artículos de ese mensaje, o null si no es un pedido del catálogo. Lee también como se escribía antes, por quien dejó la página abierta. */

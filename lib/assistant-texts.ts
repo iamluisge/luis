@@ -55,6 +55,10 @@ const es = {
   offerPerson: "¿Prefieres una persona? Escribe «representante».",
   person: "¡Entendido! Te paso con una representante de carne y hueso 🙋‍♀️. Te atenderá por aquí en cuanto esté disponible.\n\nSi me extrañas, escribe «Winky» y vuelvo corriendo 🏃",
   /** Pidió una persona y las vendedoras no están. */
+  /** Respondió NO al mensaje de los clientes que dejaron de comprar. */
+  refusal: "Entendido 👌 Gracias por avisarnos.\n\nSi algún día necesitas algo, aquí me tienes 🐾",
+  hiddenNumber: "📱 Me encanta que quieras comprar, pero WhatsApp no me enseña tu número y sin él no puedo apartarte nada.\n\nEscríbeme aquí tu *NÚMERO DE TELÉFONO* y una representante te atiende.",
+  hiddenThanks: "¡Gracias! 📱 Ya le pasé tu número a una representante. Te atenderá por aquí mismo.",
   personAway: "¡Entendido! Ya le dejé tu mensaje a una representante 🙋‍♀️. Atienden de *lunes a viernes, de 8 a. m. a 6 p. m.*, y te escribirá cuando vuelva.\n\nPero yo no duermo 🤖: si quieres apartar algo *ahora mismo*, mándame la *FOTO* y la cantidad, o escribe *CATÁLOGO* y eliges ahí 🛍️",
   back: ["¡Aquí estoy, presente y peinada! 😎", "¡Llegó Winky, que no cunda el pánico! 🦸", "¿Me llamaste? ¡Vine volando! 🚀"],
   /** Si vuelve a saludar el mismo día. */
@@ -180,9 +184,10 @@ const es = {
   orderNow: (name: string, quantity: number) => `${name}: ahora ${quantity}`,
   orderAgain: (order: string) => `Todavía tengo tu pedido esperando 🛒\n\n${order}`,
   orderReminder: "🛒 *TU PEDIDO SIGUE ESPERANDO*\n\n✅ Escribe *SÍ* si te interesa todo\n\n✂️ Escribe *RETIRAR* si quieres quitar alguno\n\n❌ Escribe *CANCELAR* si ya no lo quieres",
-  orderTotal: (total: string, wholesale: boolean) => `*Total al detalle: ${total}*${wholesale ? "\nLlevas 6 o más: puede salirte al por mayor. Te doy el total final al apartarlo." : ""}`,
+  /** "maybe": ya llega a 6, pero no se pudieron leer los precios al por mayor. */
+  orderTotal: (total: string, rate: "retail" | "wholesale" | "maybe") => rate === "wholesale" ? `*Total al por mayor: ${total}*` : `*Total al detalle: ${total}*${rate === "maybe" ? "\nLlevas 6 o más: puede salirte al por mayor. Te doy el total final al apartarlo." : ""}`,
   orderLine: (number: number, name: string, quantity: number, amount: string) => `*${number}.* ${name}\n     Cantidad: ${quantity}${amount && ` · ${amount}`}`,
-  orderCount: (units: number, total: string) => `${units} ${units === 1 ? "artículo" : "artículos"}${total ? `, por ${total} al detalle` : ""}`,
+  orderCount: (units: number, total: string, wholesale: boolean) => `${units} ${units === 1 ? "artículo" : "artículos"}${total ? `, por ${total} al ${wholesale ? "por mayor" : "detalle"}` : ""}`,
   orderGone: "¡Ay! Lo que elegiste se acaba de agotar 🥲. Abre otra vez el catálogo para ver lo que hay ahora, o dime qué buscas.",
   orderCancelled: "❌ *PEDIDO CANCELADO*\n\n¡Todo tranquilo! No te aparté nada de ese pedido 👌.",
   orderNotPlaced: (names: string[]) => `Esto no te lo pude apartar, porque ya no hay suficiente:\n${list(names)}`,
@@ -230,6 +235,9 @@ const es = {
 const ht: typeof es = {
   offerPerson: "Ou pito yon moun? Ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
+  refusal: "Dakò 👌 Mèsi paske ou di nou sa.\n\nSi yon jou ou bezwen yon bagay, mwen la 🐾",
+  hiddenNumber: "📱 Mwen kontan ou vle achte, men WhatsApp pa montre m nimewo ou, e san li mwen pa ka rezève anyen pou ou.\n\nEkri *NIMEWO TELEFÒN* ou isit la, yon reprezantan ap ede ou.",
+  hiddenThanks: "Mèsi! 📱 Mwen bay yon reprezantan nimewo ou. L ap ede ou isit la menm.",
   personAway: "Dakò! Mwen kite mesaj ou pou yon reprezantan 🙋‍♀️. Yo travay *lendi rive vandredi, 8 a. m. rive 6 p. m.*, l ap ekri ou lè l tounen.\n\nMen mwen pa janm dòmi 🤖: si ou vle rezève yon bagay *kounye a*, voye *FOTO* a ak kantite a, oswa ekri *KATALÒG* pou ou chwazi 🛍️",
   back: ["Men mwen! 😎"],
   greet: ["Bonjou ankò! 🤗 Mwen kontan wè ou.", "Ou tounen! 🥳", "Men ou ankò! 😄 Mwen toujou la."],
@@ -329,9 +337,9 @@ const ht: typeof es = {
   orderNow: (name, quantity) => `${name}: kounye a ${quantity}`,
   orderAgain: (order) => `Kòmand ou a toujou ap tann 🛒\n\n${order}`,
   orderReminder: "🛒 *KÒMAND OU A TOUJOU AP TANN*\n\n✅ Ekri *WI* si tout enterese ou\n\n✂️ Ekri *RETIRE* si ou vle retire youn\n\n❌ Ekri *ANILE* si ou pa vle l ankò",
-  orderTotal: (total, wholesale) => `*Total an detay: ${total}*${wholesale ? "\nOu gen 6 oswa plis: li ka soti nan pri an gwo. M ap ba ou total final la lè m rezève l." : ""}`,
+  orderTotal: (total, rate) => rate === "wholesale" ? `*Total an gwo: ${total}*` : `*Total an detay: ${total}*${rate === "maybe" ? "\nOu gen 6 oswa plis: li ka soti nan pri an gwo. M ap ba ou total final la lè m rezève l." : ""}`,
   orderLine: (number, name, quantity, amount) => `*${number}.* ${name}\n     Kantite: ${quantity}${amount && ` · ${amount}`}`,
-  orderCount: (units, total) => `${units} atik${total ? `, pou ${total} an detay` : ""}`,
+  orderCount: (units, total, wholesale) => `${units} atik${total ? `, pou ${total} an ${wholesale ? "gwo" : "detay"}` : ""}`,
   orderGone: "Ay! Sa ou te chwazi a fèk fini 🥲. Louvri katalòg la ankò pou wè sa ki genyen kounye a, oswa di m sa w ap chèche.",
   orderCancelled: "❌ *KÒMAND ANILE*\n\nPa gen pwoblèm! Mwen pa rezève anyen nan kòmand sa a 👌.",
   orderNotPlaced: (names) => `Mwen pa t ka rezève sa yo, paske pa gen ase ankò:\n${list(names)}`,

@@ -5,7 +5,7 @@ import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
-import { catalogItems, catalogPath, readCatalogOrder } from "@/lib/customer-catalog";
+import { catalogItems, catalogPath, catalogPrice, readCatalogOrder, type WholesalePrices } from "@/lib/customer-catalog";
 import { publicCatalog } from "@/lib/public-catalog";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
@@ -25,7 +25,7 @@ import { answerFromSystem, readDataChange, readSignup } from "@/lib/winky-desk";
 type Variant = { id: string; name: string; color: string; design: string; stock: number };
 type Product = { id: string; name: string; description: string; category: string; variants: Variant[]; photos: { path: string; color: string }[] };
 type Message = { id: string; body: string | null; fromMe: boolean; isNote: boolean; isDeleted: boolean; mediaType: string | null; mediaUrl: string | null; sentFrom: string | null; createdAt: string };
-type Ticket = { channel: string; isGroup: boolean; contact: { number: string | null } | null };
+type Ticket = { channel: string; isGroup: boolean; contact: { number: string | null; name?: string | null } | null };
 /** Un producto reconocido al que le falta la cantidad o la opción. "since": desde qué mensaje se habla de él. "quantity": la que escribió junto a la foto. "listed": salió en una lista con otros. "more": no es un producto, es lo que falta por enseñarle de lo que buscaba. "order": el pedido que mandó desde el catálogo, todavía sin apartar. */
 type Item = { product_id: string; variant_ids: string[]; since: string; asked: number; quantity?: number; message_id?: string; listed?: boolean; more?: Card[]; order?: OrderLine[]; stage?: OrderStage; /** Lo que quiere retirar y falta aclarar: cuál de estas, o cuántas. */ remove?: Unsure[]; /** Se le preguntó si de verdad lo cancela. */ cancelling?: boolean };
 type OrderLine = { variant_id: string; quantity: number };
@@ -476,6 +476,8 @@ const greetingWords = "hola+|ola|holi+s?|hello|hi|hey|buen[oa]s?|d[ií]as?|tarde
 const isGreeting = (text: string) => /\p{L}/u.test(text) && new RegExp(`^(?:(?:${greetingWords})(?!\\p{L})[^\\p{L}\\p{N}]*)+$`, "iu").test(text.trim().replace(/^[^\p{L}\p{N}]+/u, ""));
 /** Lo que WhatsApp Business contesta solo, como el aviso de que la tienda está cerrada, no lo escribió una vendedora. */
 const isAutomatic = (message: Message) => /estamos descansando|horario\s*⏰|gracias por comunicarte/i.test(message.body ?? "");
+/** Lo que contesta solo el WhatsApp de otro negocio. */
+const fromBusiness = (text: string) => /gracias por (comunicar|escribir|contactar|preferir)|bienvenid\S{1,3} a |te (responder|atender|contestar)(emos|é|e) |c[oó]mo podemos ayudar/i.test(text);
 /** Solo pide hacer un cambio en lo que ya tiene si lo dice: «la 3, dos» agrega, no reemplaza. */
 const asksLess = (text: string) => /(quit|cambi|reempla|sustitu|elimin|borr|cancel|d[eé]j[aeo]|s[oó]l[oa]|solamente|nada m[aá]s|menos|s[aá]ca|baja|rebaj|devuel|en vez|en lugar|mejor|ya no|no (la |lo |las |los )?quier|retire|chanje|anile|s[eè]lman|pa vle)/i.test(text);
 /** El cliente llama a Winky por su nombre. */
@@ -546,6 +548,14 @@ const justRemove = (text: string) => /^[^\p{L}\p{N}]*((s[ií]|quiero|deseo|mwen|
 const notYet = (text: string) => /^(?:(?:no|pero|ahora|si) )*(?:todavia(?: no)?|aun no|ahora no|luego|despues|mas tarde|manana|poko|pita)(?: (?:lo|te|confirmo|aviso|gracias|no|digo|le|mejor))*$/.test(plainWords(text).join(" "));
 /** El pedido se compara sin tildes, mayúsculas ni signos. */
 const sameWords = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Los precios al por mayor de lo que está en la tienda, o null si no se pudieron leer. Se piden sin cuenta, igual que el catálogo del cliente. */
+async function readWholesale(): Promise<WholesalePrices | null> {
+  const visitor = getSupabaseClient();
+  const { data, error } = visitor ? await visitor.rpc("customer_prices", { p_units: wholesaleMinimum }) : { data: null, error: new Error("Falta la clave pública.") };
+  if (error) console.error("Winky: no se pudieron leer los precios al por mayor.", error);
+  return error ? null : data as WholesalePrices;
+}
 
 /** Lee el chat, aparta lo que esté claro y responde. Devuelve lo que hay que recordar. */
 async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLoad, isTest, loaded, settled, window, progress }: {
@@ -667,13 +677,12 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   const sentOrder = fresh.flatMap((message) => readCatalogOrder(message.body) ?? []).length > 0 ? readCatalogOrder(fresh.findLast((message) => readCatalogOrder(message.body))!.body) : null;
   if (!isTest && !sentOrder && lastPerson && !resumed && lastPerson.createdAt > minutesAgo(away * 60) && !(lastCall && lastCall.createdAt > lastPerson.createdAt)) return quiet(last);
 
-  // A quien responde el mensaje de los clientes que dejaron de comprar le contesta una persona, salvo que llame a Winky o quiera comprar: pide el catálogo, manda una foto o busca un artículo.
-  if (!isTest && !sentOrder && !called && messages.findLast((message) => message.fromMe && message.createdAt < fresh[0].createdAt)?.body?.includes(winBackMark)) {
-    const buys = wantsCatalog(written) || fresh.some((message) => message.mediaType === "image")
-      || hasWords(written) && !closes && !asksPerson(written) && /^(show|search|similar|more|finalize|change)$/.test((await readRequest(apiKey, [], messages.slice(-10), fresh[0].createdAt, []))?.wish ?? "");
-    if (!buys) return quiet(last, [], "person");
-    chat.data_state = null;
-  }
+  const previousOurs = messages.findLast((message) => message.fromMe && message.createdAt < fresh[0].createdAt);
+  // El saludo automático de otro negocio, que llega a los segundos de escribirle: contestarle haría hablar a dos máquinas.
+  if (!isTest && !sentOrder && previousOurs && Date.parse(fresh[0].createdAt) - Date.parse(previousOurs.createdAt) < 20_000 && fromBusiness(written)) return quiet(last, chat.items);
+  /** Responde al mensaje de los clientes que dejaron de comprar. Winky lo atiende primero, como a cualquiera. */
+  const winBack = !sentOrder && Boolean(previousOurs?.body?.includes(winBackMark));
+  if (winBack) chat.data_state = null;
 
   const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const isToday = (message: Message) => storeDay(message.createdAt) === storeDay(new Date().toISOString());
@@ -705,8 +714,6 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     const lastWinky = messages.findLast((message) => message.fromMe && message.body?.includes(signature));
     const attended = Boolean(lastPerson && (!lastWinky || lastPerson.createdAt > lastWinky.createdAt));
     if (!called && !attended && !(opens && (!previous || previous.createdAt < minutesAgo(hoursGreeting * 60)))) {
-      // A los clientes que dejaron de comprar solo les contesta una persona.
-      if (messages.findLast((message) => message.fromMe)?.body?.includes(winBackMark)) return quiet(last);
       handedOver = true;
     } else chat.data_state = null;
   } else if (asksPerson(written) || wantsPerson(written) && !messages.findLast((message) => message.fromMe)?.body?.includes(kindMark)) {
@@ -753,6 +760,43 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     }
     chat.data_state = null;
     steppedIn = true;
+  }
+  // Lo que contesta al «¿por qué no has vuelto?»: se le agradece y lo lee una persona. Si pregunta o quiere comprar, sigue como cualquier cliente.
+  if (winBack && !called && !opens && hasWords(written) && !fresh.some((message) => message.mediaType === "image")) {
+    if (/^\W*(no+p?|no gracias|stop|non)\W*$/iu.test(written)) {
+      await send([{ body: assistantTexts(await readLanguage(apiKey, messages)).refusal, exact: true }]);
+      log.push({ phone, kind: "seller", detail: "Respondió NO al mensaje de clientes anteriores: no quiere recibir más." });
+      return quiet(last);
+    }
+    const wish = (await readRequest(apiKey, [], messages.slice(-10), fresh[0].createdAt, []))?.wish ?? "none";
+    if (wish === "none" || wish === "chat" || wish === "question" && !/[?¿]|\b(d[oó]nde|cu[aá]nto|c[oó]mo|qu[eé] (horario|precio))\b/i.test(written)) {
+      welcomes = false;
+      await chatBack("El cliente responde al mensaje donde la tienda le preguntaba por qué dejó de comprar. Contesta a lo que dijo, en dos frases como mucho: si se queja, pide disculpas en serio, sin chistes, y dile que lo leerá una persona de la tienda; si todo está bien, dale las gracias. Termina diciéndole que escriba «catálogo» si quiere ver la mercancía, o «representante» si prefiere una persona. No prometas dinero, descuentos ni soluciones.");
+      log.push({ phone, kind: "seller", detail: `Contestó al mensaje de clientes anteriores: ${written.trim().slice(0, 300)}` });
+      return quiet(last);
+    }
+  }
+  // WhatsApp no enseña el número de algunas personas. Sin él no se sabe quién es ni se le puede apartar, pero sí contestarle.
+  if (!phone) {
+    const language = await readLanguage(apiKey, messages);
+    const texts = assistantTexts(language);
+    const given = written.match(/(?<!\d)(809|829|849)\D?(\d{3})\D?(\d{4})(?!\d)/);
+    const about = given ? `Su número es ${given.slice(1).join("-")}.` : sentOrder ? "Mandó un pedido del catálogo." : fresh.some((message) => message.mediaType === "image") ? "Mandó una foto." : written.trim().slice(0, 200);
+    if (given) await send([{ body: texts.hiddenThanks, exact: true }]);
+    else if (sentOrder || fresh.some((message) => message.mediaType === "image")) await send([{ body: texts.hiddenNumber, exact: true }]);
+    else {
+      const asks = !opens && hasWords(written) && !closes ? (await readRequest(apiKey, [], messages.slice(-10), fresh[0].createdAt, []))?.wish ?? "none" : "none";
+      const reply = asks === "question" ? await answerFromSystem({
+        client, apiKey, phone: ticketId, language, catalog: await rpc<Product[]>(client, "assistant_catalog"), about: [], waiting: "", order: "",
+        lines: messages.slice(-20).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) })),
+        note: "WhatsApp no enseña el número de este cliente: no sabes quién es ni puedes ver su cuenta ni sus pedidos. Si pregunta por eso, pídele que escriba su número de teléfono.",
+      }) : null;
+      if (reply) await send([{ body: reply.answer, exact: true }]);
+      else if (/^(show|search|similar|more|finalize|change)$/.test(asks)) await send([{ body: texts.hiddenNumber, exact: true }]);
+      else await chatBack("WhatsApp no enseña el número de este cliente, así que no puedes apartarle nada. Si quiere comprar, que escriba «catálogo» para ver la mercancía, o su número de teléfono para que lo atienda una representante.");
+    }
+    if (given || !opens) log.push({ phone: null, kind: "seller", detail: about });
+    return quiet(last);
   }
   if (fresh.some(otherFile)) log.push({ phone, kind: "seller", detail: "Mandó un video, un documento o una ubicación. Míralo en su chat." });
 
@@ -941,16 +985,22 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   // Mientras se registra solo se le atiende si cancela o quita algo: lo demás son sus datos.
   const refersToOrder = !handedOver && Boolean(order) && (order!.stage !== "ready" || order!.cancelling || command === "cancel" || /^\W*(quiero |deseo )?(retir|quit)/i.test(written.trim())) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? "")) && (hasWords(written) || justYes(written));
   if (buyer.state !== "blocked" && (sentOrder || refersToOrder)) {
-    const [catalog, language, prices] = await Promise.all([
+    const [catalog, language, prices, wholesale, priceType] = await Promise.all([
       loadCatalog(), readLanguage(apiKey, messages),
       publicCatalog().then((shop) => new Map(catalogItems(shop?.products ?? []).map(({ id, price }) => [id, price])), (error) => { console.error("Winky: no se pudieron leer los precios del pedido.", error); return new Map<string, number>(); }),
+      // Los mismos precios que le enseñó el catálogo al llegar a 6.
+      readWholesale(),
+      client.from("customers").select("price_type").eq("phone", phone).limit(1).maybeSingle<{ price_type: string | null }>().then(({ data }) => data?.price_type ?? null),
     ]);
     const texts = assistantTexts(language);
     type Line = ReturnType<typeof fitOrder>["kept"][number];
-    const totalOf = (lines: Line[]) => lines.every(({ product }) => prices.has(product.id)) ? lines.reduce((sum, { product, quantity }) => sum + quantity * prices.get(product.id)!, 0) : 0;
     const unitsOf = (lines: Line[]) => lines.reduce((sum, { quantity }) => sum + quantity, 0);
-    const written1 = ({ product, variant, quantity }: Line) => `${quantity} × ${label(product, language, variant)}${prices.has(product.id) ? `: ${money(quantity * prices.get(product.id)!)}` : ""}`;
-    const listOf = (lines: Line[]) => [lines.map(({ product, variant, quantity }, index) => texts.orderLine(index + 1, label(product, language, variant), quantity, prices.has(product.id) ? money(quantity * prices.get(product.id)!) : "")).join("\n"), totalOf(lines) > 0 && texts.orderTotal(money(totalOf(lines)), unitsOf(lines) >= wholesaleMinimum)].filter(Boolean).join("\n\n");
+    /** Al por mayor desde 6 artículos en su primera compra. Después, como haya quedado su cuenta. */
+    const rateOf = (lines: Line[]) => priceType ? priceType === "wholesale" && wholesale ? "wholesale" : "retail" : unitsOf(lines) < wholesaleMinimum ? "retail" : wholesale && lines.every(({ product }) => wholesale.prices[product.id]) ? "wholesale" : "maybe";
+    const each = (product: Product, lines: Line[]) => catalogPrice({ id: product.id, price: prices.get(product.id)! }, unitsOf(lines.filter((line) => line.product.id === product.id)), rateOf(lines) === "wholesale" ? wholesale : null);
+    const totalOf = (lines: Line[]) => lines.every(({ product }) => prices.has(product.id)) ? lines.reduce((sum, { product, quantity }) => sum + quantity * each(product, lines), 0) : 0;
+    const written1 = ({ product, variant, quantity }: Line, _index: number, all: Line[]) => `${quantity} × ${label(product, language, variant)}${prices.has(product.id) ? `: ${money(quantity * each(product, all))}` : ""}`;
+    const listOf = (lines: Line[]) => [lines.map(({ product, variant, quantity }, index) => texts.orderLine(index + 1, label(product, language, variant), quantity, prices.has(product.id) ? money(quantity * each(product, lines)) : "")).join("\n"), totalOf(lines) > 0 && texts.orderTotal(money(totalOf(lines)), rateOf(lines))].filter(Boolean).join("\n\n");
     const keepOrder = (lines: Line[], stage: OrderStage) => { order = { product_id: "", variant_ids: [], since: new Date().toISOString(), asked: 0, stage, order: lines.map(({ variant, quantity }) => ({ variant_id: variant.id, quantity })) }; };
 
     if (sentOrder) {
@@ -1045,7 +1095,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         const question = numbered.length > 1 ? texts.orderWhichOf(numbered) : texts.orderHowMany(numbered[0][1], next.get(open[0].ids[0])!.quantity);
         await send([...(changes.length > 0 ? [{ body: texts.orderTook(changes), exact: true }] : []), { body: question, exact: true, alone: true }]);
       } else {
-        const short = [left.map((line, index) => `*${index + 1}.* ${line.quantity} × ${nameOf(line)}`).join("\n"), totalOf(left) > 0 && texts.orderTotal(money(totalOf(left)), unitsOf(left) >= wholesaleMinimum)].filter(Boolean).join("\n\n");
+        const short = [left.map((line, index) => `*${index + 1}.* ${line.quantity} × ${nameOf(line)}`).join("\n"), totalOf(left) > 0 && texts.orderTotal(money(totalOf(left)), rateOf(left))].filter(Boolean).join("\n\n");
         await send([...(changes.length > 0 ? [{ body: texts.orderChanged(changes, short) + await bulkNote(unitsOf(left), language), exact: true }] : []), { body: texts.orderAskSure, exact: true, alone: true }]);
       }
       return quiet(last, []);
@@ -1100,7 +1150,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     }
     if (reply === "question") {
       const talk = messages.slice(-40).map((message) => ({ by: message.fromMe ? "tienda" as const : "cliente" as const, isNew: fresh.includes(message), text: said(message) }));
-      const known = await answerFromSystem({ client, apiKey, phone, lines: talk, language, catalog, about: [...new Set(lines.map(({ product }) => product.name))], waiting: "", order: `${lines.map(written1).join("\n")}${totalOf(lines) > 0 ? `\nTotal al detalle, sin el envío: ${money(totalOf(lines))}` : ""}` });
+      const known = await answerFromSystem({ client, apiKey, phone, lines: talk, language, catalog, about: [...new Set(lines.map(({ product }) => product.name))], waiting: "", order: `${lines.map(written1).join("\n")}${totalOf(lines) > 0 ? `\nTotal al ${rateOf(lines) === "wholesale" ? "por mayor" : "detalle"}, sin el envío: ${money(totalOf(lines))}` : ""}` });
       if (known && !known.known) log.push({ phone, kind: "seller", detail: `Hizo una pregunta: ${written.trim().slice(0, 200)}` });
       await send([{ body: known?.answer ?? texts.answerLater, exact: true }, ask]);
       return quiet(last, chat.items);
@@ -1135,7 +1185,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (reply === "confirm") {
       if (stage === "all") {
         keepOrder(lines, "sure");
-        await send([{ body: texts.orderSure(texts.orderCount(unitsOf(lines), totalOf(lines) > 0 ? money(totalOf(lines)) : "")), exact: true }, { body: texts.orderAskSure, exact: true, alone: true }]);
+        await send([{ body: texts.orderSure(texts.orderCount(unitsOf(lines), totalOf(lines) > 0 ? money(totalOf(lines)) : "", rateOf(lines) === "wholesale")), exact: true }, { body: texts.orderAskSure, exact: true, alone: true }]);
         return quiet(last, []);
       }
       order!.stage = "ready";
@@ -1836,17 +1886,27 @@ export async function attendChat(client: SupabaseClient, ticketId: string, late?
     insist(() => whaticket<Ticket>(`/tickets/${ticketId}`)),
     whaticket<{ messages: Message[] }>(`/tickets/${ticketId}/messages`).then(({ messages }) => messages, () => undefined),
   ]);
-  const phone = ticket.contact?.number?.match(/^1((?:809|829|849)\d{7})$/)?.[1];
-  if (ticket.isGroup || ticket.channel !== "WHATSAPP" || !phone || (arrived.test_phone && arrived.test_phone !== phone)) return;
+  if (ticket.isGroup || ticket.channel !== "WHATSAPP") return;
+  let number = ticket.contact?.number ?? "";
+  // A quien escribe por primera vez, WhaTicket puede tardar unos segundos en ponerle el número.
+  for (const wait of [1, 3]) {
+    if (number) break;
+    await pause(wait);
+    number = (await whaticket<Ticket>(`/tickets/${ticketId}`).catch(() => ticket)).contact?.number ?? "";
+  }
+  /** Vacío: WhatsApp no enseña su número. */
+  const phone = number ? number.match(/^1((?:809|829|849)\d{7})$/)?.[1] : "";
+  if (phone === undefined || (arrived.test_phone && arrived.test_phone !== phone)) return;
 
-  const customer = () => {
+  const customer = (): Promise<Buyer> => {
+    if (!phone) return Promise.resolve({ state: "new" });
     const load = insist(() => rpc<Buyer>(client, "assistant_customer", { p_phone: phone }));
     load.catch(() => {});
     return load;
   };
   let buyerLoad = customer();
   // Si se le avisó de algo que volvió, su respuesta trata de eso.
-  const offersLoad = rpc<Item[]>(client, "assistant_offers", { p_phone: phone }).catch((error) => { console.error("Winky: no se pudo leer lo que se le ofreció.", error); return []; });
+  const offersLoad = !phone ? Promise.resolve([]) : rpc<Item[]>(client, "assistant_offers", { p_phone: phone }).catch((error) => { console.error("Winky: no se pudo leer lo que se le ofreció.", error); return []; });
   let waited = false;
   for (let attempt = 0; attempt < 48; attempt += 1) {
     const chat = await insist(() => rpc<Chat & { state: "newer" | "busy" | "ready" }>(client, "assistant_start", { p_ticket: ticketId, p_at: arrived.at }));
@@ -1880,6 +1940,8 @@ export async function attendChat(client: SupabaseClient, ticketId: string, late?
         ? { handled: new Date().toISOString(), items: [], data: chat.data_state, confirmed: undefined, log: [{ phone, kind: "seller", detail: "Algo falló al atenderlo. Revisa su chat." }] }
         : { handled: null, items: before.items, data: before.data, confirmed: undefined, log: [] };
     }
+    // Sin número, el equipo lo encuentra por su nombre en WhaTicket.
+    if (!phone) result.log = result.log.map((entry) => ({ ...entry, phone: null, detail: `${ticket.contact?.name || "Cliente"} (número oculto): ${entry.detail}` }));
     await insist(() => rpc(client, "assistant_finish", { p_ticket: ticketId, p_handled: result.handled, p_items: result.items, p_data_state: result.data, p_log: result.log }));
     // Si falla, la repite la tarea que manda las pre-facturas pendientes.
     if (result.confirmed) {
@@ -1906,7 +1968,7 @@ export async function attendMissed(client: SupabaseClient) {
   if (!process.env.WHATICKET_TOKEN) return 0;
   type Waiting = Ticket & { id: string; lastReceivedMessageAt: string | null };
   const pages = await Promise.all(["open", "pending"].map((status) => insist(() => whaticket<{ tickets: Waiting[] }>(`/tickets?status=${status}`))));
-  const recent = pages.flatMap(({ tickets }) => tickets).filter((ticket) => !ticket.isGroup && ticket.channel === "WHATSAPP" && /^1(809|829|849)\d{7}$/.test(ticket.contact?.number ?? "")
+  const recent = pages.flatMap(({ tickets }) => tickets).filter((ticket) => !ticket.isGroup && ticket.channel === "WHATSAPP" && /^(1(809|829|849)\d{7})?$/.test(ticket.contact?.number ?? "")
     && ticket.lastReceivedMessageAt && ticket.lastReceivedMessageAt > minutesAgo(missedWindow) && ticket.lastReceivedMessageAt < minutesAgo(1.5));
   if (recent.length === 0) return 0;
   const missed = new Set(await insist(() => rpc<string[]>(client, "assistant_missed", { p_chats: recent.map(({ id, lastReceivedMessageAt }) => ({ id, at: lastReceivedMessageAt })) })));
