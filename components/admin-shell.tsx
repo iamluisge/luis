@@ -33,6 +33,7 @@ type MenuItem = { label: string; icon: string; href?: string; links?: MenuLink[]
 // Una sección con un solo enlace para ese puesto sale como el enlace mismo: no hay que abrir nada.
 const menu: MenuItem[] = [
   { label: "Dashboard", icon: "M4 18a9 9 0 1 1 16 0ZM12 14l4-5", href: "/admin", roles: ["packer", "seller", "delivery"] },
+  { label: "En vivo", icon: "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 16a6 6 0 0 1 0-8M16 8a6 6 0 0 1 0 8M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14", href: "/admin/en-vivo" },
   { label: "Recibir pedidos", icon: "M4 6v12M7 6v12M10 6v12M13 6v12M16 6v12M20 6v12", href: "/admin/despacho", roles: ["delivery"], notAdmin: true },
   { label: "Mis entregas", icon: "M3 7h11v9H3ZM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", href: "/admin/entregas", roles: ["delivery"], notAdmin: true },
   { label: "Ruta del día", icon: "M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7", href: "/admin/ruta", roles: ["delivery"], notAdmin: true },

@@ -47,6 +47,7 @@ import { productLimit } from "@/lib/limits";
 import { mergeProducts, mineChanged, sharedMoment, useLiveAccount, useLiveStore, useMineChanged } from "@/lib/live-store";
 import { offerNames, type Promotion, type WholesaleOffers } from "@/lib/offers";
 import { useCart } from "@/lib/use-cart";
+import { useStoreHere } from "@/lib/use-store-here";
 import { askOrderNotices } from "@/lib/ask-notices";
 import { isStaffDevice, isStorePreview } from "@/lib/staff";
 import { useCustomerPrices, wholesaleMinimum } from "@/lib/use-customer-prices";
@@ -563,6 +564,8 @@ export default function Storefront() {
   const unitsInCart = (productId: string) => cartLines.reduce((total, line) => total + (line.product.id === productId ? line.quantity : 0), 0);
   const { customer, customerCode: accountCode, signedIn: hasSession, userId, loading: pricesLoading, failed: pricesFailed, unitPrice } = useCustomerPrices(itemCount + (quickViewProduct ? quickViewQuantity : 0), catalogVersion + liveVersion);
   useLiveAccount(userId);
+  useStoreHere(quickViewProduct ? "product" : cartOpen ? "cart" : favoritesOpen ? "favorites" : accountOpen ? hasSession ? "account" : "register"
+    : search || photoSearchState !== "idle" ? "search" : activeSection === storeSections[0] ? "home" : "shop", userId);
   useEffect(() => {
     setCustomerCode(accountCode);
     setSignedIn(hasSession);

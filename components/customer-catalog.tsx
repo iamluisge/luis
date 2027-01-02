@@ -8,6 +8,7 @@ import { productLimit } from "@/lib/limits";
 import { pesos } from "@/lib/orders";
 import { savePhotos } from "@/lib/save-photos";
 import { wholesaleMinimum } from "@/lib/store-rules";
+import { useStoreHere } from "@/lib/use-store-here";
 import { whatsappLinks } from "@/lib/whatsapp-links";
 
 const chosenKey = "winkel-catalogo-elegidos";
@@ -98,6 +99,7 @@ function Sheet({ label, onClose, children }: { label: string; onClose: () => voi
 }
 
 export default function CustomerCatalog() {
+  useStoreHere("shop");
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<Chosen>({});

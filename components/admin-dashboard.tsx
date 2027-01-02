@@ -21,6 +21,7 @@ type StockProduct = {
 };
 
 const quickActions = [
+  { label: "En vivo", hint: "Quién está en la página ahora", href: "/admin/en-vivo", icon: "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 16a6 6 0 0 1 0-8M16 8a6 6 0 0 1 0 8M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14", roles: ["admin"] },
   { label: "Clientes", hint: "Registrar y buscar", href: "/admin/clientes", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4 3-6 8-6s8 2 8 6", roles: ["admin", "seller"] },
   { label: "Nuevo pedido", hint: "Apartar o confirmar", href: "/admin/pedidos/nuevo", icon: "M6 3h12v18H6ZM12 8v8M8 12h8", roles: ["admin", "seller"] },
   { label: "Pedidos", hint: "Ver por estado y ruta", href: "/admin/pedidos", icon: "M6 3h12v18H6ZM9 8h6M9 12h6M9 16h4", roles: ["admin", "seller", "packer"] },

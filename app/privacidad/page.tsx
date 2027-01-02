@@ -35,7 +35,7 @@ const kept: Card[] = [
   { icon: "bag", title: "Tus compras", text: "Pedidos, facturas, pagos, comprobantes que subes, devoluciones, saldo a favor, Winky puntos y opiniones con sus fotos." },
   { icon: "pin", title: "Tu ubicación", text: "Solo si tú la compartes para la entrega. No te seguimos ni la leemos cuando no usas la aplicación." },
   { icon: "chat", title: "Lo que nos escribes", text: "Mensajes de WhatsApp y de la página, reportes de problemas y las fotos que mandas para buscar un artículo." },
-  { icon: "device", title: "Datos técnicos", text: "Tipo de equipo y navegador cuando reportas un problema, y la dirección de internet, que usamos para la seguridad y para saber desde qué país nos visitas." },
+  { icon: "device", title: "Datos técnicos", text: "Tipo de equipo y navegador cuando reportas un problema, y la dirección de internet, que usamos para la seguridad y para saber desde qué país nos visitas. Mientras tienes la página abierta, vemos que estás conectado y en qué parte estás, como el inicio o el carrito. Eso se borra a los 2 días." },
   { icon: "camera", title: "Tu cámara y tu rostro", text: "La cámara se usa solo cuando tú la abres. Si activas la entrada con tu rostro, sus medidas se quedan en tu equipo y no nos llegan. Como cliente, nunca usamos tu micrófono." },
 ];
 const uses: Card[] = [
@@ -88,7 +88,7 @@ export default function Page() {
           <Link href="/"><Image src="/winkel-logo-blanco.svg" alt="Winkel, volver a la tienda" width={170} height={66} priority /></Link>
           <h1>Política de <em>privacidad</em></h1>
           <p>Tus datos son tuyos. Aquí te explicamos, claro y por partes, qué guardamos y para qué.</p>
-          <small>Vigente desde el 1 de enero de 2027, para www.winkel.com.do y la aplicación Winkel.</small>
+          <small>Vigente desde el 2 de enero de 2027, para www.winkel.com.do y la aplicación Winkel.</small>
         </div>
         <Image className="privacy-winky" src="/winky/saluda.webp" alt="Winky saludando" width={710} height={900} sizes="(max-width: 700px) 46vw, 320px" priority />
       </header>
