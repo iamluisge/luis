@@ -30,6 +30,8 @@ type Profile = { full_name: string; role: "customer" | StaffRole; username?: str
 /** La cuenta que se acaba de crear en esta pestaña, para seguir con su WhatsApp al volver. */
 const newAccountKey = "winkel-cuenta-nueva";
 const newEmailKey = "winkel-cuenta-nueva-correo";
+/** La prueba de que esta pestaña creó la cuenta, para entrar sola cuando se confirme el correo. */
+const newTicketKey = "winkel-cuenta-nueva-prueba";
 const usernameErrors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ.",
@@ -118,7 +120,7 @@ const signUpErrors: Record<string, string> = {
 /** Crea la cuenta en la tienda, o encuentra la que quedó sin confirmar. */
 async function askSignUp(body: Record<string, unknown>) {
   const response = await fetch("/api/sign-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return await response.json().catch(() => ({ state: "failed" })) as { state: string; account?: string; emailed?: boolean };
+  return await response.json().catch(() => ({ state: "failed" })) as { state: string; account?: string; emailed?: boolean; ticket?: string };
 }
 
 /** El enlace que confirma el correo de una cuenta nueva sale por el servicio de correos de la tienda. */
@@ -281,6 +283,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
       else setProfile(null);
       if (session?.user) {
         window.sessionStorage.removeItem(newAccountKey);
+        window.sessionStorage.removeItem(newTicketKey);
         setNewAccount("");
       }
       if (event === "SIGNED_IN" && session?.user.email_confirmed_at) {
@@ -317,6 +320,44 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
       setNotice("Correo verificado. Ya puedes continuar en Winkel.");
     }
   }, [open, user]);
+
+  // El correo se puede confirmar en otro equipo: esta página pregunta y, cuando esté, entra sola.
+  const entering = useRef(false);
+  useEffect(() => {
+    if (!supabase || !newAccount || user) return;
+    let active = true;
+    const look = async () => {
+      if (entering.current) return;
+      entering.current = true;
+      try {
+        const response = await fetch("/api/sign-up/enter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: newAccount, ticket: window.sessionStorage.getItem(newTicketKey) }) });
+        const answer = await response.json() as { state: string; email?: string; token?: string };
+        if (!active) return;
+        if (answer.state === "enter" && answer.token && answer.email) {
+          setRememberSession(remember);
+          const { error } = await supabase.auth.verifyOtp({ type: "email", token_hash: answer.token });
+          if (error) throw error;
+          if (remember) setAccounts(saveAccount({ email: answer.email, name: "", token: "" }));
+          setPassword("");
+          setConfirmPassword("");
+          setMode("login");
+        } else if (answer.state === "confirmed") {
+          window.sessionStorage.removeItem(newAccountKey);
+          setNewAccount("");
+          setMode("login");
+          setErrorMessage("");
+          setNotice("Tu correo ya está confirmado. Inicia sesión.");
+        }
+      } catch (error) {
+        reportBackground("No se pudo entrar sola la cuenta nueva.", error);
+      } finally {
+        entering.current = false;
+      }
+    };
+    void look();
+    const timer = window.setInterval(() => void look(), 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [newAccount, remember, supabase, user]);
 
   const isStaff = user !== null && isStaffRole(profile?.role);
   const choosingPassword = mode === "new-password";
@@ -486,6 +527,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
           return;
         }
         window.sessionStorage.setItem(newAccountKey, answer.account);
+        window.sessionStorage.setItem(newTicketKey, answer.ticket ?? "");
         setNewAccount(answer.account);
         linkSentTo(normalizedEmail);
         if (!answer.emailed) {
@@ -550,6 +592,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
             const pending = await askSignUp({ email: normalizedEmail, password, resume: true });
             if (pending.account) {
               window.sessionStorage.setItem(newAccountKey, pending.account);
+              window.sessionStorage.setItem(newTicketKey, pending.ticket ?? "");
               setNewAccount(pending.account);
               linkSentTo(normalizedEmail);
               setEmail(normalizedEmail);

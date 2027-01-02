@@ -389,6 +389,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Te enviamos un enlace al correo {email}. Ábrelo para confirmar. Revisa también el spam.": ["We sent a link to {email}. Open it to confirm. Check your spam folder too.", "Nou voye yon lyen bay {email}. Louvri l pou konfime. Gade nan spam tou."],
   "Te enviamos un enlace al correo. Ábrelo para confirmar. Revisa también el spam.": ["We sent you a link by email. Open it to confirm. Check your spam folder too.", "Nou voye yon lyen nan imèl ou. Louvri l pou konfime. Gade nan spam tou."],
   "Un momento: en menos de un minuto enviamos el enlace a {email}. No cierres esta página.": ["One moment: we'll send the link to {email} in less than a minute. Don't close this page.", "Yon ti moman: n ap voye lyen an bay {email} nan mwens pase yon minit. Pa fèmen paj sa a."],
+  "Puedes abrirlo en tu teléfono o en otro equipo: al confirmarlo, esta página entra sola en tu cuenta.": ["You can open it on your phone or another device: once confirmed, this page signs you in by itself.", "Ou ka louvri l sou telefòn ou oswa yon lòt aparèy: depi ou konfime l, paj sa a ap antre nan kont ou poukont li."],
   "Escribe tu correo correcto": ["Type your correct email", "Ekri bon imèl ou"],
   "Usar este correo": ["Use this email", "Sèvi ak imèl sa a"],
   "Usar este número": ["Use this number", "Sèvi ak nimewo sa a"],

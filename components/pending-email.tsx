@@ -66,6 +66,7 @@ export default function PendingEmail({ account, email, onChanged, onGone, onConf
     <section className="phone-check">
       <strong>{t("Confirma tu correo")}</strong>
       <p>{email ? t("Te enviamos un enlace al correo {email}. Ábrelo para confirmar. Revisa también el spam.", { email }) : t("Te enviamos un enlace al correo. Ábrelo para confirmar. Revisa también el spam.")}</p>
+      <p>{t("Puedes abrirlo en tu teléfono o en otro equipo: al confirmarlo, esta página entra sola en tu cuenta.")}</p>
       {waiting ? <p role="status">{t("Un momento: en menos de un minuto enviamos el enlace a {email}. No cierres esta página.", { email: waiting })}</p> : changing ? (
         <form onSubmit={(event) => void change(event)}>
           <label>{t("Escribe tu correo correcto")}<input required type="email" autoComplete="email" maxLength={200} value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus /></label>

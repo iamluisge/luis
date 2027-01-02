@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { acceptanceOf } from "@/lib/acceptance";
 import { sendAccountLink } from "@/lib/account-email";
 import { hasEmail } from "@/lib/email";
+import { ticketFor } from "@/lib/sign-up-ticket";
 import { getSupabaseClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
       if (!await pendingAccount(email, password)) return NextResponse.json({ state: "unknown" });
       const { data: account, error } = await client.rpc("account_to_confirm", { p_email: email });
       if (error) throw error;
-      return NextResponse.json(account ? { state: "pending", account } : { state: "unknown" });
+      return NextResponse.json(account ? { state: "pending", account, ticket: ticketFor(account as string) } : { state: "unknown" });
     }
 
     const accepted = acceptanceOf(body.accepted);
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
       emailed = false;
       console.error("No salió el enlace del correo de una cuenta nueva.", cause);
     }
-    return NextResponse.json({ state: "created", account, emailed });
+    return NextResponse.json({ state: "created", account, emailed, ticket: ticketFor(account) });
   } catch (cause) {
     console.error("No se pudo crear la cuenta.", cause);
     return NextResponse.json({ state: "failed" }, { status: 503 });
