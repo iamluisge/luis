@@ -25,6 +25,9 @@ export const wavesOf = <Item,>(items: Item[]) => Array.from({ length: Math.ceil(
 /** Los mensajes escritos a mano: dónde se guardan sus fotos y hasta cuánto llevan. */
 export const groupPhotoBucket = "group-photos";
 export const maxMessagePhotos = 10;
+/** Un solo video por mensaje, en MP4. WhatsApp no recibe como video los que pasan de 16 MB. */
+export const maxVideoBytes = 16 * 1024 * 1024;
+export const isVideo = (path: string) => /\.mp4$/.test(path);
 export const maxMessage = 4000;
 /** Lo que se sabe de un grupo en WhaTicket. "name" null: no está. */
 export type FoundGroup = { key: string; name: string | null; lastReceived: string | null };

@@ -5,7 +5,7 @@ import EmojiMenu from "@/components/emoji-menu";
 import GroupMessageEditor, { type GroupMessage } from "@/components/group-message";
 import { useStaff } from "@/components/admin-shell";
 import { reportBackground } from "@/lib/background-error";
-import { canPost, closingMessages, defaultEmojis, groupOffer, nextPosts, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, wavesOf, type FoundGroup, type PostEmojis, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, defaultEmojis, groupOffer, isVideo, nextPosts, postGroups, postPhotos, postProblem, postText, postTitle, unitsLeft, wavesOf, type FoundGroup, type PostEmojis, type PostProduct } from "@/lib/group-post";
 import { shortDate } from "@/lib/orders";
 import { catalogScreen, keep } from "@/lib/panel-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -44,7 +44,7 @@ const openGroup = "WhaTicket solo deja publicar si otra persona escribió en el 
 const problems: Record<string, string> = {
   closed: `${openGroup}, y pulsa «Enviar otra vez».`,
   unknown: "WhaTicket no contestó y no sabemos si ese mensaje salió. Mira el grupo antes de seguir.",
-  unconfirmed: "WhatsApp no terminó de recibir las fotos. Mira el grupo y pulsa «Enviar otra vez».",
+  unconfirmed: "WhatsApp no terminó de recibir las fotos o el video. Mira el grupo y pulsa «Enviar otra vez».",
   undelivered: "WhatsApp no dejó publicar en este grupo. Casi siempre es porque el número de la tienda no es administrador y ahí solo escriben los administradores, o porque ya no está en el grupo. Arréglalo en el teléfono y pulsa «Enviar otra vez».",
   photo: "Una de las fotos ya no existe. Pulsa «Saltar y seguir», o corrige las fotos del producto.",
   rejected: "WhaTicket no aceptó el mensaje. Revisa que WhatsApp esté conectado en WhaTicket.",
@@ -276,7 +276,7 @@ export default function AdminGroupPosts() {
               return (
                 <li key={ticket} className={failed ? "is-stopped" : undefined}>
                   <strong translate="no">{first.group}</strong>
-                  <p><span translate="no">{first.name}</span> · {first.step < first.photos ? <>Foto {first.step + 1} de {first.photos}</> : "Enviando el texto"} · {left === 1 ? "Es el último." : `Faltan ${left}.`}</p>
+                  <p><span translate="no">{first.name}</span> · {first.step < first.photos ? first.name === "Video" ? "Enviando el video" : <>Foto {first.step + 1} de {first.photos}</> : "Enviando el texto"} · {left === 1 ? "Es el último." : `Faltan ${left}.`}</p>
                   <div className="pub-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de este producto"><i style={{ width: `${Math.max(6, progress)}%` }} /></div>
                   {failed && <>
                     <p className="pub-alert" role="alert">{problems[first.problem ?? ""] ?? problems.rejected}</p>
@@ -422,8 +422,7 @@ export default function AdminGroupPosts() {
               )) : shownPost ? <>
                 {shownPost.photos.length > 0 && <div className={`pub-shots${shownPost.photos.length === 1 ? " is-one" : ""}`}>
                   {shownPost.photos.slice(0, 4).map((photo, index) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <span key={photo.url}><img src={photo.url} alt="" decoding="async" />{index === 3 && shownPost.photos.length > 4 && <b>+{shownPost.photos.length - 4}</b>}</span>
+                    <span key={photo.url}>{isVideo(photo.url) ? <video src={photo.url} controls playsInline preload="metadata" /> : /* eslint-disable-next-line @next/next/no-img-element */ <img src={photo.url} alt="" decoding="async" />}{index === 3 && shownPost.photos.length > 4 && <b>+{shownPost.photos.length - 4}</b>}</span>
                   ))}
                 </div>}
                 {shownPost.body.trim() && <pre translate="no">{shownPost.body.trim()}</pre>}

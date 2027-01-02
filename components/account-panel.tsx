@@ -15,6 +15,7 @@ import ProfilePhoto from "@/components/profile-photo";
 import EditAccount from "@/components/edit-account";
 import FaceAccess, { FaceIcon } from "@/components/face-access";
 import FaceCamera, { type FaceCapture } from "@/components/face-camera";
+import PendingEmail from "@/components/pending-email";
 import PhoneCheck from "@/components/phone-check";
 import PhoneRecovery, { askRecovery, recoveryProblems, type Recovery } from "@/components/phone-recovery";
 import { canReadFaces, forgetFace, hasFace, isFaceOf, moveFace, saveFace } from "@/lib/device-face";
@@ -28,6 +29,7 @@ type AccountMode = "login" | "register" | "verify" | "forgot" | "new-password";
 type Profile = { full_name: string; role: "customer" | StaffRole; username?: string | null; phone?: string | null; /** Vacío si todavía no confirma su WhatsApp. */ phone_verified_at?: string | null };
 /** La cuenta que se acaba de crear en esta pestaña, para seguir con su WhatsApp al volver. */
 const newAccountKey = "winkel-cuenta-nueva";
+const newEmailKey = "winkel-cuenta-nueva-correo";
 const usernameErrors: Record<string, string> = {
   USERNAME_TAKEN: "Ese usuario ya existe. Escribe otro.",
   INVALID_USERNAME: "El usuario lleva de 3 a 30 letras o números, sin espacios, acentos ni ñ.",
@@ -140,6 +142,8 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
   /** Ya entró con su código, pero le faltan estos datos. */
   const [incomplete, setIncomplete] = useState<MissingField[] | null>(null);
   const [newAccount, setNewAccount] = useState("");
+  /** A qué correo se le mandó el enlace. */
+  const [newEmail, setNewEmail] = useState("");
   /** Solo se acuerda de su teléfono: el que va a recibir el código, y lo que se recuperó al escribirlo. */
   const [recovering, setRecovering] = useState("");
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -200,6 +204,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
     const created = window.sessionStorage.getItem(newAccountKey);
     if (created) {
       setNewAccount(created);
+      setNewEmail(window.sessionStorage.getItem(newEmailKey) ?? "");
       setMode("verify");
     }
     setRemember(shouldRememberSession());
@@ -392,6 +397,11 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
     setNotice("¡Listo! Tus datos quedaron actualizados y ya entraste en tu cuenta.");
   }
 
+  function linkSentTo(address: string) {
+    window.sessionStorage.setItem(newEmailKey, address);
+    setNewEmail(address);
+  }
+
   /** Pasó más de una hora sin confirmar: la cuenta se borró y hay que crearla de nuevo. Lo que ya se escribió sigue ahí. */
   function registrationGone() {
     window.sessionStorage.removeItem(newAccountKey);
@@ -477,6 +487,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         }
         window.sessionStorage.setItem(newAccountKey, answer.account);
         setNewAccount(answer.account);
+        linkSentTo(normalizedEmail);
         if (!answer.emailed) {
           setMode("verify");
           showError("Tu cuenta se creó, pero el correo no salió. Toca «Reenviar verificación».");
@@ -488,7 +499,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
       }
 
       if (mode === "verify") {
-        const sent = await sendEmailLink(newAccount ? { account: newAccount } : { email: normalizedEmail });
+        const sent = await sendEmailLink({ email: normalizedEmail });
         if (sent === "unknown") return registrationGone();
         if (sent === "asked") return setNotice("Si ese correo está pendiente de confirmar, te enviamos el enlace. Revisa también el spam. Si no llega, crea la cuenta otra vez.");
         if (sent === "many") return showError("Pediste muchos enlaces hoy. Inténtalo mañana o escríbele a Winkel por WhatsApp.");
@@ -540,6 +551,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
             if (pending.account) {
               window.sessionStorage.setItem(newAccountKey, pending.account);
               setNewAccount(pending.account);
+              linkSentTo(normalizedEmail);
               setEmail(normalizedEmail);
               setMode("verify");
               setNotice("Tu cuenta ya está creada. Solo falta confirmarla: escribe el código de WhatsApp y abre el enlace del correo. Si no te llegó, toca «Reenviar verificación».");
@@ -828,7 +840,7 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         ) : user && !choosingPassword ? (isStaff || !profile ? <p className="account-role">{t("Cargando…")}</p> :
           <div className="account-content">
             {notice && <p className="account-message account-success" role="status">{t(notice)}</p>}
-            {needsCode && !incomplete && profile.phone_verified_at === null && <PhoneCheck account={user.id} canChange onPassed={() => void phonePassed()} t={t} />}
+            {needsCode && !incomplete && profile.phone_verified_at === null && <PhoneCheck account={user.id} onPassed={() => void phonePassed()} t={t} />}
             {needsCode && (incomplete || profile.phone_verified_at !== null) && (
               <form className="order-form account-form" onSubmit={activateCode}>
                 <strong>{t(incomplete ? "Completa los datos que faltan para poder comprar" : "Completa tus datos para activar tu código de cliente")}</strong>
@@ -897,10 +909,10 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
                 </ul>
               </section>
             )}
-            {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} canChange={false} onPassed={keepPassed} onGone={registrationGone} t={t} />}
+            {mode === "verify" && newAccount && <PhoneCheck key={newAccount} account={newAccount} onPassed={keepPassed} onGone={registrationGone} t={t} />}
+            {mode === "verify" && newAccount && <PendingEmail key={`correo-${newAccount}`} account={newAccount} email={newEmail} onChanged={(address) => { linkSentTo(address); setEmail(address); setNotice(""); }} onGone={registrationGone} onConfirmed={() => { setMode("login"); setNotice("Tu correo ya está confirmado. Inicia sesión."); }} t={t} />}
             {mode === "register" && recovering && !recovery && <PhoneRecovery key={recovering} phone={recovering} onPassed={phoneRecovered} onCancel={() => setRecovering("")} t={t} />}
-            {!(mode === "register" && recovering && !recovery) && <form className="order-form account-form" onSubmit={submitAccountForm}>
-              {mode === "verify" && newAccount && <strong>{t("Confirma tu correo")}</strong>}
+            {!(mode === "register" && recovering && !recovery) && !(mode === "verify" && newAccount) && <form className="order-form account-form" onSubmit={submitAccountForm}>
               {mode === "register" && (
                 <>
                   {recovery?.fresh && <p className="known-customer" role="status"><strong>{t("✓ Confirmamos que el {phone} es tuyo.", { phone: formatPhone(recovery.phone) })}</strong> {t("Ese número está en una cuenta del equipo, que sigue igual. Aquí abres tu cuenta de cliente: usa un correo distinto al de la otra.")}</p>}

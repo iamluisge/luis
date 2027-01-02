@@ -44,7 +44,7 @@
 .staff-app .staff-content .staff-button.is-light:hover { border-color: var(--area); background: var(--area-soft); }
 .staff-app .staff-content .staff-button.is-danger { border: 0; background: linear-gradient(110deg, #a50d26, #dc2643); box-shadow: 0 12px 24px -13px #c8102e, inset 0 1px #ffffff4d; color: #fff; }
 .staff-app .staff-content .staff-button:active:not(:disabled) { transform: scale(.97); }
-.staff-app .staff-content .staff-button:disabled { opacity: .5; box-shadow: none; }
+.staff-app .staff-content .staff-button:disabled { border-color: transparent; background: #e4e0ea; color: #55505f; opacity: 1; box-shadow: none; }
 
 /* Pestañas: botones sueltos, cada uno con su color; el elegido se llena. */
 .staff-content .order-tabs:not(.is-status) { width: fit-content; max-width: 100%; margin: 0 0 20px; padding: 4px 4px 14px; flex-wrap: wrap; gap: 9px; border: 0; border-radius: 0; background: none; box-shadow: none; scrollbar-width: none; }

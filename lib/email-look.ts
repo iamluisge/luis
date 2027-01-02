@@ -3,27 +3,29 @@ import { publicSite } from "@/lib/deliveries";
 import { changeText, priceText, receiptTicket, type OrderChange, type Receipt } from "@/lib/receipt";
 import type { PriceChange } from "@/lib/winky-news";
 
-/** El diseño de los correos: con tablas y estilos en cada parte, porque es lo que entienden todos los correos. Las fotos se cargan de la página. */
+/**
+ * El diseño de los correos: con tablas y estilos en cada parte, porque es lo que entienden todos los correos. Las fotos se cargan de la página.
+ * En modo oscuro, Gmail invierte los colores lisos pero no los degradados: un texto sobre un degradado deja de leerse. Por eso todo texto va sobre un color liso, oscuro sobre claro, y Gmail lo voltea completo.
+ */
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const font = "font-family:'Trebuchet MS',Verdana,Arial,sans-serif";
 const table = (style: string, rows: string, more = "") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${more} style="${style}">${rows}</table>`;
-const button = (link: string, name: string) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td bgcolor="#e11d48" style="border-radius:999px;background-color:#e11d48;background-image:linear-gradient(100deg,#ff1744,#a21caf 52%,#1e6bff)"><a href="${escapeHtml(link)}" style="display:inline-block;padding:18px 36px;${font};color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none">${escapeHtml(name)} &rarr;</a></td></tr></table>`;
+const button = (link: string, name: string) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td bgcolor="#b30092" style="border-radius:999px;background-color:#b30092"><a href="${escapeHtml(link)}" style="display:inline-block;padding:18px 36px;${font};color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none">${escapeHtml(name)} &rarr;</a></td></tr></table>`;
 
 /** "preview": lo que Gmail enseña al lado del asunto, antes de abrirlo. */
-function frame({ title, preview, dark, alarm = false, image, content }: { title: string; preview: string; dark: boolean; /** En rojo: una alerta. */ alarm?: boolean; image: { file: string; height: number }; content: string }) {
-  const scheme = dark ? "dark" : "light";
-  const [outside, inside] = alarm ? ["#07040a", "background-color:#120a11"] : dark ? ["#07071a", "background-color:#0b0b22;background-image:linear-gradient(160deg,#2a0716,#0b0b22 45%,#071c46)"] : ["#ece8f3", "background-color:#f6f4fa"];
+function frame({ title, preview, wide = false, alarm = false, image, content }: { title: string; preview: string; /** La factura, que lleva más cosas. */ wide?: boolean; /** En rojo: una alerta. */ alarm?: boolean; image: { file: string; height: number }; content: string }) {
+  const inside = alarm ? "#fff3f5" : wide ? "#f6f4fa" : "#ffffff";
   return `<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${scheme}"><meta name="supported-color-schemes" content="${scheme}"><title>${escapeHtml(title)}</title>
-<style>:root { color-scheme: ${scheme}; supported-color-schemes: ${scheme}; }</style></head>
-<body style="margin:0;padding:0;background:${outside}">
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(title)}</title>
+<style>:root { color-scheme: light; supported-color-schemes: light; }</style></head>
+<body style="margin:0;padding:0">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preview)}</div>
-${table(`background:${outside}`, `<tr><td align="center" style="padding:24px 10px">
-${table(`max-width:${dark ? 520 : 600}px`, `<tr><td bgcolor="#e11d48" style="padding:2px;border-radius:28px;background-color:#e11d48;background-image:linear-gradient(120deg,${alarm ? "#ff2448,#ffffff 50%,#ff2448" : "#ff1744,#7a1bff 50%,#1e8bff"})">
-${table(`border-radius:26px;overflow:hidden;${inside}`, `<tr><td style="line-height:0"><img src="${publicSite()}/correo/${image.file}" width="${dark ? 516 : 596}" alt="Winkel" style="display:block;width:100%;height:auto;border:0;border-radius:26px 26px 0 0;background:#0b0b22;color:#ffffff;font:bold 30px Arial,sans-serif;line-height:${image.height}px;text-align:center"></td></tr>
-${content}`)}
+${table("", `<tr><td align="center" style="padding:0">
+${table(`max-width:${wide ? 600 : 520}px`, `<tr><td bgcolor="#e11d48" style="padding:2px;border-radius:28px;background-color:#e11d48;background-image:linear-gradient(120deg,${alarm ? "#ff2448,#ff9aa9 50%,#ff2448" : "#12e6ff,#a9b4ff 50%,#ff3bdb"})">
+${table(`border-radius:26px;overflow:hidden;background-color:${inside}`, `<tr><td style="line-height:0"><img src="${publicSite()}/correo/${image.file}" width="${wide ? 596 : 516}" alt="Winkel" style="display:block;width:100%;height:auto;border:0;border-radius:26px 26px 0 0;background:#0b0b22;color:#ffffff;font:bold 30px Arial,sans-serif;line-height:${image.height}px;text-align:center"></td></tr>
+${content}`, `bgcolor="${inside}"`)}
 </td></tr>`)}
-</td></tr>`, `bgcolor="${outside}"`)}
+</td></tr>`)}
 </body></html>`;
 }
 
@@ -32,40 +34,40 @@ type Letter = { title: string; /** Los párrafos. */ text: string; button?: { na
 /** Un aviso corto, con la portada de Winky. */
 export function letterHtml({ title, text, button: action, code, end }: Letter) {
   const paragraphs = text.split(/\n{2,}/).map((part) => escapeHtml(part.trim()).replace(/\n/g, "<br>")
-    .replace(/https:\/\/[^\s<]+[^\s<.,;:]/g, (link) => `<a href="${link}" style="color:#5cc8ff">${link.replace(/^https:\/\//, "")}</a>`));
+    .replace(/https:\/\/[^\s<]+[^\s<.,;:]/g, (link) => `<a href="${link}" style="color:#8a0071;font-weight:bold">${link.replace(/^https:\/\//, "")}</a>`));
   return frame({
-    title, preview: text.replace(/\s+/g, " ").slice(0, 140), dark: true, image: { file: "portada.jpg", height: 200 },
+    title, preview: text.replace(/\s+/g, " ").slice(0, 140), image: { file: "portada.jpg", height: 200 },
     content: `<tr><td align="center" style="padding:30px 26px 34px;${font};text-align:center">
-<p style="margin:0 0 10px;color:#5cc8ff;font-size:12px;font-weight:bold;letter-spacing:4px">WINKEL</p>
-<h1 style="margin:0 0 18px;color:#ffffff;font-size:28px;line-height:1.2">${escapeHtml(title)}</h1>
-${code ? `<p style="margin:0 0 20px;padding:18px 10px;border:2px solid #5cc8ff;border-radius:18px;background:#0e1a44;color:#ffffff;font-size:38px;font-weight:bold;letter-spacing:10px">${escapeHtml(code)}</p>` : ""}
-${paragraphs.map((part) => `<p style="margin:0 0 16px;color:#d5dcff;font-size:17px;line-height:1.55">${part}</p>`).join("\n")}
+<p style="margin:0 0 10px;color:#00697f;font-size:13px;font-weight:bold;letter-spacing:4px">WINKEL</p>
+<h1 style="margin:0 0 18px;color:#14101c;font-size:28px;line-height:1.2">${escapeHtml(title)}</h1>
+${code ? `<p style="margin:0 0 20px;padding:18px 10px;border:2px solid #b30092;border-radius:18px;background:#fdeefa;color:#14101c;font-size:38px;font-weight:bold;letter-spacing:10px">${escapeHtml(code)}</p>` : ""}
+${paragraphs.map((part) => `<p style="margin:0 0 16px;color:#2e2838;font-size:17px;line-height:1.55">${part}</p>`).join("\n")}
 ${action ? `<div style="padding-top:12px">${button(action.link, action.name)}</div>` : ""}
-${end ? `<p style="margin:28px 0 0;color:#9aa6d6;font-size:13px;line-height:1.55">${escapeHtml(end)}</p>` : ""}
+${end ? `<p style="margin:28px 0 0;color:#5a5366;font-size:14px;line-height:1.55">${escapeHtml(end)}</p>` : ""}
 </td></tr>`,
   });
 }
 
 /** La alerta de un código o de un pedido cancelado: la misma que ve en la web y que le llega por WhatsApp. */
 export function alertHtml(alert: CustomerAlert) {
-  const say = (text: string, style = "") => `<p style="margin:0 0 20px;color:#ffffff;font-size:17px;line-height:1.5;${style}">${text}</p>`;
+  const say = (text: string, style = "") => `<p style="margin:0 0 20px;color:#2a0a12;font-size:17px;line-height:1.5;${style}">${text}</p>`;
   const row = (cells: string) => `<table role="presentation" align="center" cellpadding="0" cellspacing="6" style="margin:0 auto 20px"><tr>${cells}</tr></table>`;
-  const box = (inside: string) => `<div style="margin:0 0 24px;padding:18px;border:1px solid #ff2448;border-radius:18px;background:#3d0f1e;color:#ffffff;font-size:17px;line-height:1.4">${inside}</div>`;
+  const box = (inside: string) => `<div style="margin:0 0 24px;padding:18px;border:1px solid #ff2448;border-radius:18px;background:#ffdde3;color:#2a0a12;font-size:17px;line-height:1.4">${inside}</div>`;
   const title = alertTitle(alert);
   const content = alert.kind === "cancelled"
     ? say("<b>Tu código de cliente fue cancelado</b>", "font-size:19px") + badge(alert.badge)
-      + row(alertReasons.map((text) => `<td width="33%" align="center" valign="middle" style="padding:14px 6px;border:1px solid #4a3a44;border-radius:14px;background:#241820;${font};color:#ffffff;font-size:13px;line-height:1.3">${text}</td>`).join(""))
+      + row(alertReasons.map((text) => `<td width="33%" align="center" valign="middle" style="padding:14px 6px;border:1px solid #e3b6bf;border-radius:14px;background:#ffffff;${font};color:#2a0a12;font-size:13px;line-height:1.3">${text}</td>`).join(""))
       + box(alert.permanent ? "<b style=\"font-size:22px\">Cancelación definitiva</b><br>Este código ya no puede reactivarse." : "Para volver a comprar, reactívalo con un depósito de<br><b style=\"font-size:40px\">RD&#36;390</b>")
       + (alert.permanent ? "" : button(publicSite(), "Reactivar mi código"))
     : badge(alert.badge) + say(strikeReason)
-      + row([1, 2, 3].map((step) => `<td width="52" height="52" align="center" style="border:2px solid ${step <= alert.total ? "#ff2448" : "#6b5f66"};border-radius:50%;background:${step <= alert.total ? "#d3082c" : "#241820"};${font};color:#ffffff;font-size:22px;font-weight:bold">${step <= alert.total ? "&#10005;" : step}</td>`).join(""))
+      + row([1, 2, 3].map((step) => `<td width="52" height="52" align="center" style="border:2px solid ${step <= alert.total ? "#d3082c" : "#a08a90"};border-radius:50%;background:${step <= alert.total ? "#d3082c" : "#ffffff"};${font};color:${step <= alert.total ? "#ffffff" : "#2a0a12"};font-size:22px;font-weight:bold">${step <= alert.total ? "&#10005;" : step}</td>`).join(""))
       + box(`<b>Llevas ${alert.total} de 3 pedidos cancelados.</b><br>Al tercero se cancela tu código. Reactivarlo cuesta RD&#36;390.`) + button(publicSite(), "Ver mis pedidos");
   return frame({
-    title, preview: alert.kind === "cancelled" ? "Tu código de cliente fue cancelado." : strikeReason, dark: true, alarm: true, image: { file: alert.kind === "cancelled" ? "alerta.jpg" : "policia.jpg", height: 280 },
-    content: `<tr><td align="center" style="padding:16px 22px 34px;${font};text-align:center"><h1 style="margin:0 0 12px;color:#ffffff;font-size:36px;line-height:1.15">${title}</h1>${content}</td></tr>`,
+    title, preview: alert.kind === "cancelled" ? "Tu código de cliente fue cancelado." : strikeReason, alarm: true, image: { file: alert.kind === "cancelled" ? "alerta.jpg" : "policia.jpg", height: 280 },
+    content: `<tr><td align="center" style="padding:16px 22px 34px;${font};text-align:center"><h1 style="margin:0 0 12px;color:#b00020;font-size:36px;line-height:1.15">${title}</h1>${content}</td></tr>`,
   });
 }
-const badge = (text: string) => `<p style="margin:0 0 20px"><span style="display:inline-block;padding:9px 20px;border:1px solid #ff2448;border-radius:99px;background:#3d0f1e;color:#ffffff;font-size:16px;font-weight:bold">${escapeHtml(text)}</span></p>`;
+const badge = (text: string) => `<p style="margin:0 0 20px"><span style="display:inline-block;padding:9px 20px;border:1px solid #ff2448;border-radius:99px;background:#c40d28;color:#ffffff;font-size:16px;font-weight:bold">${escapeHtml(text)}</span></p>`;
 
 /** Un aviso escrito como texto, con el diseño de Winkel. El enlace con que termina un párrafo pasa a ser el botón. */
 export function plainLetter(title: string, text: string) {
@@ -98,7 +100,7 @@ export function receiptEmail({ name, title, summary, receipt, changes, prices, l
   const totals = ticket.totals.filter(({ kind }) => kind !== "due").map(({ label, reason, amount, kind }) => `<tr><td style="padding:6px 8px 6px 18px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px">${escapeHtml(label)}${reason ? `<div style="font-size:13px">${escapeHtml(reason)}</div>` : ""}</td><td align="right" style="padding:6px 18px 6px 8px;${font};color:${kind ? "#c40d28" : "#1a1626"};font-size:15px;font-weight:bold;white-space:nowrap">${escapeHtml(amount)}</td></tr>`).join("");
   const note = (text: string, background: string, color: string) => `<tr><td style="padding:0 16px 12px"><div style="padding:14px 18px;border-radius:14px;background:${background};${font};color:${color};font-size:13px;line-height:1.5">${escapeHtml(text)}</div></td></tr>`;
   return frame({
-    title, preview: removed.length > 0 ? `Retiramos ${removed.join(", ")}. ${summary}` : summary, dark: false, image: { file: "factura.jpg", height: 120 },
+    title, preview: removed.length > 0 ? `Retiramos ${removed.join(", ")}. ${summary}` : summary, wide: true, image: { file: "factura.jpg", height: 120 },
     content: `<tr><td align="center" style="padding:26px 22px 22px;${font};text-align:center">
 <span style="display:inline-block;padding:7px 20px;border-radius:999px;background:#e5122d;color:#ffffff;font-size:14px;font-weight:bold;letter-spacing:2px">${ticket.title.toLocaleUpperCase("es")}</span>
 <h1 style="margin:14px 0 4px;color:#1a1626;font-size:30px;line-height:1.2">${ticket.number}</h1>

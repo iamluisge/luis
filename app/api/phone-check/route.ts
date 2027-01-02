@@ -34,10 +34,16 @@ export async function POST(request: Request) {
     const { data, error } = await getSupabaseClient(token)!.auth.getUser(token);
     if (error || !data.user) return fail("ACCOUNT_REQUIRED", 401);
     account = data.user.id;
-    // Solo quien ya entró en su cuenta le puede cambiar el teléfono.
     phone = typeof body.phone === "string" ? body.phone : null;
   }
   if (!account) return fail("ACCOUNT_REQUIRED", 400);
+  if (!token && typeof body.phone === "string") {
+    // Sin haber entrado solo se corrige un registro a medias, desde la misma página donde se hizo: una cuenta ya confirmada no se toca.
+    const { data, error } = await client.auth.admin.getUserById(account);
+    if (error || !data.user) return fail("ACCOUNT_REQUIRED", 400);
+    if (data.user.email_confirmed_at) return fail("EMAIL_CONFIRMED", 400);
+    phone = body.phone;
+  }
   const { data, error } = await client.rpc("send_phone_code", { p_account: account, p_phone: phone, p_again: body.again === true });
   if (error) {
     const known = ["PHONE_TAKEN", "INVALID_PHONE", "TOO_MANY", "ACCOUNT_REQUIRED"].find((code) => error.message.includes(code));

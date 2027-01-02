@@ -11,6 +11,7 @@ const store = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") ?? "";
 const problems: Record<string, string> = {
   PHONE_TAKEN: "Ese teléfono ya pertenece a otra cuenta. Usa otro número o comunícate con Winkel.",
   INVALID_PHONE: "El teléfono debe tener código 809, 829 o 849 y 7 dígitos más.",
+  EMAIL_CONFIRMED: "Tu correo ya está confirmado. Inicia sesión y ahí mismo cambias el número.",
   TOO_MANY: "Pediste muchos códigos hoy. Inténtalo mañana o escríbele a Winkel por WhatsApp.",
   wrong: "Ese código no es. Mira el mensaje de WhatsApp y escríbelo otra vez.",
   expired: "Ese código ya no sirve. Toca «Reenviar código» y te mandamos otro.",
@@ -26,8 +27,8 @@ async function ask(body: Record<string, unknown>) {
   return answer;
 }
 
-/** La tienda le manda un código al WhatsApp del cliente, y él lo escribe aquí. "canChange": ya entró en su cuenta y puede poner otro número. */
-export default function PhoneCheck({ account, canChange, onPassed, onGone, t }: { account: string; canChange: boolean; onPassed: () => void; /** El registro venció y la cuenta ya no existe. */ onGone?: () => void; t: Translate }) {
+/** La tienda le manda un código al WhatsApp del cliente, y él lo escribe aquí. Si se equivocó de número, lo cambia ahí mismo. */
+export default function PhoneCheck({ account, onPassed, onGone, t }: { account: string; onPassed: () => void; /** El registro venció y la cuenta ya no existe. */ onGone?: () => void; t: Translate }) {
   const [check, setCheck] = useState<Check | null>(null);
   const [code, setCode] = useState("");
   const [passed, setPassed] = useState(false);
@@ -122,9 +123,9 @@ export default function PhoneCheck({ account, canChange, onPassed, onGone, t }: 
           {resent && <p role="status">{t("Te enviamos el código otra vez.")}</p>}
         </>
       )}
-      {canChange && (check || problem) && (changing || check?.phone === null
-        ? <form onSubmit={submit}><label>{t("Tu número de WhatsApp")}<input required type="tel" inputMode="numeric" autoComplete="tel" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><button type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Usar este número")}</button></form>
-        : <button className="phone-check-other" type="button" onClick={() => { setChanging(true); setProblem(""); }}>{t("Usar otro número")}</button>)}
+      {(check || problem) && (changing || check?.phone === null
+        ? <form onSubmit={submit}><label>{t("Tu número de WhatsApp")}<input required type="tel" inputMode="numeric" autoComplete="tel" maxLength={20} placeholder="809-555-0000" value={phone} onChange={(event) => setPhone(event.target.value)} /></label><button type="submit" disabled={busy}>{busy ? t("Un momento…") : t("Usar este número")}</button>{check?.phone && <button className="phone-check-other" type="button" onClick={() => { setChanging(false); setProblem(""); }}>{t("Cancelar")}</button>}</form>
+        : <button className="phone-check-change" type="button" onClick={() => { setChanging(true); setProblem(""); }}>{t("¿Lo escribiste mal? Cambiar número")}</button>)}
       {problem && <p className="phone-check-problem" role="alert">{t(problem)} {!check && <button type="button" disabled={busy} onClick={() => void send()}>{t("Reintentar")}</button>}</p>}
     </section>
   );

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { closingText, groupSearches, postGroups, waveSize, type FoundGroup } from "@/lib/group-post";
+import { closingText, groupSearches, isVideo, maxVideoBytes, postGroups, waveSize, type FoundGroup } from "@/lib/group-post";
 import { supplyGroups, supplySearches } from "@/lib/supply-groups";
 import { uploadPhoto } from "@/lib/whaticket";
 
@@ -55,7 +55,7 @@ async function readChat(ticket: string) {
   return ((await response.json().catch(() => null)) as { messages?: Message[] } | null)?.messages ?? null;
 }
 
-const isOwnPhoto = (message: Message) => message.fromMe && message.sentFrom === "api" && message.mediaType === "image";
+const isOwnPhoto = (message: Message) => message.fromMe && message.sentFrom === "api" && (message.mediaType === "image" || message.mediaType === "video");
 
 /** Si WhatsApp ya recibió todas las fotos. Hasta entonces el texto no sale. Si WhaTicket las aceptó pero no las muestra en el chat, no hay nada que esperar: se sigue. "failed": WhatsApp la rechazó, y esperar no sirve. */
 async function arrived(ticket: string, last: string, until: number): Promise<boolean | "failed"> {
@@ -86,12 +86,16 @@ async function findSent(ticket: string, since: number, isPhoto: boolean, until: 
   return null;
 }
 
-/** La foto como la acepta WhatsApp. Null: ya no existe. */
+/** La foto como la acepta WhatsApp; el video sale tal como se subió. Null: ya no existe. */
 async function readPhoto(photo: string) {
-  const response = await fetch(photo, { signal: AbortSignal.timeout(10_000) });
+  const response = await fetch(photo, { signal: AbortSignal.timeout(isVideo(photo) ? 20_000 : 10_000) });
   if (!response.ok) {
     if (response.status < 500) return null;
     throw new Error(`La foto no se pudo leer: HTTP ${response.status}`);
+  }
+  if (isVideo(photo)) {
+    const video = Buffer.from(await response.arrayBuffer());
+    return video.length > maxVideoBytes ? null : video;
   }
   // WhatsApp no acepta como foto todos los formatos de la tienda.
   return sharp(Buffer.from(await response.arrayBuffer())).rotate().flatten({ background: "#fff" }).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
@@ -105,7 +109,9 @@ function prepare(ticket: string, photo: string, { pictures, keys }: Prepared) {
   if (known) return known;
   const reading = pictures.get(photo) ?? readPhoto(photo);
   pictures.set(photo, reading);
-  const ready = reading.then((picture) => picture && uploadPhoto(new Uint8Array(picture).buffer, "producto.jpg", "image/jpeg"));
+  const ready = reading.then((picture) => picture && (isVideo(photo)
+    ? uploadPhoto(new Uint8Array(picture).buffer, "video.mp4", "video/mp4", 25_000)
+    : uploadPhoto(new Uint8Array(picture).buffer, "producto.jpg", "image/jpeg")));
   // Si falla, se sabrá cuando le toque, y entonces se lee otra vez.
   ready.catch(() => pictures.delete(photo));
   keys.set(name, ready);

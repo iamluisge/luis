@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { canPost, closingMessages, closingName, groupPhotoBucket, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
+import { canPost, closingMessages, closingName, groupPhotoBucket, isVideo, maxMessage, maxMessagePhotos, postGroups, postPhotos, postProblem, postText, type PostProduct } from "@/lib/group-post";
 import { findGroups } from "@/lib/group-posts";
 import type { WholesaleOffers } from "@/lib/offers";
 import { wholesaleMinimum } from "@/lib/store-rules";
@@ -34,12 +34,14 @@ export async function GET(request: Request) {
 }
 
 type Row = { product: string | null; name: string; photos: string[]; body: string };
-/** Un mensaje escrito a mano. Solo lleva fotos que subió la misma persona. Null: no es válido. */
+/** Un mensaje escrito a mano. Solo lleva las fotos y el video que subió la misma persona. Null: no es válido. */
 function messageRow(client: SupabaseClient, user: string, message: unknown): Row | null {
   const { body, photos } = (message ?? {}) as { body?: unknown; photos?: unknown };
   if (typeof body !== "string" || body.length > maxMessage || !Array.isArray(photos) || photos.length > maxMessagePhotos || !body.trim() && photos.length === 0) return null;
-  if (!photos.every((path) => typeof path === "string" && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(path) && path.startsWith(`${user}/`))) return null;
-  return { product: null, name: body.trim().replace(/\s+/g, " ").slice(0, 60) || "Fotos", photos: (photos as string[]).map((path) => client.storage.from(groupPhotoBucket).getPublicUrl(path).data.publicUrl), body: body.trim() };
+  if (!photos.every((path) => typeof path === "string" && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|mp4)$/.test(path) && path.startsWith(`${user}/`))) return null;
+  const videos = photos.filter(isVideo).length;
+  if (videos > 1) return null;
+  return { product: null, name: body.trim().replace(/\s+/g, " ").slice(0, 60) || (videos > 0 ? "Video" : "Fotos"), photos: (photos as string[]).map((path) => client.storage.from(groupPhotoBucket).getPublicUrl(path).data.publicUrl), body: body.trim() };
 }
 
 /**
@@ -89,7 +91,7 @@ export async function POST(request: Request) {
     let rows: Row[];
     if (message !== undefined) {
       const row = messageRow(client, user.id, message);
-      if (!row) return fail("Escribe un mensaje o sube una foto.", 400);
+      if (!row) return fail("Escribe un mensaje, o sube una foto o un video.", 400);
       rows = [row];
     } else if (closing === true && products === undefined) {
       rows = await closingRows(client, user.id);

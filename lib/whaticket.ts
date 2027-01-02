@@ -49,12 +49,12 @@ export function winkyFlowIsOn() {
   return flow.on;
 }
 
-/** Sube una foto y devuelve su clave, para mandarla con un mensaje. */
-export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "image/png") {
+/** Sube una foto (o un video, con más tiempo) y devuelve su clave, para mandarla con un mensaje. */
+export async function uploadPhoto(photo: ArrayBuffer, name: string, type = "image/png", timeout = 10_000) {
   const form = new FormData();
   form.append("media", new Blob([photo], { type }), name);
   const response = await fetch("https://api.whaticket.com/api/v1/medias", {
-    method: "POST", headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(10_000), body: form,
+    method: "POST", headers: { Authorization: `Bearer ${process.env.WHATICKET_TOKEN}` }, signal: AbortSignal.timeout(timeout), body: form,
   });
   if (!response.ok) throw new Error(`WhaTicket no aceptó la foto: HTTP ${response.status}`);
   const { mediaKey } = await response.json() as { mediaKey?: string };
