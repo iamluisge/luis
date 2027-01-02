@@ -103,15 +103,16 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
   }, [show]);
 
   // Los cambios se guardan uno por uno y en orden, aunque se pulse muy rápido.
-  const enqueue = useCallback((work: () => Promise<void>) => {
+  const enqueue = useCallback((work: () => Promise<void>, quiet = false) => {
     pendingRef.current += 1;
-    setSaving((count) => count + 1);
+    // Lo que se pone al día solo no bloquea los botones.
+    if (!quiet) setSaving((count) => count + 1);
     queueRef.current = queueRef.current.then(work).catch((error: unknown) => {
       console.error("No se pudo guardar el carrito.", error);
       setErrorCode("SAVE_FAILED");
     }).finally(() => {
       pendingRef.current -= 1;
-      setSaving((count) => count - 1);
+      if (!quiet) setSaving((count) => count - 1);
     });
     return queueRef.current;
   }, []);
@@ -191,7 +192,7 @@ export function useCart({ customerCode, signedIn, ready, version, keyOf, variant
       } catch (error) {
         console.warn("No se pudo poner al día el carrito.", error);
       }
-    });
+    }, true);
   }, [enqueue, isReserved, reload, showServer]);
 
   function setQuantity(key: string, quantity: number) {

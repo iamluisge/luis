@@ -26,6 +26,7 @@ import Arriving from "@/components/arriving";
 import { RejectedPayment } from "@/components/my-orders";
 import UsedPayment from "@/components/used-payment";
 import { prepareArrival } from "@/components/use-winky-voice";
+import CartCountdown from "@/components/cart-countdown";
 import CartWinky from "@/components/cart-winky";
 import NewYear from "@/components/new-year";
 import OfferNews from "@/components/offer-news";
@@ -1475,6 +1476,7 @@ export default function Storefront() {
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
             <DrawerHero id="cart-title" title={t("Mi carrito")} count={itemCount} text={cartLines.length > 0 ? t("Lo que elegiste, listo para ti.") : undefined} onClose={closeCart} t={t} />
             <div className="drawer-body">
+            {reserved && reserved.items.length > 0 && !placedOrder && <CartCountdown key={reserved.created_at} since={reserved.created_at} paid={reserved.paid > 0} language={language} onEnd={refreshCart} t={t} />}
             {soldOut.length > 0 && !placedOrder && (
               <div className="cart-items cart-sold-out">
                 <p className="cart-price-note is-error" role="alert">{t(soldOut.every((item) => item.by_store) ? "La tienda retiró esto de tu apartado. Elimínalo para poder seguir." : soldOut.length === 1 ? "Un artículo de tu carrito se agotó. Elimínalo para poder seguir." : "Algunos artículos de tu carrito se agotaron. Elimínalos para poder seguir.")}</p>
@@ -1580,7 +1582,6 @@ export default function Storefront() {
                     )
                   ) : (
                     <form className="order-form" onSubmit={sendOrder}>
-                      {reserved && <p className="cart-address">{reserved.paid > 0 ? t("Tu apartado tiene un abono: no vence.") : t("Apartado para ti hasta el {date}.", { date: new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(reservedUntil(reserved.created_at)) })}</p>}
                       <DeliveryFields total={toPay} formatPrice={formatPrice} value={delivery} onChange={setDelivery} t={t} savedAddress={customer?.address} />
                       {orderError === usedVoucher ? <UsedPayment t={t} /> : orderError && <p className="cart-price-note is-error" role="alert">{t(orderError)}</p>}
                       <button className="primary-button checkout-button" type="submit" disabled={!reserved || soldOut.length > 0 || savingCart || pricesLoading || pricesFailed || sendingOrder}>{t(sendingOrder ? "Enviando pedido…" : savingCart || pricesLoading ? "Calculando precios…" : soldOut.length > 0 ? "Elimina lo agotado para seguir" : "Finalizar pedido")}</button>

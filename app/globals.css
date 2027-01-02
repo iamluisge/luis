@@ -4570,6 +4570,26 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .drawer-hero h2 span { border-radius: 13px; }
 .futuro .cart-drawer:not(.account-drawer) .cart-item { border: 1px solid #ffffff29; border-radius: 24px; background: linear-gradient(145deg, #ffffff24, #ffffff0d); box-shadow: inset 0 1px 0 #ffffff2e, 0 14px 28px #00000059; color: #fff; }
 .futuro .cart-item-art { border-radius: 17px; }
+
+/* Cronómetro del carrito: cian con tiempo de sobra, ámbar los últimos tres días y rojo el último. */
+.cart-countdown { --tone: #2fe3ec; margin: 0 0 18px; padding: 20px 16px 17px; position: relative; flex: none; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tone) 42%, transparent); border-radius: 26px; background: radial-gradient(120% 90% at 50% -20%, color-mix(in srgb, var(--tone) 26%, transparent), transparent 70%), linear-gradient(160deg, #17171b, #08080a); box-shadow: inset 0 1px 0 #ffffff2b, 0 16px 34px #0000008c, 0 0 34px -12px var(--tone); color: #fff; text-align: center; }
+.cart-countdown.is-soon { --tone: #ffb52e; }
+.cart-countdown.is-last { --tone: #ff4d68; }
+.cart-countdown h3 { margin: 0 0 14px; font-family: var(--title); font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.cart-countdown p { margin: 14px 0 0; color: #ffffffd1; font-size: 14px; line-height: 1.45; text-wrap: balance; }
+.cart-countdown.is-safe { padding: 15px 18px; color: #fff; font-size: 15px; font-weight: 600; }
+.countdown-dials { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.countdown-dial { max-width: 104px; width: 100%; aspect-ratio: 1; margin: auto; position: relative; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: radial-gradient(circle at 50% 28%, #34343c, #131316 58%, #050506); box-shadow: inset 0 2px 3px #ffffff33, inset 0 -7px 13px #000000c7, 0 7px 15px #000000a6; }
+.countdown-dial svg { width: 100%; height: 100%; position: absolute; inset: 0; }
+.countdown-dial line { stroke: #ffffff61; stroke-width: 1.1; }
+.countdown-dial circle { fill: none; stroke-width: 4; }
+.countdown-dial .is-track { stroke: #ffffff17; }
+.countdown-dial .is-left { stroke: var(--tone); stroke-linecap: round; stroke-dasharray: calc(var(--left) * 100) 100; transform: rotate(-90deg); transform-origin: center; filter: drop-shadow(0 0 3px var(--tone)); transition: stroke-dasharray .9s linear; }
+.countdown-dial .is-tip { fill: #fff; filter: drop-shadow(0 0 4px var(--tone)); transform: rotate(calc(var(--left) * 360deg)); transform-origin: 50px 50px; transition: transform .9s linear; }
+.countdown-dial strong { position: relative; font-family: var(--title); font-size: clamp(20px, 6vw, 27px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.03em; text-shadow: 0 0 16px color-mix(in srgb, var(--tone) 75%, transparent); animation: countdown-in .28s ease-out; }
+.countdown-dial small { margin-top: 4px; position: relative; color: #ffffffd9; font-size: 12px; font-weight: 600; line-height: 1; }
+@keyframes countdown-in { from { opacity: .25; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .countdown-dial strong { animation: none; } .countdown-dial :is(.is-left, .is-tip) { transition: none; } }
 .futuro .cart-drawer .cart-item-details > strong { color: #fff; }
 .futuro .cart-drawer .cart-item-details > span { color: #ffffffc7; }
 .futuro .cart-drawer .cart-item .price-off { color: #ff7be6; }

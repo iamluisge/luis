@@ -115,8 +115,9 @@ export function useLiveAccount(userId: string | null) {
     let channel: RealtimeChannel | undefined;
     let timer: number | undefined;
     let joinedBefore = false;
+    let at = 0;
     const tell = () => {
-      timer ??= window.setTimeout(() => { timer = undefined; window.dispatchEvent(new Event(mineChanged)); }, 400);
+      timer ??= window.setTimeout(() => { timer = undefined; at = Date.now(); window.dispatchEvent(new Event(mineChanged)); }, Math.max(400, at + gapMs - Date.now()));
     };
     void supabase.realtime.setAuth().then(() => {
       if (!active) return;
