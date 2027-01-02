@@ -21,12 +21,12 @@ const explains: Partial<Record<OrderStatus, string>> = {
   cancelled: "Por irresponsabilidad del cliente. Los artículos vuelven a las existencias y cuenta como falta: al acumular 3 se cancela su código.",
 };
 
-/** A qué estados puede pasar. Los apartados solo se confirman o se eliminan. */
+/** A qué estados puede pasar. Los apartados solo se confirman o se eliminan, y los de la web no vuelven a Apartado. */
 function targets(order: Order): OrderStatus[] {
   if (order.status === "reserved") return ["confirmed", "voided"];
   const agency = order.delivery_method === "agency";
   return [
-    ...moves.filter((item) => item !== order.status && !(agency && item === "reserved")),
+    ...moves.filter((item) => item !== order.status && !((agency || order.from_web) && item === "reserved")),
     ...(agency && order.status === "packed" ? ["shipped"] as const : []),
     ...((order.status === "packed" && !agency) || order.status === "shipped" ? ["delivered"] as const : []),
     "voided", "cancelled",
@@ -35,6 +35,7 @@ function targets(order: Order): OrderStatus[] {
 
 function problem(error: { message: string; code?: string }) {
   return error.message.includes("HAS_OPEN_CART") ? "el cliente ya tiene otro pedido en Apartado."
+    : error.message.includes("WEB_ORDER") ? "se hizo en la página web y no puede volver a Apartado."
     : error.message.includes("ORDER_PAID") ? "ya está pagado y no puede volver a Apartado."
     : error.message.includes("PAYMENT_PENDING") ? "tiene una transferencia sin revisar."
     : error.message.includes("PRICE_CHANGED") ? "un precio cambió; confírmalo aparte para ver el total."

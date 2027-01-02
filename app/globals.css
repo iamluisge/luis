@@ -3008,6 +3008,16 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .order-search input { min-height: 50px; border-color: #e2e2ee; border-radius: 16px; background: #f7f7fc; font-size: 16px; }
 .order-search input:focus { border-color: #db00b3; outline: 3px solid #db00b326; }
 .order-search .staff-button { min-height: 50px; }
+/* Dónde se hizo el pedido: en la página web va en cian. */
+.order-origins { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.order-origins button { min-height: 44px; padding: 0 8px 0 16px; display: inline-flex; align-items: center; gap: 10px; border: 1px solid #e2e2ee; border-radius: 14px; background: #fff; color: #14142b; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.order-origins b { min-width: 28px; padding: 4px 8px; border-radius: 99px; background: #ededf4; font-size: 13px; text-align: center; }
+.order-origins .is-web b { background: #c9f6fc; color: #00525f; }
+.order-origins button[aria-pressed="true"] { border-color: transparent; background: #14142b; color: #fff; }
+.order-origins button.is-web[aria-pressed="true"] { background: #006d80; }
+.order-origins button[aria-pressed="true"] b { background: #fff; color: #14142b; }
+.order-row .order-web { width: max-content; margin-bottom: 2px; padding: 3px 9px 3px 6px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #5fdceb; border-radius: 99px; background: #dcfaff; color: #00525f; font-size: 12px; font-weight: 700; }
+.order-web svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .order-row { padding: 16px; border: 1px solid #e9e9f3; border-radius: 20px; background: linear-gradient(100deg, color-mix(in srgb, var(--glow, #fff) 13%, #fff), #fff 42%); transition: border-color .15s, box-shadow .2s; }
 .order-row:hover { border-color: var(--glow, #d6d6e4); box-shadow: 0 16px 34px -24px var(--status, #14142b); }
 .order-row summary { grid-template-columns: 78px 1.5fr 1.1fr 1.1fr 1fr; font-size: 15px; }
@@ -4638,6 +4648,12 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .account-drawer.is-in .my-orders > ul > li.is-shipped { --state: #2fe3ec; }
 .account-drawer.is-in .my-orders > ul > li:is(.is-received, .is-delivered) { --state: #b794ff; }
 .account-drawer.is-in .my-orders > ul > li:is(.is-payment_rejected, .is-cancelled) { --state: #ff5a72; }
+.is-in .order-reopen { display: grid; gap: 9px; }
+.is-in .order-reopen p { margin: 4px 0 0; color: #fff; font-size: 14px; line-height: 1.45; }
+.is-in .order-reopen p.is-warning { padding: 12px 14px; border: 1px solid #ffb84d8c; border-radius: 14px; background: #ffb84d26; }
+.is-in .order-reopen > div { display: flex; gap: 9px; }
+.is-in .order-reopen button { min-height: 46px; padding: 0 16px; flex: 1; border: 1px solid #ffffff59; border-radius: 14px; background: none; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.is-in .order-reopen > div button:first-child { flex: 2; border-color: #4d9dff; background: #4d9dff40; }
 .is-in .my-returns { padding-top: 22px; border-color: #ffffff29; }
 .is-in .my-reviews li { border-color: #ffffff29; background: linear-gradient(145deg, #ffffff24, #ffffff0d); color: #fff; }
 .is-in .my-reviews li > button { color: #ff9bec; }

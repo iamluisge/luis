@@ -4581,5 +4581,8 @@
  "Copiar enlace": "Copy link",
  "✓ Copiado": "✓ Copied",
  "✓ Catálogo enviado al {0}.": "✓ Catalog sent to {0}.",
- "✓ Catálogo enviado a {0}, {1}.": "✓ Catalog sent to {0}, {1}."
+ "✓ Catálogo enviado a {0}, {1}.": "✓ Catalog sent to {0}, {1}.",
+ "Dónde se hizo el pedido": "Where the order was placed",
+ "Este pedido se hizo en la página web y no puede volver a Apartado.": "This order was placed on the website and can't go back to On hold.",
+ "se hizo en la página web y no puede volver a Apartado.": "was placed on the website and can't go back to On hold."
 }

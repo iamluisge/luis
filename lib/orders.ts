@@ -80,6 +80,8 @@ export type Order = {
   number: number;
   status: OrderStatus;
   source: "web" | "store";
+  /** Lo hizo el cliente en la página web, aunque después lo siguiera el personal. */
+  from_web: boolean;
   seller_id: string | null;
   seller_name: string | null;
   units: number;
@@ -154,7 +156,7 @@ export type Order = {
   customer_order_items: OrderItem[];
 };
 
-export const orderColumns = "id, customer_id, number, status, source, seller_id, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, requested, inventory_variants(barcode))";
+export const orderColumns = "id, customer_id, number, status, source, from_web, seller_id, seller_name, units, wholesale, total, shipping_cost, discount, promo_discount, promotions, coupon_code, coupon_discount, points_used, gift_units, public_token, delivery_date, dispatched_at, order_packages(position, barcode), order_notices(kind, created_at, whatsapp_at, email_at, done_at), paid, note, assigned_to, assigned_name, packages, fragile_sheets, shipping_info, created_at, saved_at, confirmed_at, delivery_method, payment_method, transfer_amount, payment_reason, payment_due_at, invoice_number, cash_collected, collected_at, delivery_photo, delivery_signature, delivery_attempts(id, reason, detail, photo_path, driver_name, created_at, reviewed_at, returned_at, returned_by_name), customer_order_payments(id, amount, voucher_path, status, created_at, reference, image_hash, reading), delivery_province, delivery_municipality, delivery_sector, delivery_address, delivery_routes(name), customers(code, first_name, last_name, phone, province, municipality, sector, address, price_type, delivery_routes!customers_route_id_fkey(name)), customer_order_items(variant_id, product_name, option_name, quantity, unit_price, scanned, requested, inventory_variants(barcode))";
 
 /** El «RD$» va escrito: algunos teléfonos no lo conocen y ponían «DOP». */
 export const pesos = (amount: number, decimals: number) => `${amount < 0 ? "-" : ""}RD$${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;

@@ -9,8 +9,8 @@ import ReturnForm from "@/components/return-form";
 import { reportBackground } from "@/lib/background-error";
 import { longDay } from "@/lib/calendar";
 import type { Translate } from "@/lib/i18n";
-import { useMineChanged } from "@/lib/live-store";
-import { dueOf, invoiceName, itemName, money, shortDate, type OrderStatus } from "@/lib/orders";
+import { mineChanged, useMineChanged } from "@/lib/live-store";
+import { dueOf, invoiceName, itemName, money, reservedUntil, shortDate, type OrderStatus } from "@/lib/orders";
 import UsedPayment from "@/components/used-payment";
 import { uploadNewVoucher, usedVoucher } from "@/lib/payments";
 import { changeText, mergeChanges, type OrderChange } from "@/lib/receipt";
@@ -34,6 +34,7 @@ type MyOrder = {
   shipping_info: string | null;
   public_token: string;
   delivery_date: string | null;
+  from_web?: boolean;
 };
 /** Lo que devuelve "my_order_extras". */
 type Extras = { changes: (OrderChange & { order_id: string })[]; returns: ReturnRequest[] };
@@ -78,6 +79,42 @@ function useMyOrders(visible = true) {
   }, [load, visible]);
   useMineChanged(load, visible);
   return { orders, failed, load };
+}
+
+const day = 86_400_000;
+/** Lo confirmó por error: vuelve a su carrito. Solo mientras la tienda no lo haya empezado. */
+function ReopenOrder({ order, onDone, t }: { order: MyOrder; onDone: () => void; t: Translate }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  /** Igual que en "reopen_my_order": le queda el tiempo que tenía, y nunca menos de 24 horas. Con un abono no se elimina. */
+  const until = new Date(Math.max(reservedUntil(order.created_at).getTime(), Date.now() + day));
+  const days = Math.floor((until.getTime() - Date.now()) / day);
+  const expires = Number(order.paid) <= Number(order.credit_applied);
+
+  async function reopen() {
+    setBusy(true);
+    setErrorMessage("");
+    const { error } = await getSupabaseBrowserClient()!.rpc("reopen_my_order", { p_order: order.id });
+    setBusy(false);
+    if (!error) return onDone();
+    console.warn("No se pudo regresar el pedido al carrito.", error);
+    setAsking(false);
+    setErrorMessage(error.message.includes("HAS_OPEN_CART") ? "Ya tienes otro pedido en tu carrito. Confírmalo o vacíalo primero." : error.message.includes("WRONG_STATUS") ? "La tienda ya empezó a preparar este pedido y no se puede cambiar." : "No se pudo cambiar el pedido. Inténtalo otra vez.");
+    window.dispatchEvent(new Event(mineChanged));
+  }
+
+  return (
+    <div className="order-reopen">
+      {errorMessage && <p role="alert">{t(errorMessage)}</p>}
+      {asking ? <>
+        <p>{t("El pedido regresa a tu carrito y no te lo enviamos hasta que lo confirmes otra vez.")}</p>
+        {expires && <p className="is-warning"><strong>⚠️ {days <= 1 ? t("Solo te queda 1 día.") : t("Te quedan {count} días.", { count: days })}</strong> {t("Si lo dejas en el carrito y no lo confirmas antes del {date}, se elimina.", { date: shortDate(until.toISOString()) })}</p>}
+        <div><button type="button" disabled={busy} onClick={() => void reopen()}>{t(busy ? "Un momento…" : "Sí, regresarlo al carrito")}</button><button type="button" disabled={busy} onClick={() => setAsking(false)}>{t("No")}</button></div>
+      </> : <button type="button" onClick={() => { setErrorMessage(""); setAsking(true); }}>{t("Regresar el pedido al carrito")}</button>}
+    </div>
+  );
 }
 
 function ResendPayment({ order, onSent, t }: { order: MyOrder; onSent: () => void; t: Translate }) {
@@ -170,6 +207,7 @@ export default function MyOrders({ t }: { t: Translate }) {
   }, []);
   useEffect(loadCredit, [loadCredit]);
   useMineChanged(() => { loadRemoved(); loadCredit(); void loadExtras(); });
+  const [reopened, setReopened] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   // Lo que está en camino o espera un pago sale siempre, aunque no sea de los últimos.
   const shown = (orders ?? []).filter((order, index) => all || index < firstOrders || onTheWay.includes(order.status) || canResend(order));
@@ -182,6 +220,7 @@ export default function MyOrders({ t }: { t: Translate }) {
       <Arriving t={t} />
       {credit > 0 && <p className="cart-price-note is-active" role="status">{t("Tienes {amount} a tu favor. Se descuentan solos en tu próximo pedido.", { amount: money(credit) })}</p>}
       {failed && <p className="cart-price-note is-error" role="alert">{t("No pudimos cargar tus pedidos. Recarga la página.")}</p>}
+      {reopened !== null && <p className="cart-price-note is-active" role="status">✓ {t("El pedido número {number} volvió a tu carrito. Confírmalo cuando estés listo.", { number: reopened })}</p>}
       {orders?.length === 0 && <p>{t("Todavía no has hecho pedidos.")}</p>}
       <ul>
         {shown.map((order) => (
@@ -192,6 +231,7 @@ export default function MyOrders({ t }: { t: Translate }) {
             {order.delivery_date && onTheWay.includes(order.status) && <small>🚚 {t("Fecha aproximada de entrega:")} <strong>{longDay(order.delivery_date, t("es"))}</strong></small>}
             {changesOf(order).map((change) => <small className="order-due" key={itemName(change)}>{changeText(change)}</small>)}
             {order.units > 0 && <a href={`/prefactura/${order.public_token}`} target="_blank" rel="noreferrer">{t("Ver factura")}</a>}
+            {order.status === "confirmed" && order.from_web && order.delivery_method === "delivery" && <ReopenOrder order={order} t={t} onDone={() => { setReopened(order.number); window.dispatchEvent(new Event(mineChanged)); }} />}
             {order.shipping_info && <small>{t("Envío:")} {order.shipping_info}</small>}
             {order.status === "voided" && order.payment_reason && <small>{t(order.payment_reason)}</small>}
             {canResend(order) && <ResendPayment order={order} t={t} onSent={() => void load()} />}

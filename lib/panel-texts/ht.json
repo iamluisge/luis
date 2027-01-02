@@ -4605,5 +4605,8 @@
  "Copiar enlace": "Kopye lyen an",
  "✓ Copiado": "✓ Kopye",
  "✓ Catálogo enviado al {0}.": "✓ Katalòg la voye nan {0}.",
- "✓ Catálogo enviado a {0}, {1}.": "✓ Katalòg la voye bay {0}, {1}."
+ "✓ Catálogo enviado a {0}, {1}.": "✓ Katalòg la voye bay {0}, {1}.",
+ "Dónde se hizo el pedido": "Kote kòmand lan te fèt",
+ "Este pedido se hizo en la página web y no puede volver a Apartado.": "Kòmand sa a te fèt sou sit entènèt la, li pa ka retounen nan Rezèv.",
+ "se hizo en la página web y no puede volver a Apartado.": "te fèt sou sit entènèt la, li pa ka retounen nan Rezèv."
 }

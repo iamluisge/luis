@@ -38,6 +38,12 @@ const packerStatuses: OrderStatus[] = ["confirmed", "collecting", "preparing", "
 const assignable = packerStatuses;
 const pageSize = 200;
 const emptyFilters = { from: "", to: "", route: "", seller: "", text: "" };
+/** Dónde se hizo el pedido. */
+const origins = [
+  { key: "", label: "Todos", includes: () => true },
+  { key: "web", label: "Página web", includes: (order: Order) => order.from_web },
+  { key: "store", label: "Sistema interno", includes: (order: Order) => !order.from_web },
+] as const;
 const sorts = {
   route: "Por ruta",
   name: "Cliente, A–Z",
@@ -90,6 +96,7 @@ export default function AdminOrders() {
   useEffect(() => { remembered = { staffId: staff.id, loaded, counts }; }, [counts, loaded, staff.id]);
   const [preparing, setPreparing] = useState<Order | null>(null);
   const [filters, setFilters] = useState(emptyFilters);
+  const [origin, setOrigin] = useState<(typeof origins)[number]["key"]>("");
   const [sort, setSort] = useState<Sort>("route");
   const [editing, setEditing] = useState<Order | null>(null);
   const [revoking, setRevoking] = useState<Order | null>(null);
@@ -175,11 +182,12 @@ export default function AdminOrders() {
   }, [isAdmin, supabase]);
 
   const orders = useMemo(() => (status && loaded[status]) ?? null, [loaded, status]);
-  const visible = useMemo(() => (orders ?? []).filter((order) =>
+  const matching = useMemo(() => (orders ?? []).filter((order) =>
     (!filters.route || routeOf(order) === filters.route) &&
     (!filters.seller || sellerOf(order) === filters.seller) &&
     plain(`${order.number} ${customerName(order)} ${order.customers.code} ${order.customers.phone ?? ""}`).includes(plain(filters.text.trim()))
   ), [filters.route, filters.seller, filters.text, orders]);
+  const visible = useMemo(() => matching.filter(origins.find((item) => item.key === origin)!.includes), [matching, origin]);
 
   if (!canUse) return <p>Tu puesto no tiene acceso a los pedidos.</p>;
 
@@ -311,7 +319,7 @@ export default function AdminOrders() {
     setConfirming(null);
     if (error) {
       console.error("No se pudo cambiar el pedido.", error);
-      setErrorMessage(error.message.includes("HAS_OPEN_CART") ? "El cliente ya tiene un pedido en apartado. Confírmalo o elimínalo antes: no puede tener dos." : error.message.includes("ORDER_PAID") ? "Este pedido ya está pagado y no se puede editar." : error.message.includes("WRONG_STATUS") ? "Ese pedido ya cambió de estado." : "No se pudo cambiar el pedido. Inténtalo otra vez.");
+      setErrorMessage(error.message.includes("WEB_ORDER") ? "Este pedido se hizo en la página web y no puede volver a Apartado." : error.message.includes("HAS_OPEN_CART") ? "El cliente ya tiene un pedido en apartado. Confírmalo o elimínalo antes: no puede tener dos." : error.message.includes("ORDER_PAID") ? "Este pedido ya está pagado y no se puede editar." : error.message.includes("WRONG_STATUS") ? "Ese pedido ya cambió de estado." : "No se pudo cambiar el pedido. Inténtalo otra vez.");
     } else if (next === "reopened") {
       window.dispatchEvent(new Event("winkel-orders"));
       router.push(`/admin/pedidos/nuevo?cliente=${data}`);
@@ -393,7 +401,7 @@ export default function AdminOrders() {
         <details>
           <summary>
             <strong>N.º {order.number}{order.invoice_number && <small>{invoiceName(order.invoice_number)}</small>}</strong>
-            <span className="order-customer"><strong>{customerName(order)}</strong><small>{order.customers.phone ? formatPhone(order.customers.phone) : "Sin teléfono"}</small></span>
+            <span className="order-customer">{order.from_web && <span className="order-web"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18" /></svg>Página web</span>}<strong>{customerName(order)}</strong><small>{order.customers.phone ? formatPhone(order.customers.phone) : "Sin teléfono"}</small></span>
             <span><span>{routeOf(order)}</span>{order.dispatched_at ? <small className="order-paid">✓ Despachado a {order.assigned_name} el {shortDate(order.dispatched_at)}</small> : order.assigned_name && <small>Delivery: {order.assigned_name}</small>}</span>
             <span>
               <span>{shortDate(order.confirmed_at ?? order.created_at)}</span>
@@ -447,7 +455,7 @@ export default function AdminOrders() {
               {isAdmin && hasProof(order) && !undelivered && <button className="staff-button is-light" type="button" onClick={() => setProof(order)}>Ver pruebas</button>}
               {isAdmin && order.invoice_number && order.status !== "delivered" && printInvoice}
               {canPack && order.status === "collecting" && <button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir pre-factura</button>}
-              {!staff.isOwner && canSell && order.status === "confirmed" && order.delivery_method === "delivery" && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
+              {!staff.isOwner && canSell && order.status === "confirmed" && order.delivery_method === "delivery" && !order.from_web && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               <button className="staff-button is-light" type="button" onClick={() => setHistory(order)}>Historial</button>
               {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
               {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) && order.status !== "received" : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
@@ -506,13 +514,16 @@ export default function AdminOrders() {
           <select aria-label="Ruta" value={filters.route} onChange={(event) => setFilters({ ...filters, route: event.target.value })}><option value="">Todas las rutas</option>{options([...(orders ?? []).map(routeOf), ...(filters.route ? [filters.route] : [])]).map((route) => <option key={route}>{route}</option>)}</select>
           <button className="staff-button is-light" type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filtros{activeFilters > 0 && ` (${activeFilters})`}</button>
         </div>
+        <div className="order-origins" role="group" aria-label="Dónde se hizo el pedido">
+          {origins.map((item) => <button key={item.key} className={item.key ? `is-${item.key}` : undefined} type="button" aria-pressed={origin === item.key} onClick={() => { setOrigin(item.key); setSelected(new Set()); }}>{item.label}<b>{matching.filter(item.includes).length}</b></button>)}
+        </div>
         {showFilters && <div className="order-filters">
           <label>Ordenar<select value={sort} onChange={(event) => { const next = event.target.value as Sort; setSort(next); window.localStorage.setItem(sortKey, next); }}>{Object.entries(sorts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label>Vendedora<select value={filters.seller} onChange={(event) => setFilters({ ...filters, seller: event.target.value })}><option value="">Todas</option>{options((orders ?? []).map(sellerOf)).map((seller) => <option key={seller}>{seller}</option>)}</select></label>
           <label>Desde<input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => setFilters({ ...filters, from: event.target.value })} /></label>
           <label>Hasta<input type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => setFilters({ ...filters, to: event.target.value })} /></label>
           <label>Ver<select value={view} onChange={(event) => setView(event.target.value as typeof view)}><option value="orders">Por pedido</option><option value="items">Por artículo</option></select></label>
-          <button className="staff-button is-light" type="button" onClick={() => { setFilters(emptyFilters); setView("orders"); }}>Limpiar filtros</button>
+          <button className="staff-button is-light" type="button" onClick={() => { setFilters(emptyFilters); setOrigin(""); setView("orders"); }}>Limpiar filtros</button>
         </div>}
 
         {!orders && !errorMessage && <p>Cargando…</p>}
