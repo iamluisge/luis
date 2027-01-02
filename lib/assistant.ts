@@ -649,8 +649,13 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   const sentOrder = fresh.flatMap((message) => readCatalogOrder(message.body) ?? []).length > 0 ? readCatalogOrder(fresh.findLast((message) => readCatalogOrder(message.body))!.body) : null;
   if (!isTest && !sentOrder && lastPerson && !resumed && lastPerson.createdAt > minutesAgo(away * 60) && !(lastCall && lastCall.createdAt > lastPerson.createdAt)) return quiet(last);
 
-  // A quien responde el mensaje de los clientes que dejaron de comprar le contesta una persona: Winky no dice nada, salvo que la llamen.
-  if (!isTest && !sentOrder && !called && messages.findLast((message) => message.fromMe && message.createdAt < fresh[0].createdAt)?.body?.includes(winBackMark)) return quiet(last, [], "person");
+  // A quien responde el mensaje de los clientes que dejaron de comprar le contesta una persona, salvo que llame a Winky o quiera comprar: pide el catálogo, manda una foto o busca un artículo.
+  if (!isTest && !sentOrder && !called && messages.findLast((message) => message.fromMe && message.createdAt < fresh[0].createdAt)?.body?.includes(winBackMark)) {
+    const buys = wantsCatalog(written) || fresh.some((message) => message.mediaType === "image")
+      || hasWords(written) && !closes && !asksPerson(written) && /^(show|search|similar|more|finalize|change)$/.test((await readRequest(apiKey, [], messages.slice(-10), fresh[0].createdAt, []))?.wish ?? "");
+    if (!buys) return quiet(last, [], "person");
+    chat.data_state = null;
+  }
 
   const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const isToday = (message: Message) => storeDay(message.createdAt) === storeDay(new Date().toISOString());
