@@ -835,6 +835,7 @@ const dictionary: Record<string, readonly [en: string, ht: string]> = {
   "Confirmo que tengo 18 años o más.": ["I confirm that I am 18 or older.", "Mwen konfime mwen gen 18 an oswa plis."],
   "Marca las dos casillas para crear tu cuenta.": ["Check both boxes to create your account.", "Make de kaz yo pou kreye kont ou."],
   "Política de privacidad": ["Privacy policy", "Règleman sou enfòmasyon prive"],
+  "¡Cuidado! Esto es para borrar tu cuenta.": ["Careful! This is for deleting your account.", "Atansyon! Sa a se pou efase kont ou."],
   "Eliminar mi cuenta": ["Delete my account", "Efase kont mwen"],
   "Ya enviaste varios reportes hoy. Escríbenos por WhatsApp.": ["You already sent several reports today. Message us on WhatsApp.", "Ou deja voye plizyè rapò jodi a. Ekri nou sou WhatsApp."],
   "Subiendo archivo {current} de {total}…": ["Uploading file {current} of {total}…", "N ap voye fichye {current} sou {total}…"],

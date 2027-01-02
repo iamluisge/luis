@@ -861,7 +861,6 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
                 </details>
               )}
               {user.email && <FaceAccess email={user.email} t={t} />}
-              <a className="account-delete" href="/eliminar-cuenta">{t("Eliminar mi cuenta")}</a>
               <button type="button" onClick={() => void signOut()}><Icon name="exit" /><span>{t("Cerrar sesión")}</span></button>
             </div>
           </div>
@@ -969,6 +968,13 @@ export default function AccountPanel({ open, onClose, onOpen, onActivated, onCan
         {errorMessage && <p key={errorMessage} className="account-message account-error" role="alert">{t(errorMessage)}</p>}
         {notice && !(user && !choosingPassword && profile && !isStaff) && <p className="account-message account-success" role="status">{t(notice)}</p>}
         <ProblemReport t={t} />
+        {/* Lejos de «Cerrar sesión», para que nadie la toque por equivocación. */}
+        {user && !choosingPassword && profile && !isStaff && (
+          <div className="account-danger">
+            <p>{t("¡Cuidado! Esto es para borrar tu cuenta.")}</p>
+            <a href="/eliminar-cuenta" onPointerDown={(event) => event.currentTarget.classList.add("is-pressed")} onPointerLeave={(event) => event.currentTarget.classList.remove("is-pressed")} onPointerCancel={(event) => event.currentTarget.classList.remove("is-pressed")}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4ZM12 10v5M12 17.5v.01" /></svg>{t("Eliminar mi cuenta")}</a>
+          </div>
+        )}
         </div>
       </aside>
     </div>

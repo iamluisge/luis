@@ -2016,7 +2016,7 @@ body:has(.spot) { background: #07070f; }
 .account-shop .account-icon:last-child { transition: transform .2s; }
 .account-shop:hover .account-icon:last-child { transform: translateX(4px); }
 .account-menu { overflow: hidden; border: 1px solid #e6e6ea; border-radius: 18px; background: #fff; }
-.account-menu > :is(button, .account-delete), .account-menu summary { width: 100%; min-height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: #1c1c21; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; list-style: none; }
+.account-menu > button, .account-menu summary { width: 100%; min-height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: #1c1c21; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; list-style: none; }
 .account-menu > * + * { border-top: 1px solid #ececef !important; }
 .account-menu summary::-webkit-details-marker { display: none; }
 .account-menu summary::after { content: "›"; margin-left: auto; color: #85858f; font-size: 22px; transition: transform .2s; }
@@ -4227,7 +4227,6 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .legal-done { padding: 20px; border-radius: 16px; background: #ecf9f1; }
 .footer-legal .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
 .footer-legal .footer-links a { color: inherit; }
-.account-menu > .account-delete { box-sizing: border-box; text-decoration: none; }
 
 /* Publicación: elegir mercancía a un lado y ver al otro cómo sale en el grupo. */
 .pub { --wine: #b30092; --line: #e9e2f3; display: grid; gap: 22px; color: #15101c; font-size: 16px; }
@@ -4694,11 +4693,10 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .is-in .account-menu > *, .is-in .account-menu > * + * { overflow: hidden; border: 1px solid #ffffff29 !important; border-radius: 20px; }
 .is-in .account-menu > details { background: #1b1b1e; }
 .is-in .account-menu > details[open] { background: #fff; }
-.is-in .account-menu > :is(button, .account-delete), .is-in .account-menu summary { min-height: 64px; padding: 0 16px 0 13px; background: linear-gradient(145deg, #333336, #1b1b1e); color: #fff; font-family: var(--title); font-size: 15px; font-weight: 600; }
-.is-in .account-menu > :is(button, .account-delete):hover, .is-in .account-menu summary:hover { background: linear-gradient(120deg, #b30092, #1d0a2b); }
+.is-in .account-menu > button, .is-in .account-menu summary { min-height: 64px; padding: 0 16px 0 13px; background: linear-gradient(145deg, #333336, #1b1b1e); color: #fff; font-family: var(--title); font-size: 15px; font-weight: 600; }
+.is-in .account-menu > button:hover, .is-in .account-menu summary:hover { background: linear-gradient(120deg, #b30092, #1d0a2b); }
 .is-in .account-menu summary::after { color: #fff; }
-.is-in .account-menu :is(summary, button) > svg:first-child, .is-in .account-menu > .account-delete::before { box-sizing: border-box; width: 40px; height: 40px; margin: 0; padding: 9px; display: grid; flex: none; place-items: center; border: 0; border-radius: 13px; background: linear-gradient(135deg, #d600b0, #6a005a); box-shadow: inset 0 1px 0 #ffffff59, 0 0 16px #ff3bdb59; color: #fff; font-size: 18px; font-weight: 800; }
-.is-in .account-menu > .account-delete::before { content: "×"; padding: 0; font-size: 24px; }
+.is-in .account-menu :is(summary, button) > svg:first-child { box-sizing: border-box; width: 40px; height: 40px; margin: 0; padding: 9px; display: grid; flex: none; place-items: center; border: 0; border-radius: 13px; background: linear-gradient(135deg, #d600b0, #6a005a); box-shadow: inset 0 1px 0 #ffffff59, 0 0 16px #ff3bdb59; color: #fff; font-size: 18px; font-weight: 800; }
 .is-in .account-menu > button:last-child { background: linear-gradient(110deg, #b30092, #db00b3); }
 .is-in .account-menu .account-form { padding-top: 18px; }
 
@@ -4862,3 +4860,9 @@ html:has(.privacy) { scroll-behavior: smooth; background: #08080b; }
 .account-drawer .account-form .account-consent label:has(input:checked) { border-color: #b30092; background: #fdf0fa; }
 .account-drawer .account-form .account-consent input { width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: #b30092; cursor: pointer; }
 .account-consent a { color: #b30092; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Eliminar la cuenta: al final de todo y transparente. Se pone roja con el cursor encima o al tocarla. */
+.account-danger { margin-top: 56px; padding-top: 24px; border-top: 1px dashed #ffffff40; text-align: center; }
+.account-danger p { margin: 0 0 12px; color: #ff9c9c; font-size: 14px; }
+.account-danger a { min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px solid #ffffff59; border-radius: 18px; background: transparent; color: #fff; font-family: var(--title); font-weight: 700; text-decoration: none; -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, box-shadow .15s; }
+.account-danger a:is(:hover, :active, :focus-visible, .is-pressed) { border-color: #ff3b3b; background: #d30012; box-shadow: 0 0 28px #ff1f2f99; }
