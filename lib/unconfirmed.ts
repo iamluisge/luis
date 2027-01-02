@@ -29,7 +29,11 @@ export function unconfirmedText(person: Pick<Unconfirmed, "id" | "name" | "email
 ${person.email ? `📧 El correo que pusiste es:\n${person.email}\n\n` : ""}Si no te llegó el mensaje o ese correo está mal, entra aquí. Puedes pedir que te lo reenviemos o cambiar el correo 👇
 ${finishLink(person.id)}
 
-Mira también en la carpeta de spam. ¿Necesitas ayuda para terminar? Escríbeme por aquí.`;
+Mira también en la carpeta de spam.
+
+⏳ Tienes *3 días* para terminar. Después se borra el registro y tendrías que empezar de nuevo.
+
+¿Necesitas ayuda para terminar? Escríbeme por aquí.`;
 }
 
 /** Por correo, a quien le falta confirmar el WhatsApp. Al entrar en su cuenta le llega el código, y ahí mismo puede corregir el número. */
@@ -40,6 +44,6 @@ export function missingWhatsApp(person: Pick<Unconfirmed, "name" | "phone">) {
     title: name ? `¡Ya casi, ${name}!` : "¡Ya casi!",
     text: `Ya confirmaste tu correo, pero todavía falta confirmar tu WhatsApp para terminar de crear tu cuenta.\n\n${person.phone ? `El número que pusiste es ${formatPhone(person.phone)}. ` : ""}Entra en tu cuenta: te mandamos un código por WhatsApp y lo escribes ahí. Si el número está mal, ahí mismo lo cambias.`,
     button: { name: "Confirmar mi WhatsApp", link: `${publicSite()}/?account=login` },
-    end: "¿Necesitas ayuda para terminar? Escríbenos por WhatsApp y te ayudamos.",
+    end: "Tienes 3 días para terminar. Después se borra el registro y tendrías que empezar de nuevo. ¿Necesitas ayuda para terminar? Escríbenos por WhatsApp y te ayudamos.",
   };
 }

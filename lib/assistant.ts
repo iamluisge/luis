@@ -118,6 +118,19 @@ async function rpc<Result>(client: SupabaseClient, name: string, values?: Record
   return data as Result;
 }
 
+/** Repite lo que se puede repetir sin riesgo: la base de datos o WhaTicket pueden fallar unos segundos. */
+async function insist<Result>(task: () => Promise<Result>): Promise<Result> {
+  for (const wait of [1, 4]) {
+    try {
+      return await task();
+    } catch (error) {
+      console.error("Winky: falló y se intenta otra vez.", error);
+      await pause(wait);
+    }
+  }
+  return task();
+}
+
 async function download(url: string) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   const type = response.headers.get("content-type")?.split(";")[0] ?? "";
@@ -535,7 +548,7 @@ const notYet = (text: string) => /^(?:(?:no|pero|ahora|si) )*(?:todavia(?: no)?|
 const sameWords = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Lee el chat, aparta lo que esté claro y responde. Devuelve lo que hay que recordar. */
-async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLoad, isTest, loaded, settled }: {
+async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLoad, isTest, loaded, settled, window, progress }: {
   client: SupabaseClient; apiKey: string; ticketId: string; phone: string; greeting: string; chat: Chat; buyerLoad: Promise<Buyer>;
   /** El teléfono de prueba: a ese se le contesta siempre, aunque una persona de la tienda le acabe de escribir. */
   isTest: boolean;
@@ -543,6 +556,10 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   loaded?: Message[];
   /** Ya se esperó a que mandara las demás fotos. */
   settled?: boolean;
+  /** Cuántos minutos atrás se buscan mensajes sin atender. */
+  window: number;
+  /** Queda en true desde que se le escribe algo o se cambia algo suyo: a partir de ahí ya no se puede repetir. */
+  progress: { acted: boolean };
 }): Promise<{ handled: string | null; items: Item[]; log: LogEntry[]; data: Chat["data_state"]; confirmed?: string }> {
   const log: LogEntry[] = [];
   let messages: Message[] = [];
@@ -603,6 +620,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       // Un respiro, para que lleguen en orden.
       if (index > 0) await pause(0.7);
       try {
+        progress.acted = true;
         await whaticket(`/tickets/${ticketId}/messages`, { body: index === 0 ? `${signature}\n${body}` : body, signMessage: false, ...(mediaKey ? { mediaKey } : {}) });
         for (const page of await pages ?? []) {
           await pause(0.7);
@@ -626,7 +644,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   messages = [...older, ...page].filter((message) => !message.isNote && !message.isDeleted && !isEvent(message)).map((message) => ({ ...message, createdAt: new Date(message.createdAt).toISOString() }))
     .sort((one, other) => one.createdAt.localeCompare(other.createdAt));
   const handledAt = chat.handled_at ? new Date(chat.handled_at).toISOString() : "";
-  const oldest = minutesAgo(20);
+  const oldest = minutesAgo(window);
   const fresh = messages.filter((message) => !message.fromMe && message.createdAt > (handledAt > oldest ? handledAt : oldest));
   const last = fresh.at(-1)?.createdAt;
   if (!last) return quiet(null, chat.items);
@@ -775,6 +793,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       order = undefined;
       return [{ body: texts.orderGone, exact: true }];
     }
+    progress.acted = true;
     const { results, order: saved } = await rpc<Reserved>(client, "assistant_reserve", { p_ticket: ticketId, p_phone: phone, p_handled: last, p_lines: kept.map(({ variant, quantity }) => ({ variant_id: variant.id, quantity })) });
     order = undefined;
     const of = (id: string) => kept.find(({ variant }) => variant.id === id)!;
@@ -812,6 +831,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (!question.includes(`*${money(Number(placed.total))}*`)) return again();
     // Con la clave pública, igual que cuando lo confirma en la página: su enlace es el permiso.
     const visitor = getSupabaseClient();
+    progress.acted = true;
     const { data: result, error } = visitor ? await visitor.rpc("confirm_receipt", { p_token: placed.public_token, p_total: Number(placed.total) }) : { data: null, error: new Error("Falta la clave pública.") };
     if (error) {
       console.error("Winky no pudo confirmar el pedido.", error);
@@ -892,6 +912,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
         const value = (field: DataField) => changed.includes(field) ? read.given[field] : null;
         const moves = changed.includes("Provincia") || changed.includes("Municipio");
         try {
+          progress.acted = true;
           const now = await rpc<Saved>(client, "assistant_update_customer", {
             p_phone: phone, p_first_name: value("Nombre"), p_last_name: value("Apellido"),
             p_province: moves ? read.given.Provincia || saved.Provincia : null, p_municipality: moves ? read.given.Municipio : null,
@@ -1189,7 +1210,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   if (!settled && photos.length > 0 && !closes) {
     // Las fotos llegan de una en una, y la cantidad suele venir después: se leen juntas y se contesta una sola vez.
     await pause(hasWords(photos.at(-1)!.body ?? "") ? 2.5 : 4);
-    return answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLoad, isTest, settled: true });
+    return answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLoad, isTest, settled: true, window, progress });
   }
   const catalog = await catalogLoad;
   const [language, cart, found] = await Promise.all([
@@ -1329,6 +1350,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     if (missing.length === 0 && !needsKind) {
       let customer: { code: string; name: string };
       try {
+        progress.acted = true;
         customer = await rpc<{ code: string; name: string }>(client, "assistant_register", {
           p_phone: phone, p_first_name: data.firstName || "Cliente", p_last_name: data.lastName || null, p_province: data.province || null,
           p_municipality: data.municipality || null, p_sector: data.sector || null, p_address: data.address || null,
@@ -1426,6 +1448,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   // Lo agotado va a la lista de espera. Si no se pudo anotar, no se le promete nada.
   const waited: string[] = [];
   const soldOut = async (product: Product, variantIds: string[], variant?: Variant) => {
+    progress.acted = true;
     const added = await rpc<string[]>(client, "assistant_wait", { p_ticket: ticketId, p_phone: phone, p_variants: variantIds, p_language: language })
       .catch((error) => { console.error("Winky: no se pudo anotar en la lista de espera.", error); return []; });
     if (added.length > 0) waited.push(`${product.name}${variant?.name ? ` (${variant.name})` : ""}`);
@@ -1546,6 +1569,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
     else if (status === "clear" && removed.length > 0 && added.length === 0 && !sure && !removesNow) parts.push({ body: texts.changeSure(removed.map(({ name, had, quantity }) => `${had - quantity} × ${name}`)), exact: true });
     else if (status === "clear") {
       for (const id of targets.keys()) swapped.add(id);
+      progress.acted = true;
       const { result, variant_id: id, left = 0 } = await rpc<{ result: "ok" | "nothing" | "deposit" | "stock" | "limit" | "unavailable"; variant_id?: string; left?: number }>(client, "assistant_change", {
         p_ticket: ticketId, p_phone: phone, p_handled: last, p_changes: [...targets].map(([variantId, { quantity }]) => ({ variant_id: variantId, quantity })),
       });
@@ -1677,6 +1701,7 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
       const shownText = messages.filter((message) => message.fromMe).map((message) => message.body ?? "").join("\n").toLowerCase();
       const known = catalog.filter((product) => cart?.some((line) => line.product === product.name) || shownText.includes(product.name.toLowerCase()));
       const companionsLoad = keep.length + asks.length + offered.length === 0 && request.wish === "none" ? findCompanions(apiKey, catalog, buying, known) : null;
+      progress.acted = true;
       const { results, order } = await rpc<Reserved>(client, "assistant_reserve", {
         p_ticket: ticketId, p_phone: phone, p_handled: last,
         p_lines: [...ready.values()].map(({ variant, quantity }) => ({ variant_id: variant.id, quantity })),
@@ -1798,21 +1823,24 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   return quiet(last, [...next, ...offered.filter((offer) => !next.some((item) => item.product_id === offer.product_id)), ...(waiting && !searched && idle.some((item) => item.listed || item.asked > 0) ? [waiting] : [])], null);
 }
 
-/** Atiende el chat donde acaba de llegar un mensaje. "client" usa la clave de servicio. */
-export async function attendChat(client: SupabaseClient, ticketId: string) {
+/**
+ * Atiende el chat donde acaba de llegar un mensaje. "client" usa la clave de servicio.
+ * "late" es cuando lo recoge attendMissed: "window" son los minutos que se miran atrás y "last", que ya no habrá otro intento.
+ */
+export async function attendChat(client: SupabaseClient, ticketId: string, late?: { window: number; last: boolean }) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || !process.env.WHATICKET_TOKEN) return console.error("Falta configurar la asistente de WhatsApp.");
-  const arrived = await rpc<{ at: string; test_phone: string | null; greeting: string } | null>(client, "assistant_touch", { p_ticket: ticketId });
+  const arrived = await insist(() => rpc<{ at: string; test_phone: string | null; greeting: string } | null>(client, "assistant_touch", { p_ticket: ticketId }));
   if (!arrived) return;
   const [ticket, page] = await Promise.all([
-    whaticket<Ticket>(`/tickets/${ticketId}`),
+    insist(() => whaticket<Ticket>(`/tickets/${ticketId}`)),
     whaticket<{ messages: Message[] }>(`/tickets/${ticketId}/messages`).then(({ messages }) => messages, () => undefined),
   ]);
   const phone = ticket.contact?.number?.match(/^1((?:809|829|849)\d{7})$/)?.[1];
   if (ticket.isGroup || ticket.channel !== "WHATSAPP" || !phone || (arrived.test_phone && arrived.test_phone !== phone)) return;
 
   const customer = () => {
-    const load = rpc<Buyer>(client, "assistant_customer", { p_phone: phone });
+    const load = insist(() => rpc<Buyer>(client, "assistant_customer", { p_phone: phone }));
     load.catch(() => {});
     return load;
   };
@@ -1821,7 +1849,7 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
   const offersLoad = rpc<Item[]>(client, "assistant_offers", { p_phone: phone }).catch((error) => { console.error("Winky: no se pudo leer lo que se le ofreció.", error); return []; });
   let waited = false;
   for (let attempt = 0; attempt < 48; attempt += 1) {
-    const chat = await rpc<Chat & { state: "newer" | "busy" | "ready" }>(client, "assistant_start", { p_ticket: ticketId, p_at: arrived.at });
+    const chat = await insist(() => rpc<Chat & { state: "newer" | "busy" | "ready" }>(client, "assistant_start", { p_ticket: ticketId, p_at: arrived.at }));
     if (chat.state === "newer") return;
     if (chat.state === "busy") {
       waited = true;
@@ -1835,20 +1863,24 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
       chat.items = [...chat.items.filter((item) => !offers.some((offer) => offer.product_id === item.product_id)), ...offers];
       chat.data_state = null;
     }
+    const before = { items: chat.items, data: chat.data_state };
+    const progress = { acted: false };
     let result: Awaited<ReturnType<typeof answer>> = { handled: null, items: chat.items, log: [], data: chat.data_state, confirmed: undefined };
     try {
       // El aviso puede llegar antes que el mensaje: si todavía no aparece, se vuelve a mirar.
       for (const wait of [0, 0.4, 1.2]) {
         if (wait > 0) await pause(wait);
-        result = await answer({ client, apiKey, ticketId, phone, greeting: greetingOrShort(arrived.greeting), chat, buyerLoad, isTest: Boolean(arrived.test_phone), loaded: wait === 0 && !waited ? page : undefined });
+        result = await answer({ client, apiKey, ticketId, phone, greeting: greetingOrShort(arrived.greeting), chat, buyerLoad, isTest: Boolean(arrived.test_phone), loaded: wait === 0 && !waited ? page : undefined, window: late?.window ?? 20, progress });
         if (result.handled) break;
       }
     } catch (error) {
       console.error("Asistente: no se pudo atender el chat.", error);
-      // Sin repetir: puede que ya haya apartado o respondido.
-      result = { handled: new Date().toISOString(), items: [], data: chat.data_state, confirmed: undefined, log: [{ phone, kind: "seller", detail: "Algo falló al atenderlo. Revisa su chat." }] };
+      // Si ya apartó o respondió algo, no se repite. Si no, attendMissed lo intenta otra vez en unos minutos.
+      result = progress.acted || late?.last
+        ? { handled: new Date().toISOString(), items: [], data: chat.data_state, confirmed: undefined, log: [{ phone, kind: "seller", detail: "Algo falló al atenderlo. Revisa su chat." }] }
+        : { handled: null, items: before.items, data: before.data, confirmed: undefined, log: [] };
     }
-    await rpc(client, "assistant_finish", { p_ticket: ticketId, p_handled: result.handled, p_items: result.items, p_data_state: result.data, p_log: result.log });
+    await insist(() => rpc(client, "assistant_finish", { p_ticket: ticketId, p_handled: result.handled, p_items: result.items, p_data_state: result.data, p_log: result.log }));
     // Si falla, la repite la tarea que manda las pre-facturas pendientes.
     if (result.confirmed) {
       try {
@@ -1860,6 +1892,37 @@ export async function attendChat(client: SupabaseClient, ticketId: string) {
     }
     return;
   }
+}
+
+/** Minutos que se busca atrás un mensaje sin atender, y desde cuándo el intento es el último. */
+const missedWindow = 60;
+const missedLast = 30;
+
+/**
+ * Recoge los mensajes que Winky no llegó a atender porque algo falló cuando llegaron. La base de datos la llama cada 2 minutos.
+ * Solo mira chats sin cerrar donde lo último que se escribió es del cliente, así que nunca contesta dos veces. "client" usa la clave de servicio.
+ */
+export async function attendMissed(client: SupabaseClient) {
+  if (!process.env.WHATICKET_TOKEN) return 0;
+  type Waiting = Ticket & { id: string; lastReceivedMessageAt: string | null };
+  const pages = await Promise.all(["open", "pending"].map((status) => insist(() => whaticket<{ tickets: Waiting[] }>(`/tickets?status=${status}`))));
+  const recent = pages.flatMap(({ tickets }) => tickets).filter((ticket) => !ticket.isGroup && ticket.channel === "WHATSAPP" && /^1(809|829|849)\d{7}$/.test(ticket.contact?.number ?? "")
+    && ticket.lastReceivedMessageAt && ticket.lastReceivedMessageAt > minutesAgo(missedWindow) && ticket.lastReceivedMessageAt < minutesAgo(1.5));
+  if (recent.length === 0) return 0;
+  const missed = new Set(await insist(() => rpc<string[]>(client, "assistant_missed", { p_chats: recent.map(({ id, lastReceivedMessageAt }) => ({ id, at: lastReceivedMessageAt })) })));
+  // Los que llevan más tiempo esperando, primero.
+  const turn = recent.filter(({ id }) => missed.has(id)).sort((one, other) => one.lastReceivedMessageAt!.localeCompare(other.lastReceivedMessageAt!)).slice(0, 20);
+  const unanswered = (await Promise.all(turn.map(async (ticket) => {
+    const page = await whaticket<{ messages: Message[] }>(`/tickets/${ticket.id}/messages`).catch((error) => { console.error("Winky no pudo leer un chat sin atender.", error); return null; });
+    const latest = page?.messages.filter((message) => !message.isNote && !message.isDeleted && !isEvent(message) && !(message.fromMe && isAutomatic(message)))
+      .reduce<Message | null>((one, other) => !one || new Date(other.createdAt) > new Date(one.createdAt) ? other : one, null);
+    // Ya le contestó alguien de la tienda o la misma Winky.
+    return latest && !latest.fromMe ? ticket : null;
+  }))).filter((ticket) => ticket !== null).slice(0, 4);
+  // Los demás, en la próxima vuelta.
+  const attended = await Promise.allSettled(unanswered.map(({ id, lastReceivedMessageAt }) => attendChat(client, id, { window: missedWindow, last: lastReceivedMessageAt! < minutesAgo(missedLast) })));
+  for (const result of attended) if (result.status === "rejected") console.error("Winky no pudo recoger un chat sin atender.", result.reason);
+  return attended.filter(({ status }) => status === "fulfilled").length;
 }
 
 /** Les escribe a los clientes que esperaban un producto que ya volvió. Cada aviso sale una sola vez. "client" usa la clave de servicio. */
