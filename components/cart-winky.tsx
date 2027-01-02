@@ -35,8 +35,10 @@ function restart(came = Boolean(Number((window.sessionStorage.getItem(sinceKey) 
 }
 
 /** Winky y el carrito: toca el violín, callada, a quien lleva un minuto sin poner nada, y después cada cinco, y al terminar le habla en su cuadro; y cuando pone lo primero, pasa volando en su carrito. */
-export default function CartWinky({ waiting, filled, bought, firstAdds, language, t, onShop }: {
-  /** Sin nada en el carrito. */
+export default function CartWinky({ signedIn, waiting, filled, bought, firstAdds, language, t, onShop }: {
+  /** Sin sesión no se puede poner nada en el carrito: Winky no toca el violín. */
+  signedIn: boolean;
+  /** Sin nada en el carrito, con la sesión iniciada. */
   waiting: boolean;
   /** Ya puso algo: la cuenta empieza otra vez si se queda vacío. */
   filled: boolean;
@@ -98,6 +100,9 @@ export default function CartWinky({ waiting, filled, bought, firstAdds, language
 
   // Puso algo mientras Winky venía o tocaba: ya no hace falta.
   useEffect(() => { if (filled) { setSad(0); setSeen(false); } }, [filled]);
+
+  // Cerró la sesión con Winky a la vista.
+  useEffect(() => { if (!signedIn) { setSad(0); setSeen(false); } }, [signedIn]);
 
   // Cuenta desde lo que ya había: solo celebra lo que se ponga desde ahora.
   const countedRef = useRef(firstAdds);
