@@ -4656,5 +4656,20 @@
  "Y {0} más.": "And {0} more.",
  "Personal conectado": "Staff online",
  "Nadie del personal está conectado.": "No staff members are online.",
- "Lo último que pasó": "Latest activity"
+ "Lo último que pasó": "Latest activity",
+ "Ver quiénes": "See who",
+ "Ahora mismo nadie está apartando.": "Nobody is holding items right now.",
+ "Hoy no se ha registrado nadie.": "Nobody has registered today.",
+ "Hoy no ha entrado nadie.": "Nobody has visited today.",
+ "No hay apartados abiertos.": "There are no open holds.",
+ "Hoy no se ha empezado ningún pedido.": "No orders have been started today.",
+ "Hoy no se ha confirmado ningún pedido.": "No orders have been confirmed today.",
+ "No encontré a nadie con eso.": "No one matches that.",
+ "No ha confirmado el correo": "Email not confirmed",
+ "Correo confirmado": "Email confirmed",
+ "{0} unidad · {1}": "{0} unit · {1}",
+ "{0} unidades · {1}": "{0} units · {1}",
+ "Ver mercancía": "See items",
+ "Tienda": "Store",
+ "Aquí salen los 300 más recientes.": "These are the 300 most recent."
 }

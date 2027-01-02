@@ -4680,5 +4680,20 @@
  "Y {0} más.": "Ak {0} lòt.",
  "Personal conectado": "Anplwaye ki konekte",
  "Nadie del personal está conectado.": "Pa gen okenn anplwaye konekte.",
- "Lo último que pasó": "Dènye aktivite"
+ "Lo último que pasó": "Dènye aktivite",
+ "Ver quiénes": "Gade kiyès",
+ "Ahora mismo nadie está apartando.": "Pa gen pèsonn k ap rezève kounye a.",
+ "Hoy no se ha registrado nadie.": "Pèsonn poko enskri jodi a.",
+ "Hoy no ha entrado nadie.": "Pèsonn poko antre jodi a.",
+ "No hay apartados abiertos.": "Pa gen rezèv ouvè.",
+ "Hoy no se ha empezado ningún pedido.": "Pa gen kòmand ki kòmanse jodi a.",
+ "Hoy no se ha confirmado ningún pedido.": "Pa gen kòmand ki konfime jodi a.",
+ "No encontré a nadie con eso.": "Mwen pa jwenn pèsonn ak sa.",
+ "No ha confirmado el correo": "Li poko konfime imèl la",
+ "Correo confirmado": "Imèl konfime",
+ "{0} unidad · {1}": "{0} inite · {1}",
+ "{0} unidades · {1}": "{0} inite · {1}",
+ "Ver mercancía": "Gade machandiz yo",
+ "Tienda": "Magazen",
+ "Aquí salen los 300 más recientes.": "Men 300 ki pi resan yo."
 }
