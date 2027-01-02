@@ -18,7 +18,17 @@ type Question = { isNew: boolean; first?: boolean; again?: boolean; province?: s
 const list = (lines: string[]) => lines.map((line) => `• ${line}`).join("\n");
 
 /** Con esto se reconoce después, en cualquier idioma, qué se le preguntó ya para registrarlo. */
+/** Con esto se sabe que ya se le explicó lo de la foto y el catálogo. */
+export const catalogHint = "👀📲";
 export const kindMark = "🛍️";
+/** Una lista numerada en mensajes que WhatsApp no corte. */
+const listParts = (intro: string, options: string[], end: string) => {
+  const lines = options.map((option, index) => `${index + 1}. ${option}`);
+  const parts = Array.from({ length: Math.ceil(lines.length / 120) }, (_, index) => lines.slice(index * 120, (index + 1) * 120).join("\n"));
+  parts[0] = `${intro}\n\n${parts[0]}`;
+  if (end) parts[parts.length - 1] += `\n\n${end}`;
+  return parts;
+};
 export const dataMark = "📋";
 export const wholesaleMark = "📦";
 /** Va en el aviso de que con 6 artículos sale al por mayor: así se sabe si ya se le explicó. */
@@ -44,6 +54,8 @@ const keepOrPersonHt = "🤖 Ekri *KONTINYE* epi m ap kontinye ede ou\n\n🙋‍
 const es = {
   offerPerson: "¿Prefieres una persona? Escribe «representante».",
   person: "¡Entendido! Te paso con una representante de carne y hueso 🙋‍♀️. Te atenderá por aquí en cuanto esté disponible.\n\nSi me extrañas, escribe «Winky» y vuelvo corriendo 🏃",
+  /** Pidió una persona y las vendedoras no están. */
+  personAway: "¡Entendido! Ya le dejé tu mensaje a una representante 🙋‍♀️. Atienden de *lunes a viernes, de 8 a. m. a 6 p. m.*, y te escribirá cuando vuelva.\n\nPero yo no duermo 🤖: si quieres apartar algo *ahora mismo*, mándame la *FOTO* y la cantidad, o escribe *CATÁLOGO* y eliges ahí 🛍️",
   back: ["¡Aquí estoy, presente y peinada! 😎", "¡Llegó Winky, que no cunda el pánico! 🦸", "¿Me llamaste? ¡Vine volando! 🚀"],
   /** Si vuelve a saludar el mismo día. */
   greet: ["¡Hola, hola! 🤗 Qué alegría verte otra vez.", "¡Volviste! 🥳 Ya te estaba extrañando.", "¡Mira quién está de vuelta! 😄", "¡Hola de nuevo! 👋 Aquí sigo, firme en mi puesto.", "¡Qué bueno que regresaste! 💃"],
@@ -75,6 +87,9 @@ const es = {
   noMore: "¡Perfecto! 👌 Si alguno de los que viste te gustó, escríbeme su nombre y la cantidad. Y si andas buscando otra cosa, dime cuál.",
   noneLeft: "Esos son todos los que tengo disponibles por ahora 😊. Si alguno te gustó, escríbeme su nombre y la cantidad.",
   whichListed: "¡Me encanta la decisión! 😄 Dime cuál de los que te enseñé: escríbeme el nombre que sale debajo de la foto y cuántas unidades.",
+  /** Va con lo que se busca por escrito. */
+  photoOrCatalog: `📸 *¿NO ES ESO LO QUE QUIERES?*\n\nMándame la *FOTO* del artículo y la cantidad, y te lo aparto.\n\n🛍️ ¿No tienes la foto? Escribe *CATÁLOGO* ${catalogHint}`,
+  steppedIn: "¡No tienes que esperar! Yo misma te hago el apartado 💁‍♀️",
   notFound: (name: string) => `Busqué${name ? ` ${name}` : ""} hasta en el último tramo 🔎 y ahora mismo no tenemos. Si tienes una foto, mándamela para buscarte algo parecido.`,
   insteadOf: (name: string) => `${name ? `De ${name}` : "De eso"} ahora mismo no tenemos 🙈, pero mira estos, que te pueden servir 👇`,
   sendAgain: "¡Claro que te lo busco! 🔎 Mándame otra vez la foto de ese artículo y te enseño lo más parecido que tengamos.",
@@ -190,6 +205,12 @@ const es = {
       : again ? "No lo entendí bien 🙈. Dime solo ese dato, por favor.\n\n" : "¡Gracias! ";
     return `${before}${dataMark} ${question}${again && options?.length ? `\n\nPuede ser: ${options.join(", ")}.` : ""}`;
   },
+  /** El lugar se parece a uno de verdad: se le pregunta si es ese. "sectors.ts" lee esta pregunta. */
+  askPlace: (field: DataField, name: string, of?: string) => `${dataMark} *${askedWords[field][0]}*: ¿quisiste decir *${name}*${of ? `, de ${of}` : ""}? 🤔\n\nRespóndeme *sí*, o escríbeme cómo se llama.`,
+  /** No se entendió el lugar: la lista para que elija. Va por partes si es larga. */
+  placeList: (field: DataField, options: string[], of?: string) => listParts(`No lo entendí bien 🙈, pero aquí te ayudo.\n\n${dataMark} *${askedWords[field][0]}*: ${{ Provincia: "estas son las provincias", Municipio: "estos son los municipios", Sector: "estos son los sectores" }[field as "Sector"]}${of ? ` de ${of}` : ""}. Respóndeme con el *número* o el nombre:`, options, field === "Sector" ? "¿No ves el tuyo? Escríbeme cómo le dicen y lo anoto así ✍️" : ""),
+  /** La lista ya se le mandó: no se le repite entera. */
+  placeAgain: (field: DataField) => `${dataMark} *${askedWords[field][0]}*: ese no lo encuentro 🙈. Busca el tuyo en la lista que te mandé 👆 y escríbeme su *número*.`,
   /** Algo de lo que ya dio está mal, y todavía no está registrado. */
   fixSignup: (details: string[]) => `¡Claro! Dime cuál está mal y cómo va, por ejemplo: «mi sector es Centro» ✍️${details.length > 0 ? `\n\nEsto es lo que llevo anotado:\n${list(details)}` : ""}`,
   registered: (name: string, code: string, details: string[], isNew: boolean) => `✅ ¡Listo, ${name}! Ya ${isNew ? "te registré" : "actualicé tus datos"} en el sistema 🎉\n\nTu código de cliente es *${code}*.\n\nEstos son los datos que guardé:\n${list(details)}\n\nSi algo está mal o lo quieres cambiar, dímelo y lo corrijo yo misma ✍️`,
@@ -209,6 +230,7 @@ const es = {
 const ht: typeof es = {
   offerPerson: "Ou pito yon moun? Ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
+  personAway: "Dakò! Mwen kite mesaj ou pou yon reprezantan 🙋‍♀️. Yo travay *lendi rive vandredi, 8 a. m. rive 6 p. m.*, l ap ekri ou lè l tounen.\n\nMen mwen pa janm dòmi 🤖: si ou vle rezève yon bagay *kounye a*, voye *FOTO* a ak kantite a, oswa ekri *KATALÒG* pou ou chwazi 🛍️",
   back: ["Men mwen! 😎"],
   greet: ["Bonjou ankò! 🤗 Mwen kontan wè ou.", "Ou tounen! 🥳", "Men ou ankò! 😄 Mwen toujou la."],
   help: ["Kijan m ka ede ou? 😊"],
@@ -233,6 +255,8 @@ const ht: typeof es = {
   noMore: "Dakò! 👌 Si ou renmen youn nan sa ou wè yo, ekri non li ak kantite a. Si w ap chèche lòt bagay, di m kisa.",
   noneLeft: "Se tout sa ki disponib pou kounye a 😊. Si ou renmen youn, ekri non li ak kantite a.",
   whichListed: "Di m kiyès nan sa mwen montre ou yo 😄: ekri non ki parèt anba foto a ak konbyen ou vle.",
+  photoOrCatalog: `📸 *SE PA SA OU VLE A?*\n\nVoye *FOTO* atik la ak kantite a, m ap rezève l pou ou.\n\n🛍️ Ou pa gen foto? Ekri *KATALÒG* ${catalogHint}`,
+  steppedIn: "Mwen menm m ap fè rezèv la pou ou, ou pa bezwen tann 💁‍♀️",
   notFound: (name) => `Mwen chèche${name ? ` ${name}` : ""} tout kote 🔎, nou pa genyen kounye a. Si ou gen yon foto, voye l pou m chèche yon bagay ki sanble ak li.`,
   insteadOf: (name) => `${name ? `Nou pa gen ${name}` : "Nou pa gen sa"} kounye a 🙈, men gade sa yo, yo ka sèvi ou 👇`,
   sendAgain: "Wi, m ap chèche l pou ou! 🔎 Voye foto atik la ankò, m ap montre ou sa ki pi sanble ak li.",
@@ -327,6 +351,9 @@ const ht: typeof es = {
       : again ? "Mwen pa byen konprann 🙈. Di m sèlman enfòmasyon sa a, tanpri.\n\n" : "Mèsi! ";
     return `${before}${dataMark} ${question}${again && options?.length ? `\n\nLi ka: ${options.join(", ")}.` : ""}`;
   },
+  askPlace: (field, name, of) => `${dataMark} *${askedWords[field][1]}*: èske ou te vle di *${name}*${of ? `, nan ${of}` : ""}? 🤔\n\nReponn *wi*, oswa ekri kijan li rele.`,
+  placeList: (field, options, of) => listParts(`Mwen pa byen konprann 🙈, men m ap ede ou.\n\n${dataMark} *${askedWords[field][1]}*: men lis la${of ? ` pou ${of}` : ""}. Reponn ak *nimewo* a oswa non an:`, options, field === "Sector" ? "Ou pa wè pa ou a? Ekri kijan yo rele l, m ap note l konsa ✍️" : ""),
+  placeAgain: (field) => `${dataMark} *${askedWords[field][1]}*: mwen pa jwenn sa a 🙈. Chèche pa ou a nan lis mwen te voye a 👆 epi ekri *nimewo* li.`,
   fixSignup: (details) => `Dakò! Di m sa ki pa bon an ak jan li dwe ye, pa egzanp: «sektè mwen se Centro» ✍️${details.length > 0 ? `\n\nMen sa mwen note deja:\n${list(details)}` : ""}`,
   registered: (name, code, details, isNew) => `✅ Sa fèt, ${name}! Mwen ${isNew ? "anrejistre ou" : "mete enfòmasyon ou yo ajou"} nan sistèm nan 🎉\n\nKòd kliyan ou se *${code}*.\n\nMen enfòmasyon mwen sere yo:\n${list(details)}\n\nSi gen yon bagay ki pa bon oswa ou vle chanje l, di m epi m ap korije l mwen menm ✍️`,
   askWhichData: (details) => `${editMark} Ki *ENFÒMASYON* ou vle korije?\n\nMen sa mwen sere:\n${list(details)}`,

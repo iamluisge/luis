@@ -6,6 +6,9 @@ import type { Translate } from "@/lib/i18n";
 import { compressPhoto } from "@/lib/photo";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
+/** Con «Mi cuenta» no se sabe qué pasó: hace falta una frase. */
+const explains = (text: string) => text.trim().length >= 15 && text.trim().split(/\s+/).length >= 4;
+const topics = ["Crear mi cuenta", "Entrar a mi cuenta", "No me llega el código o el correo", "El carrito o mi pedido", "Una foto o un precio", "Otra cosa"];
 const maxFiles = 3;
 const maxVideoSize = 50 * 1024 * 1024;
 
@@ -13,7 +16,10 @@ const maxVideoSize = 50 * 1024 * 1024;
 export default function ProblemReport({ t }: { t: Translate }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
+  const [topic, setTopic] = useState("");
   const [contact, setContact] = useState("");
+  /** Con cuenta ya se sabe a quién contestarle; sin ella hace falta un teléfono o correo. */
+  const [hasAccount, setHasAccount] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState("");
   const [sent, setSent] = useState<{ number: number; missing: number } | null>(null);
@@ -42,7 +48,7 @@ export default function ProblemReport({ t }: { t: Translate }) {
     setErrorMessage("");
     setProgress(t("Enviando…"));
     const { data, error } = await supabase.rpc("report_problem", {
-      p_body: body, p_contact: contact, p_page: window.location.href, p_device: `${window.innerWidth}×${window.innerHeight} · ${navigator.userAgent}`,
+      p_body: `${topic}: ${body.trim()}`, p_contact: contact, p_page: window.location.href, p_device: `${window.innerWidth}×${window.innerHeight} · ${navigator.userAgent}`,
     });
     if (error) {
       console.error("No se pudo enviar el reporte.", error);
@@ -67,13 +73,19 @@ export default function ProblemReport({ t }: { t: Translate }) {
     void fetch("/api/problem-reports", { method: "POST", keepalive: true }).catch((cause) => console.error("No se pudo avisar del reporte.", cause));
     setProgress("");
     setBody("");
+    setTopic("");
     setFiles([]);
     setSent({ number: report.number, missing });
   }
 
   return (
     <>
-      <button className="problem-button" type="button" onClick={() => { setSent(null); setErrorMessage(""); setOpen(true); }}>{t("¿Algo no funciona? Repórtalo aquí")}</button>
+      <button className="problem-button" type="button" onClick={() => {
+        setSent(null);
+        setErrorMessage("");
+        setOpen(true);
+        void getSupabaseBrowserClient()?.auth.getSession().then(({ data }) => setHasAccount(Boolean(data.session)));
+      }}>{t("¿Algo no funciona? Repórtalo aquí")}</button>
       {/* Fuera del pie de página y del panel de la cuenta: ahí dentro el cuadro saldría recortado. */}
       {open && createPortal(
         <div className="staff-dialog">
@@ -87,11 +99,13 @@ export default function ProblemReport({ t }: { t: Translate }) {
               </>
             ) : (
               <>
-                <label className="staff-field">{t("¿Qué pasó?")}<textarea autoFocus required minLength={5} maxLength={2000} rows={4} placeholder={t("Por ejemplo: no puedo agregar un producto al carrito.")} value={body} onChange={(event) => setBody(event.target.value)} /></label>
+                <label className="staff-field">{t("¿Con qué tienes el problema?")}<select autoFocus required value={topic} onChange={(event) => setTopic(event.target.value)}><option value="" disabled>{t("Elige una opción")}</option>{topics.map((name) => <option key={name} value={name}>{t(name)}</option>)}</select></label>
+                <label className="staff-field">{t("Escribe qué está pasando")}<textarea required maxLength={1900} rows={4} aria-describedby="problem-hint" placeholder={t("Por ejemplo: puse mi código y la página me dice que no es correcto.")} value={body} onChange={(event) => setBody(event.target.value)} /></label>
+                <p id="problem-hint" className="cart-price-note">{t(body.trim() && !explains(body) ? "Cuéntanos un poco más: qué querías hacer y qué te salió. Así te podemos ayudar." : "Dinos qué querías hacer y qué te salió en la pantalla.")}</p>
                 <label className="staff-field">{t("Fotos o videos (opcional, hasta 3)")}<input type="file" multiple accept="image/*,video/*" onChange={(event) => choose(event.target.files)} /></label>
-                <label className="staff-field">{t("Tu teléfono o correo, por si hay dudas (opcional)")}<input maxLength={120} autoComplete="tel" value={contact} onChange={(event) => setContact(event.target.value)} /></label>
+                <label className="staff-field">{t(hasAccount ? "Tu teléfono o correo, por si hay dudas (opcional)" : "Tu teléfono o correo, para contestarte")}<input required={!hasAccount} minLength={7} maxLength={120} autoComplete="tel" value={contact} onChange={(event) => setContact(event.target.value)} /></label>
                 {errorMessage && <p className="staff-error" role="alert">{errorMessage}</p>}
-                <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || body.trim().length < 5}>{progress || t("Enviar")}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => setOpen(false)}>{t("Cancelar")}</button></div>
+                <div className="staff-form-buttons"><button className="staff-button" type="submit" disabled={busy || !topic || !explains(body) || !hasAccount && contact.trim().length < 7}>{progress || t("Enviar")}</button><button className="staff-button is-light" type="button" disabled={busy} onClick={() => setOpen(false)}>{t("Cancelar")}</button></div>
               </>
             )}
           </form>
