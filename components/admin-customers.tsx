@@ -73,6 +73,8 @@ export default function AdminCustomers() {
   const [errorMessage, setErrorMessage] = useState("");
   const [changingStatus, setChangingStatus] = useState<Customer | null>(null);
   const [cancelReason, setCancelReason] = useState("");
+  /** A quien el administrador principal le va a quitar la cancelación. */
+  const [revoking, setRevoking] = useState<Customer | null>(null);
   /** Los que ya mandaron el depósito para activar su código. */
   const [paidCodes, setPaidCodes] = useState<string[]>([]);
   /** El correo con que cada cliente entra a la página. */
@@ -224,6 +226,21 @@ export default function AdminCustomers() {
     await load();
   }
 
+  async function revoke(customer: Customer) {
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    setErrorMessage("");
+    const { error } = await supabase.rpc("admin_revoke_code_cancellation", { p_customer: customer.id });
+    setBusy(false);
+    setRevoking(null);
+    if (error) {
+      console.error("No se pudo revocar la cancelación.", error);
+      setErrorMessage(error.message.includes("DEPOSIT_PENDING") ? "Este cliente ya mandó el depósito. Confírmalo o recházalo primero en Pagos y depósitos." : error.message.includes("WRONG_STATUS") ? "Ese código ya está activo." : "No se pudo revocar la cancelación. Inténtalo otra vez.");
+    } else setNotice(`Cancelación revocada: el código de ${fullName(customer)} (${customer.code}) está activo otra vez.${customer.phone ? " Se le avisa solo por WhatsApp en unos minutos." : ""}`);
+    await load();
+  }
+
   async function changePriceType(customer: Customer, type: PriceType | "") {
     if (!supabase) return;
     setBusy(true);
@@ -263,11 +280,25 @@ export default function AdminCustomers() {
             <h2 id="status-title">Cancelar código</h2>
             <p><strong>{fullName(changingStatus)}</strong> · {changingStatus.code}</p>
             <p>No podrá comprar en la página ni nadie podrá hacerle apartados, y los que tenga sin abono se eliminan. Se le avisa solo por WhatsApp.</p>
-            <p><strong>Después no se puede deshacer a mano:</strong> la única forma de reactivarlo es que deposite RD${reactivationDeposit} y se confirme el pago.</p>
+            <p>Para reactivarlo tiene que depositar RD${reactivationDeposit} y que se confirme el pago. <strong>{staff.isOwner ? "Solo tú puedes revocar la cancelación." : "Solo el administrador principal puede revocarla."}</strong></p>
             <label className="staff-field">Motivo (opcional, solo lo ve el personal)<input maxLength={200} placeholder="Ejemplo: no recibió su pedido dos veces" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
             <div className="staff-form-buttons">
               <button className="staff-button" type="button" disabled={busy} onClick={() => void cancelCode(changingStatus)}>{busy ? "Cancelando…" : "Sí, cancelar el código"}</button>
               <button className="staff-button is-light" type="button" autoFocus onClick={() => setChangingStatus(null)}>Volver</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {revoking && (
+        <div className="staff-dialog">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="revoke-title">
+            <h2 id="revoke-title">{revoking.permanently_cancelled ? "Revocar cancelación permanente" : "Revocar cancelación"}</h2>
+            <p><strong>{fullName(revoking)}</strong> · {revoking.code}</p>
+            <p>Su código se activa ahora mismo, sin depósito. Queda como si nunca se hubiera cancelado: sus pedidos cancelados vuelven a contar desde cero. Se le avisa solo por WhatsApp.</p>
+            <div className="staff-form-buttons">
+              <button className="staff-button" type="button" disabled={busy} onClick={() => void revoke(revoking)}>{busy ? "Revocando…" : "Sí, revocar"}</button>
+              <button className="staff-button is-light" type="button" autoFocus onClick={() => setRevoking(null)}>Volver</button>
             </div>
           </div>
         </div>
@@ -333,6 +364,7 @@ export default function AdminCustomers() {
                       <Icon name={customer.is_active ? "ban" : "restore"} />{customer.is_active ? "Cancelar código" : "Reactivar"}
                     </button>
                   )}
+                  {staff.isOwner && !customer.is_active && <button className="is-revoke" type="button" disabled={busy} aria-label={`Revocar la cancelación de ${customer.code}`} onClick={() => setRevoking(customer)}><Icon name="restore" />Revocar cancelación</button>}
                 </div>
               </li>
             );

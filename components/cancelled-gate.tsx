@@ -14,11 +14,11 @@ import { money } from "@/lib/orders";
 import { RepeatedReceipt, uploadNewVoucher, usedVoucher } from "@/lib/payments";
 import { getSupabaseBrowserClient, signOutOfDevice } from "@/lib/supabase-browser";
 
-type Notice = { status: "active" | "cancelled" | "permanent"; name: string; code: string; deposit: "submitted" | "approved" | "rejected" | null; reason: string | null };
+type Notice = { status: "active" | "cancelled" | "permanent"; /** La tienda dejó sin efecto la cancelación: no hubo depósito. */ revoked?: boolean; name: string; code: string; deposit: "submitted" | "approved" | "rejected" | null; reason: string | null };
 
 const reasons = [
   { text: "Pedidos no recibidos", icon: "M4 8l8-4 8 4v8l-8 4-8-4ZM4 8l8 4 8-4M12 12v8" },
-  { text: "Apartados perdidos", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.500 2" },
+  { text: "Reservas perdidas", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.500 2" },
   { text: "Compromisos incumplidos", icon: "M7 3h10v18l-5-3-5 3ZM10 8l4 4M14 8l-4 4" },
 ];
 
@@ -97,7 +97,10 @@ export default function CancelledGate({ onEnter, t }: { onEnter: () => void; t: 
           {notice && <strong>{notice.name} · {notice.code}</strong>}
         </header>
         <div>
-          {activated ? <>
+          {activated && notice.revoked ? <>
+            <p>{t("Revisamos tu caso y dejamos sin efecto la cancelación. Ya puedes comprar con normalidad.")}</p>
+            <button className="staff-button" type="button" onClick={onEnter}>{t("Ir de compras")}</button>
+          </> : activated ? <>
             <p>{t("Confirmamos tu depósito. Ya puedes comprar y hacer apartados. ¡Gracias por cumplir!")}</p>
             <p>{t("Cuida tu código: si otro pedido no se recibe, se cancelará para siempre y el depósito no se devuelve.")}</p>
             <button className="staff-button" type="button" onClick={onEnter}>{t("Ir de compras")}</button>

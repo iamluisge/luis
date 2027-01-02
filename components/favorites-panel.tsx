@@ -5,6 +5,7 @@ import type { Product } from "@/app/data/products";
 import DrawerHero, { DrawerPicks, type Pick } from "@/components/drawer-hero";
 import RemoveButton from "@/components/remove-button";
 import type { Translate } from "@/lib/i18n";
+import ProblemReport from "@/components/problem-report";
 
 export type Favorite = { product: Product; photo?: string; price: string; state: "" | "Reservado" | "Agotado"; waiting: boolean };
 
@@ -47,6 +48,7 @@ export default function FavoritesPanel({ favorites, picks, failed, onClose, onSe
           </div>
         )}
         <DrawerPicks picks={picks} onSee={onSee} t={t} />
+        <ProblemReport t={t} />
         </div>
       </aside>
     </div>

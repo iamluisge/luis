@@ -128,10 +128,10 @@ export const bark = { bark: true, source: barkFile };
 /** Los navegadores guardan los sonidos por días: al cambiar una grabación sin cambiarle el nombre, hay que subir este número para que se oiga la nueva. */
 const soundsVersion = 2;
 /** Lo que dice al llegar, en el idioma de quien la oye, y sus dibujos: se bajan antes para que empiecen juntos. */
-async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = [], recordedOnly = false) {
+async function loadArrival(arrival: Arrival, keep: HTMLImageElement[] = [], recordedOnly = false, own?: string) {
   const language = chosenLanguage();
   const drawings = { corre: ["corriendo"], gallo: ["cansada", "gallo"], chancla: ["chancla", "suela"], margaret: ["margaret", "mirona"] }[arrival as string] ?? [arrival];
-  const recorded = () => fetch(`/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav?v=${soundsVersion}`).then((response) => response.ok ? response.blob() : null);
+  const recorded = () => fetch(own ?? `/winky/sonidos/${arrival}${language === "es" ? "" : `-${language}`}.wav?v=${soundsVersion}`).then((response) => response.ok ? response.blob() : null);
   const [sound] = await Promise.all([
     !recordedOnly && (arrival === "moto" || arrival === "hombro") ? sung(arrival, language, recorded) : recorded(),
     ...drawings.map((name): Promise<unknown> => {
@@ -178,8 +178,8 @@ async function sounding(before: string) {
  * Si al llegar al centro no ha terminado de hablar, se queda ahí hasta que termine, y solo entonces sale el cuadro. Si aún no se puede oír nada, llega callada.
  * "soon": responde a algo que el cliente acaba de hacer, y sale en el momento; debe estar preparada con `prepareArrival`. Si la conexión no dio tiempo, sale igual.
  */
-export async function arrive({ arrival, soon = false, recordedOnly = false, patience, active, audible, say, show }: { arrival: Arrival; soon?: boolean; /** Sale a menudo: canta la grabación, sin gastar créditos de voz. */ recordedOnly?: boolean; /** Cuánto espera como máximo a que termine la bienvenida. */ patience?: number; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
-  const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival, [], recordedOnly)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
+export async function arrive({ arrival, sound: own, soon = false, recordedOnly = false, patience, active, audible, say, show }: { arrival: Arrival; /** Con este sonido, en lugar del suyo. */ sound?: string; soon?: boolean; /** Sale a menudo: canta la grabación, sin gastar créditos de voz. */ recordedOnly?: boolean; /** Cuánto espera como máximo a que termine la bienvenida. */ patience?: number; active: () => boolean; audible: () => Promise<void>; say: (parts: { sound?: boolean; source: Promise<Blob> }[]) => Promise<boolean>; show: () => void }) {
+  const loading = (soon ? prepareArrival(arrival) : loadArrival(arrival, [], recordedOnly, own)).catch((error: unknown) => { console.warn("No se pudo preparar la llegada de Winky.", error); return null; });
   await Promise.all([afterGreeting(active, soon, patience), soon ? null : drawingReady()]);
   await whenVisible();
   const [sound, canHear] = await Promise.all([Promise.race([loading, wait(soon ? 700 : 5000).then(() => null)]), Promise.race([audible().then(() => true), wait(soon ? 150 : 600).then(() => false)])]);

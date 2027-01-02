@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { customerAlert, type CustomerAlert } from "@/lib/customer-alert";
 import { emailAccount, hasEmail } from "@/lib/email";
-import { sendWhatsApp } from "@/lib/whaticket";
+import { alertHtml } from "@/lib/email-look";
+import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
 
 /** Solo en el servidor. Los avisos salen uno cada 2 minutos, y las ubicaciones, 5 cada 5 minutos: la base de datos lleva la cuenta y el turno. */
 type Kind = "due" | "route" | "inactive" | "price" | "location" | "cancelled" | "reactivated" | "stock" | "strike";
@@ -19,12 +21,24 @@ export async function queueWhatsApp(client: SupabaseClient, messages: QueuedMess
 const emailed: Partial<Record<Kind, string>> = { stock: "Retiramos algo de tu apartado", strike: "Cancelamos tu pedido", cancelled: "Tu código fue cancelado" };
 
 /** Con la misma clave no sale dos veces. */
-async function emailToo(client: SupabaseClient, id: number, subject: string, body: string) {
+async function emailToo(client: SupabaseClient, id: number, subject: string, body: string, alert: CustomerAlert | null) {
   if (!hasEmail()) return;
   const { data, error } = await client.rpc("queue_line_account", { p_id: id });
   // Falta instalar 20261231050000_removal_notices.sql.
   if (error) { if (error.code !== "PGRST202") throw error; return; }
-  if (data) await emailAccount(client, data as string, `apartado-${id}`, subject, body.replaceAll("*", ""));
+  if (data) await emailAccount(client, data as string, `apartado-${id}`, subject, body.replaceAll("*", ""), alert ? alertHtml(alert) : undefined);
+}
+
+/** La alerta con su dibujo. Si no se puede preparar, el mensaje sale solo con el texto. */
+async function alertMedia(alert: CustomerAlert | null) {
+  if (!alert || !hasWhaticket()) return undefined;
+  try {
+    const { alertPhoto } = await import("@/lib/alert-photo");
+    return await uploadPhoto(await alertPhoto(alert), "alerta-winkel.png");
+  } catch (cause) {
+    console.error("No se pudo preparar la foto de la alerta.", cause);
+    return undefined;
+  }
 }
 
 /** Lo que puede durar un grupo antes de que Vercel corte la función. Lo que falte sigue en el próximo minuto. */
@@ -44,12 +58,13 @@ export async function sendQueued(client: SupabaseClient) {
     const [next] = data as Claimed[];
     if (!next) return sent;
     const { id, kind, ...message } = next;
-    const failure = await sendWhatsApp([message], { campaign: campaigns[kind], template: kind, urgent: true });
+    const alert = customerAlert(kind, message.body, message.variables);
+    const failure = await sendWhatsApp([{ ...message, photo: await alertMedia(alert) }], { campaign: campaigns[kind], template: kind, urgent: true });
     if (!failure) sent += 1;
     const { error: finishError } = await client.rpc("finish_whatsapp", { p_id: id, p_result: !failure ? "sent" : failure === "no_answer" ? "unknown" : "retry" });
     if (finishError) console.error(`No se pudo anotar el mensaje ${id} de la cola.`, finishError);
     const subject = emailed[kind];
-    if (subject) await emailToo(client, id, subject, message.body).catch((cause) => console.error(`No salió el correo del aviso ${id}.`, cause));
+    if (subject) await emailToo(client, id, subject, message.body, alert).catch((cause) => console.error(`No salió el correo del aviso ${id}.`, cause));
     await new Promise((resolve) => setTimeout(resolve, 7000 + Math.random() * 4000));
   }
   return sent;

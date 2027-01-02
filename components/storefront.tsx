@@ -11,6 +11,7 @@ import DeliveryFields, { checkoutData, deliveryData, emptyDelivery } from "@/com
 import DrawerHero, { DrawerPicks } from "@/components/drawer-hero";
 import FavoritesPanel from "@/components/favorites-panel";
 import Greeting from "@/components/greeting";
+import ProblemReport from "@/components/problem-report";
 import ProductReviews from "@/components/product-reviews";
 import { Stars } from "@/components/stars";
 import ReturnPolicy from "@/components/return-policy";
@@ -233,6 +234,8 @@ export default function Storefront() {
   /** Las ofertas esperan a que pase el saludo de Año Nuevo. */
   const [newYearDone, setNewYearDone] = useState(false);
   const endNewYear = useCallback(() => setNewYearDone(true), []);
+  /** Quiso agregar más de lo que se puede: se le dice por qué, en ese artículo, hasta que cambie la cantidad. */
+  const [cartLimit, setCartLimit] = useState<{ key: string; quantity: number; full: boolean; times: number } | null>(null);
   const [placedOrder, setPlacedOrder] = useState<{ number: number; total: number; inReview: boolean; date: string | null } | null>(null);
   const [customerCode, setCustomerCode] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
@@ -767,7 +770,12 @@ export default function Storefront() {
       variant.design === selection.design &&
       variant.size === selection.size
     );
-    if (delta > 0 && ((selectedVariant && quantity > selectedVariant.stock) || unitsInCart(product.id) + delta > productLimit)) return;
+    const full = unitsInCart(product.id) + delta > productLimit;
+    if (delta > 0 && (full || (selectedVariant && quantity > selectedVariant.stock))) {
+      setCartLimit((last) => ({ key, quantity: cart[key] ?? 0, full, times: (last?.times ?? 0) + 1 }));
+      return;
+    }
+    setCartLimit(null);
     setQuantity(key, quantity);
   }
 
@@ -1422,7 +1430,7 @@ export default function Storefront() {
       <AccountPanel open={accountOpen} onClose={closeAccount} onOpen={openAccount} onActivated={refreshCatalog} onCancelled={closeStore} onBackToCart={itemCount > 0 ? backToCart : undefined} t={t} />
 
       {customerCode && <RejectedPayment key={customerCode} hidden={cartOpen || accountOpen} t={t} />}
-      {customerCode && <CancelledOrder key={`cancelado-${customerCode}`} hidden={cartOpen || accountOpen} t={t} />}
+      {customerCode && <CancelledOrder key={`cancelado-${customerCode}`} hidden={cartOpen || accountOpen} language={language} t={t} />}
       {favoritesOpen && <FavoritesPanel favorites={favorites} picks={picks} failed={alertError} onClose={() => setFavoritesOpen(false)} onRemove={toggleFavorite} onNotify={(product) => void askStockAlert(product.variants)} onSee={(product) => { setFavoritesOpen(false); showProduct(product); }} t={t} />}
       <WinkyNews
         customerCode={customerCode}
@@ -1524,13 +1532,19 @@ export default function Storefront() {
                         <div className="quantity-control">
                           <button type="button" aria-label={t("Quitar una unidad de {name}", { name: t(product.name) })} onClick={() => changeSelectedQuantity(product, -1, normalizedSelection)}>−</button>
                           <span>{quantity}</span>
-                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={soldOut.length > 0 || (stockVariant !== undefined && quantity >= stockVariant.stock) || unitsInCart(product.id) >= productLimit} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
+                          <button type="button" aria-label={t("Añadir una unidad de {name}", { name: t(product.name) })} disabled={soldOut.length > 0} aria-disabled={(stockVariant !== undefined && quantity >= stockVariant.stock) || unitsInCart(product.id) >= productLimit} onClick={() => changeSelectedQuantity(product, 1, normalizedSelection)}>+</button>
                         </div>
                       </div>
                       <div className="cart-item-end">
                         <strong className="line-total">{formatPrice(price * quantity)}</strong>
                         <RemoveButton label={t("Quitar {name} del carrito", { name: t(product.name) })} onClick={() => setQuantity(key, 0)} />
                       </div>
+                      {cartLimit?.key === key && cartLimit.quantity === quantity && (
+                        <p className="cart-limit" role="alert" key={cartLimit.times}>
+                          <strong>{t(cartLimit.full ? "Máximo {count} unidades" : "No hay más existencias", { count: productLimit })}</strong>
+                          {cartLimit.full ? t("Es lo más que puedes llevar de un mismo producto en cada pedido.") : t(quantity === 1 ? "Ya tienes en tu carrito la única unidad disponible." : "Ya tienes en tu carrito las {count} unidades disponibles.", { count: quantity })}
+                        </p>
+                      )}
                     </div>
                   );
                 })}</div>
@@ -1602,6 +1616,7 @@ export default function Storefront() {
             )}
             <DrawerPicks picks={picks} onSee={(product) => { closeCart(); showProduct(product); }} t={t} />
             <ReturnPolicy t={t} onRequest={openAccount} />
+            <ProblemReport t={t} />
             </div>
           </aside>
         </div>

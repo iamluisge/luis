@@ -457,7 +457,7 @@ export default function AdminOrders() {
               {canPack && order.status === "collecting" && <button className="staff-button is-light" type="button" onClick={() => void printSlips([order])}>Reimprimir pre-factura</button>}
               {!staff.isOwner && canSell && order.status === "confirmed" && order.delivery_method === "delivery" && !order.from_web && <button className="staff-button is-light" type="button" onClick={() => ask(order, "reopened")}>Volver a apartado</button>}
               <button className="staff-button is-light" type="button" onClick={() => setHistory(order)}>Historial</button>
-              {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Eliminar</button>}
+              {canSell && order.status === "reserved" && (isAdmin || Number(order.paid) === 0) && <button className="order-delete" type="button" onClick={() => ask(order, "voided")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>Eliminar</button>}
               {order.status !== "reserved" && (isAdmin ? !closed.includes(order.status) && order.status !== "received" : canSell && order.status === "confirmed" && Number(order.paid) === 0) && <><button className="order-cancel" type="button" onClick={() => ask(order, "voided")}>Anular</button><button className="order-cancel" type="button" onClick={() => ask(order, "cancelled")}>Cancelar</button></>}
               {staff.isOwner && ["received", "delivered"].includes(order.status) && <button className="order-cancel" type="button" onClick={() => { setNotice(""); setRevoking(order); }}>Revocar factura</button>}
           </div>

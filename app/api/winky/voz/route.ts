@@ -5,7 +5,7 @@ import { getAccessToken, getSupabaseClient } from "@/lib/supabase-server";
 import { isSealed, winkySays, winkySings } from "@/lib/winky-speaker";
 import { backSpeech, guestSpeech, mergePrices, pricesSpeech, type PriceNews, type StockAlert } from "@/lib/winky-news";
 import { emptyCartLine, orderSentText } from "@/lib/winky-cart";
-import { cancelledText, cleanName, helloText, noteText, outsideText, policeText, punchedText, senderName } from "@/lib/winky-voice";
+import { cancelledText, cleanName, helloText, noteText, outsideText, policeText, punchedText, senderName, strikeText } from "@/lib/winky-voice";
 
 export const runtime = "nodejs";
 export const maxDuration = 25;
@@ -17,7 +17,7 @@ const backOf = (value: unknown) => Array.isArray(value) ? value.slice(0, 15).map
 
 /** La voz de Winky: lo que acaba de contestar en la página, o el aviso de una novedad para el equipo. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; punched?: unknown; news?: unknown; back?: unknown; police?: unknown; cancelled?: unknown; cart?: unknown; song?: unknown; outside?: { main?: unknown; places?: unknown; count?: unknown } };
+  const body = (await request.json().catch(() => null) ?? {}) as { text?: unknown; language?: unknown; seal?: unknown; senders?: unknown; topics?: unknown; turn?: unknown; late?: unknown; again?: unknown; hello?: unknown; punched?: unknown; news?: unknown; back?: unknown; police?: unknown; cancelled?: unknown; cart?: unknown; strike?: unknown; song?: unknown; outside?: { main?: unknown; places?: unknown; count?: unknown } };
   if (!process.env.OPENAI_API_KEY) return jsonError("Falta conectar la voz.", 503);
   let text: string;
   let language: Parameters<typeof winkySays>[1] = "es";
@@ -27,6 +27,10 @@ export async function POST(request: Request) {
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
     ({ language } = body as { language: typeof language });
     text = (body.punched === "good" || body.punched === "bad" ? punchedText[body.punched] : helloText)[language];
+  } else if (body.strike === 1 || body.strike === 2) {
+    if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
+    ({ language } = body as { language: typeof language });
+    text = strikeText(body.strike, language);
   } else if (body.cart === "empty" || body.cart === "sent") {
     if (!isLanguage(body.language)) return jsonError("Falta el idioma.", 400);
     ({ language } = body as { language: typeof language });

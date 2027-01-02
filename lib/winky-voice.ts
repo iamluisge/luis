@@ -57,7 +57,14 @@ const cancelledLines = {
 };
 export const cancelledText = (permanent: boolean, language: Language = "es") => cancelledLines[language][permanent ? 1 : 0];
 
-/** Lo que dice al abrirla en la tienda. */
+/** Llega de policía a decirle al cliente que le cancelaron un pedido: el primero o el segundo. */
+const strikeLines = {
+  es: ["¡Alto ahí! Te habla la oficial Winky. Cancelamos un pedido tuyo, porque no se cumplió con lo acordado. Ya llevas uno. Si llegas a tres, se cancela tu código.", "¡Alto ahí! Te habla la oficial Winky. Cancelamos otro pedido tuyo, y ya llevas dos. Con uno más, se cancela tu código."],
+  en: ["Freeze! Officer Winky here. We cancelled one of your orders because the agreement was not honoured. That's one. At three, your code is cancelled.", "Freeze! Officer Winky here. We cancelled another one of your orders, and that makes two. One more, and your code is cancelled."],
+  ht: ["Kanpe la! Se ajan Winky k ap pale avè w. Nou anile yon kòmand ou, paske ou pa t respekte sa nou te dakò a. Sa fè youn. Si ou rive nan twa, n ap anile kòd ou.", "Kanpe la! Se ajan Winky k ap pale avè w. Nou anile yon lòt kòmand ou, e sa fè de. Yon lòt ankò, n ap anile kòd ou."],
+};
+export const strikeText = (total: 1 | 2, language: Language = "es") => strikeLines[language][total - 1];
+
 /** Al marcar la asistencia: solo se oye, sin que ella salga. */
 export const punchedText = {
   good: { es: "¡Registro exitoso!", en: "Successfully registered!", ht: "Anrejistreman an reyisi!" },

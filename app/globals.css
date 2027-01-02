@@ -1482,8 +1482,9 @@ body:has(.spot) { background: #07070f; }
 .store-footer nav a:hover { background: #fff; color: #000; transform: translateY(-3px); }
 .store-footer nav svg { width: 25px; height: 25px; fill: currentColor; }
 .problem-button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: #444; cursor: pointer; font: inherit; font-size: 14px; text-decoration: underline; }
-.account-drawer .problem-button { margin: 14px auto 0; display: block; }
-.account-drawer.is-in .problem-button { color: #ffffffd9; }
+/* Sale abajo en Mi cuenta, en Favoritos y en Mi carrito. */
+.cart-drawer .problem-button { margin: 14px auto 0; flex: none; display: block; color: #ffffffd9; }
+.account-drawer:not(.is-in) .problem-button { color: #444; }
 .staff-dialog textarea, .share-location textarea { width: 100%; padding: 10px 12px; resize: vertical; border: 1px solid #d6d6db; border-radius: 10px; background: #fff; color: #111; font: inherit; font-size: 16px; font-weight: 400; }
 .my-returns { padding-top: 16px; border-top: 1px solid #ececef; }
 .my-returns > .staff-button { margin: 8px 0; }
@@ -3027,6 +3028,9 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .order-total > strong { font-family: var(--title); font-size: 15px; }
 .order-actions { width: 100%; }
 .order-actions .staff-button, .order-menu .staff-button { font-size: 14px; }
+.order-delete { min-height: 44px; margin-left: auto; padding: 0 18px 0 14px; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 14px; background: linear-gradient(120deg, #b80d2a, #e0213f); box-shadow: 0 12px 22px -12px #c8102e, inset 0 1px #ffffff52; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .15s, filter .15s; }
+.order-delete:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.order-delete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .staff-app .order-row .order-actions .staff-button:not(.is-light) { background: linear-gradient(120deg, var(--status), color-mix(in oklab, var(--status) 60%, var(--glow))); box-shadow: 0 10px 22px -12px var(--status); }
 @media (max-width: 720px) {
   .staff-content h1, .staff-content .inventory-header h1 { font-size: 26px; }
@@ -4006,16 +4010,14 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 @media (max-width: 760px) and (max-height: 700px) { .code-gate { gap: 12px; padding-block: 12px; } .code-gate > img { width: 104px; } .code-gate header { padding-top: 16px; } .code-gate-siren { width: 138px; height: 124px; margin-top: 8px; } .code-gate li { padding: 9px 4px; } .code-gate li svg { display: none; } .code-gate h1 { margin-top: 12px; } }
 @media (prefers-reduced-motion: reduce) { .code-gate, .code-gate *, .code-gate::before, .code-gate::after, .code-gate > section::before { animation: none !important; } }
 
-/* A un cliente le cancelaron un pedido: la alerta de la tienda. */
-.staff-dialog > .order-alert { max-width: 380px; padding: 30px 22px 24px; display: grid; justify-items: center; gap: 12px; border: 1px solid #ff244899; border-radius: 26px; background: radial-gradient(circle at 50% 12%, #ff24485c, transparent 62%), #120a11; box-shadow: 0 0 46px #ff244866; color: #fff; text-align: center; }
-.order-alert-sign { width: 118px; height: 106px; margin: 10px 0 4px; display: block; }
-.order-alert h2 { margin: 0; color: #fff; font-size: 30px; line-height: 1.1; text-shadow: 0 0 22px #ff2448; }
-.order-alert > strong { padding: 6px 16px; border: 1px solid #ff2448cc; border-radius: 99px; background: #ff244829; font-size: 17px; }
-.order-alert p { margin: 0; color: #fff; font-size: 16px; line-height: 1.45; }
+/* A un cliente le cancelaron un pedido: la alerta que va en el cuadro de Winky policía. */
+.order-alert { margin: 0 0 18px; padding: 14px 16px 16px; display: grid; justify-items: center; gap: 12px; border: 1px solid #ff244899; border-radius: 22px; background: radial-gradient(circle at 50% 12%, #ff24485c, transparent 62%), #120a11; box-shadow: 0 0 30px #ff244859; text-align: center; }
+.order-alert-sign { width: 92px; height: 83px; margin: 8px 0 2px; display: block; }
+.order-alert > strong { padding: 6px 16px; border: 1px solid #ff2448cc; border-radius: 99px; background: #ff244829; font-size: 17px; overflow-wrap: anywhere; }
+.winky-stage .order-alert p { margin: 0; font-size: 15px; line-height: 1.45; }
 .order-alert-count { display: flex; gap: 12px; }
-.order-alert-count i { width: 46px; height: 46px; display: grid; place-items: center; border: 2px solid #ffffff4d; border-radius: 50%; color: #ffffffb3; font-size: 19px; font-style: normal; font-weight: 800; }
+.order-alert-count i { width: 44px; height: 44px; display: grid; place-items: center; border: 2px solid #ffffff4d; border-radius: 50%; color: #ffffffb3; font-size: 19px; font-style: normal; font-weight: 800; }
 .order-alert-count .is-on { border-color: #ff2448; background: #d3082c; color: #fff; box-shadow: 0 0 18px #ff2448; }
-.order-alert button { width: 100%; min-height: 52px; margin-top: 4px; border: 0; border-radius: 99px; background: #fff; color: #16060b; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
 
 /* Clientes: una ficha por cliente. Cada botón lleva el color de lo que hace: azul edita, rojo cancela, verde reactiva. */
 .customer-search > span, .customer-cards svg { display: block; }
@@ -4072,6 +4074,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .customer-actions button:disabled { opacity: .5; cursor: default; transform: none; }
 .customer-actions .is-edit { background: linear-gradient(110deg, #1d4ed8, #2f6bff); box-shadow: 0 10px 20px -12px #1d4ed8; }
 .customer-actions .is-cancel { background: linear-gradient(110deg, #a50d26, #dc2643); box-shadow: 0 10px 20px -12px #c8102e; }
+.customer-actions .is-revoke { background: linear-gradient(110deg, #5b21b6, #a21caf); box-shadow: 0 10px 20px -12px #7e22ce; }
 .customer-actions .is-restore { background: linear-gradient(110deg, #126b37, #15803d); box-shadow: 0 10px 20px -12px #15803d; }
 @container (min-width: 620px) {
   .customer-cards li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
@@ -4593,6 +4596,11 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .cart-drawer .cart-item-details > strong { color: #fff; }
 .futuro .cart-drawer .cart-item-details > span { color: #ffffffc7; }
 .futuro .cart-drawer .cart-item .price-off { color: #ff7be6; }
+.futuro .cart-item .quantity-control button[aria-disabled="true"] { opacity: .5; }
+.cart-item .cart-limit { margin: 0; padding: 11px 14px; grid-column: 1 / -1; border: 1px solid #ffb52e8c; border-radius: 14px; background: #ffb52e26; color: #fff; font-size: 14px; line-height: 1.4; animation: cart-limit .32s ease-out; }
+.cart-limit strong { display: block; color: #ffd27a; font-weight: 700; }
+@keyframes cart-limit { 30% { transform: translateX(-5px); } 65% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .cart-item .cart-limit { animation: none; } }
 .futuro .cart-item .line-total { color: #fff; font-family: var(--title); font-size: 17px; font-weight: 800; }
 .futuro .cart-item .quantity-control { border: 1px solid #ffffff40; border-radius: 13px; background: #ffffff1a; color: #fff; }
 .futuro .cart-item .quantity-control :is(button, span) { background: none; color: #fff; }
