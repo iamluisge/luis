@@ -50,6 +50,13 @@ body:has(.cat) { background: radial-gradient(70% 420px at 0 260px, #ff10d81a, tr
 .cat-stepper strong { min-width: 28px; font-size: 19px; text-align: center; }
 .cat-save { width: 100%; min-height: 44px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #d9d4e6; border-radius: 14px; background: #fff; color: #111; font-size: 15px !important; font-weight: 600; }
 .cat-save svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Para subir las fotos al estado: el círculo de rayitas, como en WhatsApp. */
+.cat-status { display: grid; gap: 4px; }
+.cat-status .cat-save { border: 1.5px solid #00c4dc; background: #e9fbff; }
+.cat-status small { color: #504a5e; font-size: 14px; line-height: 1.3; text-align: center; }
+.cat-status small:empty { display: none; }
+.cat-options .cat-status { grid-column: 1 / -1; }
+.cat-options .cat-status small { margin: 0; }
 .cat-save.is-saved { border-color: #006d85; background: #e9fbff; color: #00566a; }
 .cat-sheet { width: min(100%, 560px); max-width: none; max-height: 94dvh; margin: auto auto 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 26px 26px 0 0; background: #fff; color: #111; }
 .cat-sheet::backdrop { background: #0e0a17b8; }

@@ -85,6 +85,7 @@ export default function OrderReceipt({ token }: { token: string }) {
       </table>
       <p>{ticket.units}</p>
       <dl className="bill-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
+      {ticket.points.length > 0 && <p className="bill-note"><strong>Tus Winky puntos</strong><br />{ticket.points.join(" ")}</p>}
       {(closed ? [] : [ticket.returns, ...ticket.notes]).map((note) => <p className="bill-note" key={note}>{note}</p>)}
       {!closed && <p className="bill-store"><strong>¡Gracias por comprar en Winkel!</strong></p>}
     </main>
@@ -108,6 +109,7 @@ export default function OrderReceipt({ token }: { token: string }) {
         </li>
       ))}</ul>
       <dl className="receipt-totals">{ticket.totals.map((line) => <div key={line.label} className={line.kind && `is-${line.kind}`}><dt>{line.label}{line.reason && <small>{line.reason}</small>}</dt><dd>{line.amount}</dd></div>)}</dl>
+      {ticket.points.length > 0 && <div className="receipt-note is-points"><strong>Tus Winky puntos</strong>{ticket.points.map((text) => <span key={text}>{text}</span>)}</div>}
       {!closed && <p className="receipt-note is-returns">{ticket.returns}</p>}
       {ticket.notes.map((note) => <p className="receipt-note" key={note}>{note}</p>)}
       {(canConfirm || asksPlace) && (

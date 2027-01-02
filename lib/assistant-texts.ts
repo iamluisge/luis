@@ -55,6 +55,9 @@ const es = {
   offerPerson: "¿Prefieres una persona? Escribe «representante».",
   person: "¡Entendido! Te paso con una representante de carne y hueso 🙋‍♀️. Te atenderá por aquí en cuanto esté disponible.\n\nSi me extrañas, escribe «Winky» y vuelvo corriendo 🏃",
   /** Pidió una persona y las vendedoras no están. */
+  points: (name: string, balance: string, coming: number, missing: number, minimum: string) => `🐾 *TUS WINKY PUNTOS*\n\n${name ? `${name}, tienes` : "Tienes"} *${balance}*.${coming > 0 ? `\n\n🚚 Vienen en camino *${coming.toLocaleString("en-US")}* más: se suman cuando recibas tu pedido.` : ""}\n\n${missing > 0
+    ? `🎯 Se usan desde ${minimum}: te faltan *${missing.toLocaleString("en-US")}*.`
+    : "✅ Ya puedes usarlos como descuento. En la página los pones tú en tu carrito; por aquí, escribe *REPRESENTANTE* y te los aplican."}\n\nGanas 1 por cada RD$100 en productos, también si compras por WhatsApp.`,
   /** Respondió NO al mensaje de los clientes que dejaron de comprar. */
   refusal: "Entendido 👌 Gracias por avisarnos.\n\nSi algún día necesitas algo, aquí me tienes 🐾",
   hiddenNumber: "📱 Me encanta que quieras comprar, pero WhatsApp no me enseña tu número y sin él no puedo apartarte nada.\n\nEscríbeme aquí tu *NÚMERO DE TELÉFONO* y una representante te atiende.",
@@ -235,6 +238,9 @@ const es = {
 const ht: typeof es = {
   offerPerson: "Ou pito yon moun? Ekri «reprezantan».",
   person: "Dakò! M ap pase ou bay yon reprezantan 🙋‍♀️. L ap ede ou isit la depi li disponib.\n\nSi ou sonje m, ekri «Winky», m ap tounen kouri 🏃",
+  points: (name, balance, coming, missing, minimum) => `🐾 *PWEN WINKY OU YO*\n\n${name ? `${name}, ou gen` : "Ou gen"} *${balance}*.${coming > 0 ? `\n\n🚚 Gen *${coming.toLocaleString("en-US")}* anplis k ap vini: y ap antre lè ou resevwa kòmand ou.` : ""}\n\n${missing > 0
+    ? `🎯 Ou ka itilize yo apati ${minimum}: ou manke *${missing.toLocaleString("en-US")}*.`
+    : "✅ Ou ka itilize yo kòm rabè. Sou paj la, ou mete yo nan panye ou; isit la, ekri *REPREZANTAN*."}\n\nOu genyen 1 pou chak RD$100 nan pwodwi, menm si ou achte sou WhatsApp.`,
   refusal: "Dakò 👌 Mèsi paske ou di nou sa.\n\nSi yon jou ou bezwen yon bagay, mwen la 🐾",
   hiddenNumber: "📱 Mwen kontan ou vle achte, men WhatsApp pa montre m nimewo ou, e san li mwen pa ka rezève anyen pou ou.\n\nEkri *NIMEWO TELEFÒN* ou isit la, yon reprezantan ap ede ou.",
   hiddenThanks: "Mèsi! 📱 Mwen bay yon reprezantan nimewo ou. L ap ede ou isit la menm.",
@@ -329,7 +335,7 @@ const ht: typeof es = {
   cancelledAll: "❌ *REZÈVASYON ANILE*\n\nOu pa gen anyen ki rezève ankò 👌.",
   placeFailed: "😔 *MWEN PA T KA REZÈVE L TOUJOU*\n\nKòmand ou a toujou la. Ekri *WI* talè, m ap eseye ankò.",
   goOn: "Trè byen! Mwen la avèk ou 🤗\n\n🛍️ Voye *foto* atik la, oswa ekri *sa w ap chèche*.\n\n📖 Ekri *KATALÒG* epi m ap voye tout sa ki disponib ba ou.",
-  catalog: (name, link) => `Bonjou${name ? `, ${name}` : ""}! 👋 Men katalòg *Winkel* la, ak tout sa ki disponib kounye a pou rezève 🛍️\n\n👉 ${link}\n\n📸 Sere foto ou renmen yo nan telefòn ou.\n✅ Chwazi sa ou vle epi peze *Enviar mi pedido*.`,
+  catalog: (name, link, view) => `Bonjou${name ? `, ${name}` : ""}! 👋 Men katalòg *Winkel* la, ak tout sa ki disponib kounye a pou rezève 🛍️\n\n👉 ${link}\n\n📸 Sere foto ou renmen yo, oswa mete yo nan estati WhatsApp ou.\n✅ Chwazi sa ou vle epi peze *Enviar mi pedido*.\n\n${view === "siempre" ? "💰 Kòm ou deja kliyan Winkel, pri yo soti *an gwo* pou ou." : `${view === "mayor" ? "💰 Kòm ou deja kliyan Winkel, ou wè pri *an gwo* yo touswit. Yo aplike apati *6 atik*, diferan oswa menm bagay." : "💰 Pri ou wè yo se *an detay*. Pou achte *an gwo*, chwazi *6 atik*, diferan oswa menm bagay, epi pri yo chanje poukont yo."}\n📅 Ou poko gen tout? Rezève yon pati epi konplete l pita.`}`,
   nextSteps: (hasOrder) => `👇 *ÈSKE SE TOUT POU JODI A?*\n\n✅ Ekri *SE TOUT* si ou fini${hasOrder ? ": m ap sere rezèvasyon ou" : ""}\n\n*Oswa si ou vle fè lòt bagay:*\n\n🛍️ Ekri *KONTINYE* pou rezève plis avèk mwen\n\n📖 Ekri *KATALÒG* pou wè tout sa ki genyen${hasOrder ? "\n\n📋 Ekri *MONTRE REZEVASYON MWEN*\n\n🚚 Ekri *FINI KÒMAND* pou nou voye l ba ou\n\n❌ Ekri *ANILE TOUT*" : ""}\n\n🙋‍♀️ Ekri *REPREZANTAN* si ou pito yon moun`,
   orderSure: (count) => `Pafè! 👌 Se ${count}.`,
   orderChanged: (changes, order) => `✅ Sa fèt:\n${list(changes)}\n\nMen kòmand ou kounye a:\n\n${order}`,

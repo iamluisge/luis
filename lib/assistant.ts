@@ -1,11 +1,12 @@
 import { Buffer } from "node:buffer";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { pointsBalance } from "@/lib/benefits";
 import { winBackMark } from "@/lib/win-back";
 import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore, asksRemove, asksWhichOf, askedField, assistantTexts, bulkMark, creoleGreeting, dataFields, dataMark, editMark, greetingOrShort, kindMark, signature, wholesaleMark, type DataField, type OptionKind, catalogHint } from "@/lib/assistant-texts";
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
-import { catalogItems, catalogPath, catalogPrice, readCatalogOrder, type WholesalePrices } from "@/lib/customer-catalog";
+import { catalogItems, catalogLink, catalogPrice, catalogViewOf, readCatalogOrder, type WholesalePrices } from "@/lib/customer-catalog";
 import { publicCatalog } from "@/lib/public-catalog";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
@@ -14,7 +15,7 @@ import { lowStockLimit } from "@/lib/limits";
 import { askAboutPhotos } from "@/lib/openai";
 import { itemName, money, reservedDays, reservedUntil } from "@/lib/orders";
 import { type Receipt } from "@/lib/receipt";
-import { isDone, mentions, plainWords, readAmount, readCommand, readRemoval, wantsCatalog, type Removal } from "@/lib/order-words";
+import { isDone, mentions, plainWords, readAmount, readCommand, readRemoval, asksPoints, wantsCatalog, type Removal } from "@/lib/order-words";
 import { getSupabaseClient } from "@/lib/supabase-server";
 import { zones } from "@/lib/dominican-republic";
 import { asksPlace, checkPlaces, likePlaces, sectorList, sectorsOf, spellOut } from "@/lib/sectors";
@@ -727,7 +728,12 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   if (!sentOrder && wantsCatalog(written)) {
     const [owner, language] = await Promise.all([buyerLoad, readLanguage(apiKey, messages)]);
     if (owner.state !== "blocked") {
-      const sent: Outgoing = { body: assistantTexts(language).catalog(owner.name ?? "", `${publicSite()}${catalogPath}`), exact: true, alone: true };
+      const registered = owner.state !== "new";
+      // Al que ya está registrado le abre con los precios al por mayor.
+      const type = registered ? await client.from("customers").select("price_type").eq("phone", phone).limit(1).maybeSingle<{ price_type: string | null }>() : null;
+      if (type?.error) console.error("Winky no pudo saber cómo compra el cliente.", type.error);
+      const view = catalogViewOf(registered && !type?.error, type?.data?.price_type ?? null);
+      const sent: Outgoing = { body: assistantTexts(language).catalog(owner.name ?? "", catalogLink(publicSite(), view), view), exact: true, alone: true };
       // Si además preguntó algo, también se le contesta.
       const alsoAsks = /(cu[aá]nto|precio|env[ií]o|horario|d[oó]nde (est|qued)|direcci|konbyen)/i.test(written);
       const reply = alsoAsks ? await answerFromSystem({
@@ -802,6 +808,18 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
 
   const buyer = await buyerLoad;
   const registered = buyer.state === "ok";
+  // Sus Winky puntos: la cuenta exacta, sin pasar por la IA. Si además pregunta otra cosa, lo contesta todo junto más abajo.
+  if (!sentOrder && buyer.state !== "new" && asksPoints(written) && !/(env[ií]o|precio|pedido|apartad)/i.test(written) && !fresh.some((message) => /^(image|audio)$/.test(message.mediaType ?? ""))) {
+    const [points, language] = await Promise.all([
+      rpc<{ balance: number; minimum: number; coming: number } | null>(client, "assistant_points", { p_phone: phone }).catch((error) => { console.error("Winky no pudo leer los Winky puntos.", error); return null; }),
+      readLanguage(apiKey, messages),
+    ]);
+    if (points) {
+      await send([{ body: assistantTexts(language).points(buyer.name ?? "", pointsBalance(points.balance), points.coming, Math.max(0, points.minimum - points.balance), points.minimum.toLocaleString("en-US")), exact: true }]);
+      log.push({ phone, kind: "asked", detail: "Preguntó por sus Winky puntos: se los dije." });
+      return quiet(last, chat.items);
+    }
+  }
   let catalogStarted: Promise<Product[]> | undefined;
   const loadCatalog = () => {
     catalogStarted ??= rpc<Product[]>(client, "assistant_catalog");

@@ -84,7 +84,7 @@ export async function invoicePhotos(receipt: Receipt) {
         </div>
       ));
       add(92, <div style={{ width: inner, height: 76, display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "4px solid #000", borderBottom: "4px solid #000", fontSize: 38, fontWeight: 800 }}><div style={{ display: "flex" }}>{due.label.toLocaleUpperCase("es")}</div><div style={{ display: "flex" }}>{plain(due.amount)}</div></div>);
-      for (const text of [ticket.returns, ...ticket.notes]) {
+      for (const text of [...(ticket.points.length > 0 ? [`Winky puntos: ${ticket.points.join(" ")}`] : []), ticket.returns, ...ticket.notes]) {
         const height = rowsOf(text, 52) * 31 + 28;
         add(height + 14, <div style={{ width: inner, height, padding: "0 18px", display: "flex", alignItems: "center", border: rule, fontSize: 24, lineHeight: "31px" }}><div style={{ width: inner - 40, display: "block" }}>{text}</div></div>);
       }

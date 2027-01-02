@@ -4881,3 +4881,5 @@ html:has(.privacy) { scroll-behavior: smooth; background: #08080b; }
 @keyframes cart-jump { 0% { transform: scale(.3); } 55% { transform: scale(1.4); } 100% { transform: scale(1); } }
 @keyframes cart-wave { 0% { opacity: .9; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.45); } }
 @media (prefers-reduced-motion: reduce) { .futuro .site-header .cart-count, .cart-button.has-items::after { animation: none; } }
+.receipt.is-ticket > .receipt-note.is-points { padding: 17px 19px; display: grid; gap: 4px; background: linear-gradient(110deg, #b30092, #0a0814 45%, #0a0814 60%, #007b95); color: #fff; font-size: 15px; }
+.receipt-note.is-points strong { font-size: 18px; }

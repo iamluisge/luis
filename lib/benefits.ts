@@ -35,3 +35,27 @@ export type Coupon = {
   starts_at: string; ends_at: string | null; max_uses: number | null; per_customer: number | null; is_active: boolean; uses: number; given: number;
 };
 export const couponValue = (coupon: Pick<Coupon, "kind" | "value">) => coupon.kind === "percent" ? `${Number(coupon.value)}% de descuento` : `${money(Number(coupon.value))} de descuento`;
+
+/** Lo que devuelve "order_points": los que tiene el cliente, desde cuántos se usan y los de ese pedido. "received": ya lo recibió, y están en su saldo. */
+export type OrderPoints = { balance: number; minimum: number; earns: number; received: boolean };
+const many = (count: number) => `${count.toLocaleString("en-US")} Winky ${count === 1 ? "punto" : "puntos"}`;
+/** Cada uno vale RD$1. */
+export const pointsBalance = (balance: number) => `${many(balance)}${balance > 0 ? ` (${money(balance)})` : ""}`;
+/** Para la pre-factura y la factura, en renglones cortos. "invoiced": ya es la factura, y lo de esa compra se cuenta como ganado aunque falte marcarla recibida. */
+export function pointsLines({ balance, minimum, earns, received }: OrderPoints, invoiced: boolean) {
+  if (invoiced) {
+    const total = received ? balance : balance + earns;
+    const left = minimum - total;
+    return [
+      ...(earns > 0 ? [`Con esta compra ganaste ${many(earns)}.`] : []),
+      `Total acumulado: ${pointsBalance(total)}.`,
+      left > 0 ? `Te faltan ${left.toLocaleString("en-US")} para empezar a usarlos.` : "Ya puedes usarlos como descuento en tu próxima compra.",
+    ];
+  }
+  const missing = minimum - balance;
+  return [
+    `Tienes ${pointsBalance(balance)}.`,
+    ...(earns > 0 ? [received ? `Con esta compra ganaste ${many(earns)}.` : `Con este pedido ganas ${many(earns)} más cuando lo recibas.`] : []),
+    missing > 0 ? `Se usan desde ${minimum.toLocaleString("en-US")}: te faltan ${missing.toLocaleString("en-US")}.` : "Ya puedes usarlos como descuento en tu próxima compra.",
+  ];
+}

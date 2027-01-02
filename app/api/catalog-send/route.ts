@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { catalogMessage, catalogPath } from "@/lib/customer-catalog";
+import { catalogLink, catalogMessage, catalogPath, catalogViewOf } from "@/lib/customer-catalog";
 import { publicSite } from "@/lib/deliveries";
 import { getAccessToken, getSupabaseClient, isSelling } from "@/lib/supabase-server";
 import { sendFailures, sendWhatsApp } from "@/lib/whaticket";
@@ -23,15 +23,16 @@ export async function POST(request: Request) {
   const phone = typeof body?.phone === "string" ? body.phone : "";
   if (!/^[2-9]\d{9}$/.test(phone)) return fail("Escribe el número completo, con sus 10 dígitos.", 400);
 
-  const link = `${publicSite()}${catalogPath}`;
   // Sin publicar, el enlace no abriría. Desde otro país contesta 451, y eso está bien.
-  const page = await fetch(link, { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const page = await fetch(`${publicSite()}${catalogPath}`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!page || page.status === 404 || page.status >= 500) return fail("La página del catálogo todavía no está publicada, así que el enlace no abriría.", 503);
 
-  const { data: customer, error } = await client.from("customers").select("first_name").eq("phone", phone).limit(1).maybeSingle();
+  const { data: customer, error } = await client.from("customers").select("first_name, price_type").eq("phone", phone).limit(1).maybeSingle();
   if (error) console.error("No se pudo buscar el nombre del cliente; el catálogo sale sin él.", error);
   const name = customer?.first_name ?? "";
-  const failure = await sendWhatsApp([{ phone, name: name || phone, body: catalogMessage(name, link), variables: [name || "cliente", link] }], { campaign: "Catálogo", template: "catalog", urgent: true, needsCredits: true });
+  const view = catalogViewOf(Boolean(customer), customer?.price_type ?? null);
+  const link = catalogLink(publicSite(), view);
+  const failure = await sendWhatsApp([{ phone, name: name || phone, body: catalogMessage(name, link, view), variables: [name || "cliente", link] }], { campaign: "Catálogo", template: "catalog", urgent: true, needsCredits: true });
   if (failure) return fail(sendFailures[failure].message, sendFailures[failure].status);
   return NextResponse.json({ name });
 }

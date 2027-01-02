@@ -116,6 +116,7 @@ ${card(`${gap}${totals}${gap}<tr><td bgcolor="#c40d28" style="padding:18px;backg
 <tr><td align="center" style="padding:8px 16px 24px">${button(link, `Ver mi ${ticket.title.toLocaleLowerCase("es")}`)}</td></tr>
 ${attached ? note("📎 Tu factura va también adjunta como imagen, para guardarla o imprimirla.", "#e4efff", "#123c74") : ""}
 ${note(ticket.returns, "#ffefcf", "#5c3700")}
+${ticket.points.length > 0 ? note(`Tus Winky puntos: ${ticket.points.join(" ")}`, "#0e0a17", "#ffffff") : ""}
 ${ticket.notes.map((text) => note(text, "#e9e5f1", "#3d384a")).join("\n")}
 <tr><td align="center" style="padding:14px 22px 28px;${font};color:#1a1626;font-size:16px;font-weight:bold;text-align:center">¡Gracias por comprar en Winkel!<div style="margin-top:6px;color:#6a6478;font-size:13px;font-weight:normal;line-height:1.6">${[ticket.phone, ticket.place].filter(Boolean).map(escapeHtml).join("<br>")}</div></td></tr>`,
   });

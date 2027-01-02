@@ -137,3 +137,10 @@ export function wantsCatalog(text: string) {
   if (!catalogWord.test(words)) return everything.test(words);
   return !notAsking.test(words) && (words.split(" ").length <= 3 || askCatalog.test(words.replace(catalogWord, "")));
 }
+
+/** Pregunta cuántos Winky puntos tiene o cómo los usa. */
+export function asksPoints(text: string) {
+  const words = plainWords(text).join(" ");
+  return words.length > 0 && words.length <= 160 && /\b(?:(?:w[iy]n?[kq]u?[iey]+|wiki) (?:puntos?|points?|pwen)|(?:puntos?|pwen) (?:de )?w[iy]n?[kq]u?[iey]+|(?:mis|cuantos|los|tengo|hay|konbyen) (?:puntos|pwen)|puntos (?:tengo|acumulad\w*|ganad\w*)|pwen (?:mwen|m))\b/.test(words)
+    && !/\bpuntos? (?:de (?:entrega|venta|encuentro|referencia))\b/.test(words);
+}

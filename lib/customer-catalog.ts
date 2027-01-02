@@ -3,10 +3,16 @@ import type { publicCatalog } from "@/lib/public-catalog";
 import { tierFor } from "@/lib/store-rules";
 
 /** Lo que se le manda a un cliente por WhatsApp: solo lo que se puede apartar ahora mismo, con las fotos de lo que queda. */
-export type CatalogOption = { id: string; name: string; stock: number; photo: string };
+export type CatalogOption = { id: string; name: string; stock: number; photo: string; /** Todas las suyas, si tiene más de una. */ photos?: string[] };
 export type CatalogItem = { id: string; name: string; description: string; category: string; price: number; /** El de antes, si está en oferta. */ before: number | null; photos: string[]; options: CatalogOption[] };
 
 export const catalogPath = "/catalogo";
+
+/** Cómo se le enseñan los precios a quien recibe el enlace. "mayor": está registrado y los ve al por mayor de una vez, aunque se cobran así desde 6. "siempre": su cuenta ya compra al por mayor, desde uno. */
+export type CatalogView = "retail" | "mayor" | "siempre";
+/** El enlace solo decide qué precios se enseñan al abrir, que cualquiera ve al elegir 6: lo que se cobra lo decide la base de datos. */
+export const catalogLink = (site: string, view: CatalogView) => `${site}${catalogPath}${view === "retail" ? "" : `?precios=${view}`}`;
+export const catalogViewOf = (registered: boolean, priceType: string | null): CatalogView => !registered || priceType === "retail" ? "retail" : priceType === "wholesale" ? "siempre" : "mayor";
 
 type Published = NonNullable<Awaited<ReturnType<typeof publicCatalog>>>["products"];
 
@@ -28,6 +34,7 @@ export function catalogItems(products: Published, now = Date.now()): CatalogItem
         id: variant.id, stock: variant.stock,
         name: [variant.color, variant.design, variant.size].filter(Boolean).join(" · "),
         photo: photosOf(variant.color || variant.design)[0] ?? shared[0] ?? photos[0] ?? "",
+        ...(variant.color || variant.design) && photosOf(variant.color || variant.design).length > 1 ? { photos: photosOf(variant.color || variant.design) } : {},
       })),
     }];
   });
@@ -39,14 +46,16 @@ export type WholesalePrices = { prices: Record<string, number[]>; offers?: Whole
 export const catalogPrice = (item: { id: string; price: number }, units: number, wholesale: WholesalePrices | null) =>
   wholesale ? Math.min(item.price, Number(wholesale.prices[item.id]?.[tierFor(units)] ?? item.price), Number(wholesale.offers?.[item.id]?.price ?? item.price)) : item.price;
 
-export const catalogMessage = (name: string, link: string) => `¡Hola${name ? `, ${name}` : ""}! 👋 Este es el catálogo de *Winkel* con todo lo que hay disponible ahora mismo para apartar 🛍️
+export const catalogMessage = (name: string, link: string, view: CatalogView = "retail") => `¡Hola${name ? `, ${name}` : ""}! 👋 Este es el catálogo de *Winkel* con todo lo que hay disponible ahora mismo para apartar 🛍️
 
 👉 ${link}
 
-📸 Guarda en tu galería las fotos que quieras.
+📸 Guarda las fotos que quieras, o publícalas en tu estado de WhatsApp.
 ✅ Elige lo que te guste y toca *Enviar mi pedido*.
 
-💰 Los precios que ves son *al detalle*. Para comprar *al por mayor*, elige *6 artículos*, variados o del mismo, y los precios de todo el catálogo cambian solos.`;
+${view === "siempre" ? "💰 Como ya eres cliente de Winkel, los precios te salen *al por mayor*."
+  : view === "mayor" ? "💰 Como ya eres cliente de Winkel, ves los precios *al por mayor* de una vez. Se aplican desde *6 artículos*, variados o del mismo.\n📅 ¿No los tienes todos ahora? Aparta una parte y completa más adelante."
+    : "💰 Los precios que ves son *al detalle*. Para comprar *al por mayor*, elige *6 artículos*, variados o del mismo, y los precios de todo el catálogo cambian solos.\n📅 ¿No los tienes todos ahora? Aparta una parte y completa más adelante."}`;
 
 const orderTitle = "PEDIDO DEL CATÁLOGO";
 const oneLine = (text: string) => text.replace(/[*\s]+/g, " ").trim();

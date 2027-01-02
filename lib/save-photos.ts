@@ -20,20 +20,43 @@ function photoFile(url: string) {
   return loading;
 }
 
+async function photoFiles(name: string, urls: string[]) {
+  const clean = name.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim() || "Winkel";
+  return (await Promise.all(urls.map(photoFile))).map((blob, index) => new File([blob], `${clean}${urls.length > 1 ? ` ${index + 1}` : ""}.jpg`, { type: "image/jpeg" }));
+}
+
+/** Abre el menú de compartir del teléfono con las fotos solas, sin texto ni enlace. */
+async function shareFiles(files: File[]): Promise<"saved" | "again" | "cancelled"> {
+  try {
+    await navigator.share({ files });
+    return "saved";
+  } catch (error) {
+    if ((error as Error).name === "NotAllowedError") return "again";
+    if ((error as Error).name === "AbortError") return "cancelled";
+    throw error;
+  }
+}
+
+/** Cuántas fotos acepta Chrome en Android cada vez que se comparte. */
+export const photosPerShare = 10;
+
+/** Para subirlas al estado de WhatsApp. WhatsApp no deja que una página abra el estado directamente: se llega por el menú de compartir. "downloaded": este navegador no comparte fotos, y quedaron guardadas. */
+export async function publishPhotos(name: string, urls: string[]): Promise<"saved" | "again" | "cancelled" | "downloaded"> {
+  const files = await photoFiles(name, urls);
+  if (navigator.canShare?.({ files })) return shareFiles(files);
+  await downloadFiles(files);
+  return "downloaded";
+}
+
 /** "again": en el iPhone, la foto tardó en bajar y hay que tocar otra vez; ya está lista y sale al momento. */
 export async function savePhotos(name: string, urls: string[]): Promise<"saved" | "again" | "cancelled"> {
-  const clean = name.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim() || "Winkel";
-  const files = (await Promise.all(urls.map(photoFile))).map((blob, index) => new File([blob], `${clean}${urls.length > 1 ? ` ${index + 1}` : ""}.jpg`, { type: "image/jpeg" }));
-  if (isApple() && navigator.canShare?.({ files })) {
-    try {
-      await navigator.share({ files });
-      return "saved";
-    } catch (error) {
-      if ((error as Error).name === "NotAllowedError") return "again";
-      if ((error as Error).name === "AbortError") return "cancelled";
-      throw error;
-    }
-  }
+  const files = await photoFiles(name, urls);
+  if (isApple() && navigator.canShare?.({ files })) return shareFiles(files);
+  await downloadFiles(files);
+  return "saved";
+}
+
+async function downloadFiles(files: File[]) {
   for (const [index, file] of files.entries()) {
     // Varias seguidas sin pausa: algunos navegadores solo guardan la última.
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, 400));
@@ -45,5 +68,4 @@ export async function savePhotos(name: string, urls: string[]): Promise<"saved" 
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
-  return "saved";
 }

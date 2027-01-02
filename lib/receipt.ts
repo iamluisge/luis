@@ -1,4 +1,5 @@
 import { longDay } from "@/lib/calendar";
+import { pointsLines, type OrderPoints } from "@/lib/benefits";
 import { publicSite } from "@/lib/deliveries";
 import { offerNames, type AppliedPromotion } from "@/lib/offers";
 import { formatPhone } from "@/lib/dominican-republic";
@@ -41,6 +42,8 @@ export type Receipt = {
   coupon_code?: string | null;
   coupon_discount?: number;
   points_used?: number;
+  /** Falta hasta instalar 20270102170000_points_for_customers.sql. */
+  points?: OrderPoints | null;
   shipping_cost: number;
   total: number;
   paid: number;
@@ -157,6 +160,16 @@ export function invoiceSummary(receipt: Pick<Receipt, "number" | "invoice_number
 export const invoiceText = (name: string, receipt: Parameters<typeof invoiceSummary>[0], token: string) =>
   `Hola, ${name}. ${invoiceSummary(receipt)} Puedes verla aquí: ${receiptLink(token)}\n\nGracias por comprar en Winkel.`;
 
+/** Pone sus Winky puntos en el mensaje, antes de la despedida. En un pedido que ya no sigue, no. */
+export function withPoints(body: string, receipt: Pick<Receipt, "points" | "status" | "invoice_number">) {
+  // WhatsApp corta el pie de una foto muy largo: ahí ya van en la imagen.
+  if (!receipt.points || closedOrders[receipt.status] || body.length > 750) return body;
+  const parts = body.split("\n\n");
+  const end = parts.findLastIndex((part) => part.includes("Gracias por comprar en Winkel"));
+  parts.splice(end < 0 ? parts.length : end, 0, `🐾 *TUS WINKY PUNTOS*\n${pointsLines(receipt.points, receipt.invoice_number !== null).join("\n")}`);
+  return parts.join("\n\n");
+}
+
 const plainAmount = (amount: number) => amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDay = (date: string) => date.split("-").reverse().join("/");
 
@@ -227,5 +240,6 @@ export function receiptTicket(receipt: Receipt) {
       ...(closed || ended ? [] : ["Es un detalle de tu pedido, no un comprobante fiscal. Recibirás tu factura al entregártelo."]),
     ],
     returns: returnNote(closed),
+    points: receipt.points && !ended ? pointsLines(receipt.points, closed) : [],
   };
 }

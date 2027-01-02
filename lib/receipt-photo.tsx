@@ -6,7 +6,7 @@ import { after } from "next/server";
 import sharp from "sharp";
 import { invoicePhotos, linesPerInvoice } from "@/lib/invoice-photo";
 import { plain, rowsOf } from "@/lib/photo-text";
-import { receiptTicket, type Receipt } from "@/lib/receipt";
+import { receiptTicket, withPoints, type Receipt } from "@/lib/receipt";
 import { hasWhaticket, sendWhatsApp, uploadPhoto, type WhatsAppMessage } from "@/lib/whaticket";
 
 /** Artículos por foto: con más, WhatsApp la reduce tanto que no se lee. */
@@ -143,6 +143,15 @@ export async function receiptPhotos(receipt: Receipt) {
     </div>
   ));
 
+  if (ticket.points.length > 0) {
+    const height = ticket.points.length * 38 + 92;
+    add(height, (
+      <div style={{ width: inner, height, margin: `0 ${side}px`, padding: "0 28px", display: "flex", flexDirection: "column", justifyContent: "center", borderRadius: 26, color: "#fff", backgroundColor: "#0a0814", backgroundImage: "linear-gradient(110deg, #b30092, #0a0814 45%, #0a0814 60%, #007b95)" }}>
+        <div style={{ marginBottom: 8, display: "flex", fontSize: 30, fontWeight: 800 }}>Tus Winky puntos</div>
+        {ticket.points.map((text) => <div key={text} style={{ height: 38, display: "flex", alignItems: "center", fontSize: 25 }}>{text}</div>)}
+      </div>
+    ));
+  }
   const note = (text: string, look: { background: string; color: string }) => {
     const height = rowsOf(text, 74) * 32 + 36;
     add(height, <div style={{ width: inner, height, margin: `0 ${side}px`, padding: "0 28px", display: "flex", alignItems: "center", borderRadius: 22, fontSize: 24, lineHeight: "32px", ...look }}><div style={{ width: inner - 56, display: "block" }}>{text}</div></div>);
@@ -191,7 +200,7 @@ export async function receiptPhotoKeys(receipt: Receipt) {
 export async function sendReceipt(message: Omit<WhatsAppMessage, "photo">, receipt: Receipt, options: Parameters<typeof sendWhatsApp>[1]) {
   const [first, ...rest] = await receiptPhotoKeys(receipt);
   const pages = rest.length + 1;
-  const text = message.body.split("\n\n");
+  const text = withPoints(message.body, receipt).split("\n\n");
   if (pages > 1) text.splice(-1, 0, `Va en ${pages} imágenes: esta es la 1 de ${pages}.`);
   const failure = await sendWhatsApp([{ ...message, body: text.join("\n\n"), photo: first }], options);
   if (!failure && pages > 1) after(async () => {
