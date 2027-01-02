@@ -4510,9 +4510,11 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .store-menu .store-nav button { min-height: 40px; margin: 7px 0 11px; padding: 0 15px; border-radius: 13px; color: #fff; font-size: 15px; font-weight: 600; }
 .futuro .store-menu .store-nav button::after { display: none; }
 .futuro .store-menu .store-nav button:is(:hover, .is-open) { background: #ffffff1f; color: #fff; }
-.futuro .store-menu .store-nav button[aria-pressed="true"] { background: linear-gradient(120deg, #d600b0, #7c0f9c); box-shadow: inset 0 1px 0 #ffffff59, 0 0 20px #ff3bdb59; color: #fff; }
+/* La sección elegida: solo una rayita celeste debajo. */
+.futuro .store-menu .store-nav button[aria-pressed="true"]:not(:hover) { background: none; color: #fff; }
+.futuro .store-menu .store-nav button[aria-pressed="true"]::after { height: 3px; right: 15px; bottom: 1px; left: 15px; display: block; background: var(--cyan); box-shadow: 0 0 12px #12e6ffb3; }
 .futuro .store-menu .store-nav button.store-nav-offers { min-height: 40px; margin: 7px 0 11px; padding: 0 15px; border-radius: 13px; color: #ff7be6; }
-.futuro .store-menu .store-nav button.store-nav-offers[aria-pressed="true"] { background: linear-gradient(120deg, #d600b0, #7c0f9c); color: #fff; }
+.futuro .store-menu .store-nav button.store-nav-offers[aria-pressed="true"]:not(:hover) { background: none; color: #ff7be6; }
 .futuro .store-menu .store-nav button:focus-visible { outline-color: #fff; }
 
 /* Inicio */
@@ -4736,7 +4738,7 @@ html:has(.drawer-backdrop) { overflow: hidden; }
 .futuro .account-drawer.is-in .account-shop { color: #07070b; }
 .futuro .drawer-body .primary-button:disabled, .futuro .quick-view-content .quick-view-add:disabled { background: #6b6573; box-shadow: none; color: #fff; }
 .is-in .account-shop .account-icon:first-child { background: #07070b; color: var(--cyan); }
-.futuro .account-tabs button[aria-pressed="true"], .futuro .store-menu .store-nav button[aria-pressed="true"], .futuro .store-menu .store-nav button.store-nav-offers[aria-pressed="true"], .futuro .menu-sections > li:has(> div > [aria-pressed="true"]) { background: var(--cyan); box-shadow: 0 0 24px #12e6ff80; color: #07070b; }
+.futuro .account-tabs button[aria-pressed="true"], .futuro .menu-sections > li:has(> div > [aria-pressed="true"]) { background: var(--cyan); box-shadow: 0 0 24px #12e6ff80; color: #07070b; }
 .futuro .menu-sections > li > div > button[aria-pressed="true"] { color: #07070b; }
 .futuro .menu-sections > li:has(> div > [aria-pressed="true"]) :is(.menu-expand, ul button) { color: #07070b; }
 .futuro .mega-title button { background: var(--cyan); box-shadow: 0 0 24px #12e6ff66; color: #07070b; }
