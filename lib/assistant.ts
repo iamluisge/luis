@@ -6,7 +6,7 @@ import { asksCancelAll, asksChange, asksConfirm, asksDone, asksHowMany, asksMore
 import { anyMood, character, varyTexts } from "@/lib/winky-variety";
 import { translate, type Language } from "@/lib/i18n";
 import { publicSite } from "@/lib/deliveries";
-import { catalogItems, catalogLink, catalogPrice, catalogViewOf, readCatalogOrder, type WholesalePrices } from "@/lib/customer-catalog";
+import { catalogItems, catalogLink, catalogPrice, readCatalogOrder, type WholesalePrices } from "@/lib/customer-catalog";
 import { publicCatalog } from "@/lib/public-catalog";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { hasWhaticket, sendWhatsApp, uploadPhoto } from "@/lib/whaticket";
@@ -728,12 +728,11 @@ async function answer({ client, apiKey, ticketId, phone, greeting, chat, buyerLo
   if (!sentOrder && wantsCatalog(written)) {
     const [owner, language] = await Promise.all([buyerLoad, readLanguage(apiKey, messages)]);
     if (owner.state !== "blocked") {
-      const registered = owner.state !== "new";
-      // Al que ya está registrado le abre con los precios al por mayor.
-      const type = registered ? await client.from("customers").select("price_type").eq("phone", phone).limit(1).maybeSingle<{ price_type: string | null }>() : null;
+      // Quien ya recibió su primera compra de 6 o más lo ve al por mayor desde que abre.
+      const type = owner.state === "new" ? null : await client.from("customers").select("price_type").eq("phone", phone).limit(1).maybeSingle<{ price_type: string | null }>();
       if (type?.error) console.error("Winky no pudo saber cómo compra el cliente.", type.error);
-      const view = catalogViewOf(registered && !type?.error, type?.data?.price_type ?? null);
-      const sent: Outgoing = { body: assistantTexts(language).catalog(owner.name ?? "", catalogLink(publicSite(), view), view), exact: true, alone: true };
+      const wholesale = type?.data?.price_type === "wholesale";
+      const sent: Outgoing = { body: assistantTexts(language).catalog(owner.name ?? "", catalogLink(publicSite(), wholesale), wholesale), exact: true, alone: true };
       // Si además preguntó algo, también se le contesta.
       const alsoAsks = /(cu[aá]nto|precio|env[ií]o|horario|d[oó]nde (est|qued)|direcci|konbyen)/i.test(written);
       const reply = alsoAsks ? await answerFromSystem({

@@ -8,11 +8,8 @@ export type CatalogItem = { id: string; name: string; description: string; categ
 
 export const catalogPath = "/catalogo";
 
-/** Cómo se le enseñan los precios a quien recibe el enlace. "mayor": está registrado y los ve al por mayor de una vez, aunque se cobran así desde 6. "siempre": su cuenta ya compra al por mayor, desde uno. */
-export type CatalogView = "retail" | "mayor" | "siempre";
-/** El enlace solo decide qué precios se enseñan al abrir, que cualquiera ve al elegir 6: lo que se cobra lo decide la base de datos. */
-export const catalogLink = (site: string, view: CatalogView) => `${site}${catalogPath}${view === "retail" ? "" : `?precios=${view}`}`;
-export const catalogViewOf = (registered: boolean, priceType: string | null): CatalogView => !registered || priceType === "retail" ? "retail" : priceType === "wholesale" ? "siempre" : "mayor";
+/** "wholesale": ya recibió su primera compra de 6 o más, y todo le sale al por mayor desde un artículo. Los demás, aunque estén registrados, lo ven al detalle hasta elegir 6. El enlace solo decide qué precios se enseñan al abrir: lo que se cobra lo decide la base de datos. */
+export const catalogLink = (site: string, wholesale: boolean) => `${site}${catalogPath}${wholesale ? "?precios=siempre" : ""}`;
 
 type Published = NonNullable<Awaited<ReturnType<typeof publicCatalog>>>["products"];
 
@@ -46,16 +43,15 @@ export type WholesalePrices = { prices: Record<string, number[]>; offers?: Whole
 export const catalogPrice = (item: { id: string; price: number }, units: number, wholesale: WholesalePrices | null) =>
   wholesale ? Math.min(item.price, Number(wholesale.prices[item.id]?.[tierFor(units)] ?? item.price), Number(wholesale.offers?.[item.id]?.price ?? item.price)) : item.price;
 
-export const catalogMessage = (name: string, link: string, view: CatalogView = "retail") => `¡Hola${name ? `, ${name}` : ""}! 👋 Este es el catálogo de *Winkel* con todo lo que hay disponible ahora mismo para apartar 🛍️
+export const catalogMessage = (name: string, link: string, wholesale: boolean) => `¡Hola${name ? `, ${name}` : ""}! 👋 Este es el catálogo de *Winkel* con todo lo que hay disponible ahora mismo para apartar 🛍️
 
 👉 ${link}
 
 📸 Guarda las fotos que quieras, o publícalas en tu estado de WhatsApp.
 ✅ Elige lo que te guste y toca *Enviar mi pedido*.
 
-${view === "siempre" ? "💰 Como ya eres cliente de Winkel, los precios te salen *al por mayor*."
-  : view === "mayor" ? "💰 Como ya eres cliente de Winkel, ves los precios *al por mayor* de una vez. Se aplican desde *6 artículos*, variados o del mismo.\n📅 ¿No los tienes todos ahora? Aparta una parte y completa más adelante."
-    : "💰 Los precios que ves son *al detalle*. Para comprar *al por mayor*, elige *6 artículos*, variados o del mismo, y los precios de todo el catálogo cambian solos.\n📅 ¿No los tienes todos ahora? Aparta una parte y completa más adelante."}`;
+${wholesale ? "💰 Ya eres cliente al por mayor: los precios te salen *al por mayor* desde *1 artículo*."
+  : "💰 Los precios que ves son *al detalle*. Para comprar *al por mayor*, tu primera compra es de *6 artículos*, variados o del mismo: al elegirlos, los precios de todo el catálogo cambian solos.\n📅 ¿No los tienes todos ahora? Aparta una parte y completa más adelante."}`;
 
 const orderTitle = "PEDIDO DEL CATÁLOGO";
 const oneLine = (text: string) => text.replace(/[*\s]+/g, " ").trim();

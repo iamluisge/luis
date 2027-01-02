@@ -6,7 +6,7 @@ import { catalogOrderText, catalogPrice, type CatalogItem, type CatalogOption } 
 import { mergeProducts, sharedMoment, useLiveStore, type StoreChange } from "@/lib/live-store";
 import { productLimit } from "@/lib/limits";
 import { pesos } from "@/lib/orders";
-import { photosPerShare, publishPhotos, savePhotos } from "@/lib/save-photos";
+import { canShareFiles, isApple, photosPerShare, preparePhotos, publishPhotos, savePhotos } from "@/lib/save-photos";
 import { wholesaleMinimum } from "@/lib/store-rules";
 import { useCustomerPrices } from "@/lib/use-customer-prices";
 import { useStoreHere } from "@/lib/use-store-here";
@@ -16,6 +16,8 @@ const chosenKey = "winkel-catalogo-elegidos";
 /** Lo último que mandó, por si al final no salió. */
 const sentKey = "winkel-catalogo-enviado";
 const minutesToRecover = 60;
+/** Ya publicó una vez: no hace falta explicarle cómo. */
+const guideKey = "winkel-estado-visto";
 const price = (amount: number) => pesos(amount, Number.isInteger(amount) ? 0 : 2);
 
 type Chosen = Record<string, number>;
@@ -85,6 +87,31 @@ function SaveButton({ name, photos, children }: { name: string; photos: string[]
   );
 }
 
+/** Cómo llegar a su estado desde el menú del teléfono, que tapa la página y a veces esconde WhatsApp. */
+function StatusGuide({ count, onStart, onClose }: { count: number; onStart: () => void; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialogRef.current?.showModal(); }, []);
+  const apple = isApple();
+  return (
+    <dialog ref={dialogRef} className="cat-sheet cat-guide" aria-label="Publicar en mi estado" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div>
+        <button className="cat-close" type="button" aria-label="Cerrar" onClick={onClose}>×</button>
+        <h2>Publicar en tu estado</h2>
+        <p className="cat-about">Se abre el menú de tu teléfono con {count === 1 ? "la foto" : `las ${count} fotos`}. Haz esto:</p>
+        <ol>
+          <li><span><strong>Busca WhatsApp y tócalo</strong>{apple ? "En la fila de aplicaciones, desliza hacia la izquierda hasta verlo." : "Si no lo ves, desliza o toca «Más»."}
+            <span className="cat-apps" aria-hidden="true"><i /><i /><i /><b>{apple ? "←" : "→"}</b><i className="is-whatsapp"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8.2 19L4 20z" /><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l.8-1.8-2-1-1 1c-1-.5-1.9-1.4-2.4-2.4l1-1-1-2L9 8.5z" /></svg></i></span>
+          </span></li>
+          <li><span><strong>Elige «Mi estado»</strong>En algunos teléfonos dice «My status».</span></li>
+          <li><span><strong>Toca enviar</strong>¡Y listo! Sale publicado.</span></li>
+        </ol>
+        {apple && <p className="cat-about">💡 ¿No aparece WhatsApp? Al final de esa fila toca «Más» («More»), luego «Editar», y ponlo de primero. Así te sale siempre.</p>}
+        <button className="cat-done" type="button" onClick={onStart}>Entendido, abrir el menú</button>
+      </div>
+    </dialog>
+  );
+}
+
 /** Sube las fotos solas al estado de WhatsApp del cliente. Si son muchas, por partes. */
 function StatusButton({ name, photos, children }: { name: string; photos: string[]; children: ReactNode }) {
   const [state, setState] = useState<"" | "busy" | "saved" | "again" | "failed" | "downloaded">("");
@@ -92,10 +119,19 @@ function StatusButton({ name, photos, children }: { name: string; photos: string
   const start = from < photos.length ? from : 0;
   const batch = photos.slice(start, start + photosPerShare);
   const isLast = start + batch.length >= photos.length;
+  const [guide, setGuide] = useState(false);
+  function press() {
+    let known = false;
+    try { known = window.localStorage.getItem(guideKey) !== null; } catch { /* En privado: se le explica cada vez. */ }
+    if (known || state === "again" || start > 0 || !canShareFiles()) return void publish();
+    preparePhotos(batch);
+    setGuide(true);
+  }
   async function publish() {
     setState("busy");
     try {
       const result = await publishPhotos(name, batch);
+      if (result === "saved") try { window.localStorage.setItem(guideKey, "1"); } catch { /* Se le explica otra vez. */ }
       setState(result === "cancelled" ? "" : result);
       if (result === "saved" || result === "downloaded") setFrom(isLast ? 0 : start + batch.length);
       if (result === "saved" && isLast) window.setTimeout(() => setState((now) => now === "saved" ? "" : now), 3000);
@@ -107,11 +143,12 @@ function StatusButton({ name, photos, children }: { name: string; photos: string
   const range = photos.length > photosPerShare && start > 0 ? `Publicar de la ${start + 1} a la ${start + batch.length}` : null;
   return (
     <div className="cat-status">
-      <button className={`cat-save${state === "saved" && !range ? " is-saved" : ""}`} type="button" disabled={state === "busy"} onClick={() => void publish()}>
+      <button className={`cat-save${state === "saved" && !range ? " is-saved" : ""}`} type="button" disabled={state === "busy"} onClick={press}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" strokeDasharray="11.5 2.6" /><path d="M12 8.5v7M8.5 12h7" /></svg>
         <span>{state === "busy" ? "Preparando…" : state === "again" ? "✓ Listas: toca otra vez" : state === "failed" ? "No se pudo. Otra vez" : range ?? (state === "saved" ? "✓ Enviadas" : children)}</span>
       </button>
       <small role="status">{state === "busy" || state === "again" ? "Elige WhatsApp y después «Mi estado»." : state === "downloaded" ? "Las guardamos en tu teléfono. Abre WhatsApp, entra a Estados y súbelas." : range ? `Van ${start} de ${photos.length} fotos.` : ""}</small>
+      {guide && <StatusGuide count={batch.length} onClose={() => setGuide(false)} onStart={() => { setGuide(false); void publish(); }} />}
     </div>
   );
 }
@@ -237,20 +274,17 @@ export default function CustomerCatalog() {
   const listed = (items ?? []).filter((item) => (!inCategory || item.category === inCategory) && words.every((word) => plain(`${item.name} ${item.category} ${item.options.map((option) => option.name).join(" ")}`).includes(word)));
   const lines: Line[] = (items ?? []).flatMap((item) => item.options.flatMap((option) => chosen[option.id] ? [{ item, option, quantity: chosen[option.id] }] : []));
   const units = lines.reduce((sum, line) => sum + line.quantity, 0);
-  /** Está registrado: lo dice el enlace que le mandó Winky, o entró en su cuenta. Ve los precios al por mayor desde que abre. */
-  const [view, setView] = useState("");
-  const { customer, signedIn, loading: pricing, failed: unpriced } = useCustomerPrices(view ? Math.max(units, wholesaleMinimum) : units, version);
-  useEffect(() => { const given = new URLSearchParams(window.location.search).get("precios"); setView(given === "mayor" || given === "siempre" ? given : signedIn ? "mayor" : ""); }, [signedIn]);
-  const waiting = view !== "" && !customer && !unpriced;
-  /** Los precios que se enseñan. Al llegar a 6 cambia todo el catálogo, no solo lo elegido. */
+  /** Ya es cliente al por mayor: lo dice el enlace que le mandó Winky. Ve esos precios desde que abre. */
+  const [known, setKnown] = useState(false);
+  useEffect(() => setKnown(new URLSearchParams(window.location.search).get("precios") === "siempre"), []);
+  const { customer, loading: pricing, failed: unpriced } = useCustomerPrices(known ? wholesaleMinimum : units, version);
+  const waiting = known && !customer && !unpriced;
+  /** Al llegar a 6 cambia todo el catálogo, no solo lo elegido. Quien ya es cliente al por mayor los tiene siempre. */
   const wholesale = customer?.wholesale ? customer : null;
-  const always = wholesale !== null && (customer?.price_type === "wholesale" || view === "siempre");
-  /** Lo que se cobra: los registrados ven los precios al por mayor desde el principio, pero valen desde 6. */
-  const charged = always || units >= wholesaleMinimum ? wholesale : null;
+  const always = wholesale !== null && (customer?.price_type === "wholesale" || known);
   /** Lo que cuesta cada uno, según cuántos lleva de ese artículo. */
   const each = (item: CatalogItem) => catalogPrice(item, sumOf(item, chosen), wholesale);
-  const toPay = (item: CatalogItem) => catalogPrice(item, sumOf(item, chosen), charged);
-  const total = lines.reduce((sum, line) => sum + line.quantity * toPay(line.item), 0);
+  const total = lines.reduce((sum, line) => sum + line.quantity * each(line.item), 0);
   const missing = wholesaleMinimum - units;
   const retailOnly = customer?.price_type === "retail";
   const later = "Puedes apartar una parte ahora y completar más adelante.";
@@ -285,11 +319,10 @@ export default function CustomerCatalog() {
         <div className="cat-tabs" role="group" aria-label="Categorías">
           {["", ...categories].map((name) => <button key={name} type="button" aria-pressed={inCategory === name} onClick={() => setCategory(name)}>{name || "Todo"}</button>)}
         </div>
-        <p className={`cat-rate${charged ? " is-wholesale" : ""}`} role="status">
+        <p className={`cat-rate${wholesale ? " is-wholesale" : ""}`} role="status">
           {waiting ? <strong>Buscando tus precios al por mayor…</strong>
             : always ? <><strong>✓ Precios al por mayor</strong>Así te sale todo el catálogo.</>
-            : charged ? <><strong>✓ Precios al por mayor</strong>{view ? "Ya llegaste a los 6 artículos." : `Ya cambió todo el catálogo. Si bajas de ${wholesaleMinimum} artículos, vuelve al detalle.`}</>
-            : wholesale ? <><strong>Tus precios al por mayor</strong>{units === 0 ? `Se aplican desde ${wholesaleMinimum} artículos, variados o del mismo.` : `Elige ${missing} más para que se apliquen.`} {later}</>
+            : wholesale ? <><strong>✓ Precios al por mayor</strong>{`Ya cambió todo el catálogo. Si bajas de ${wholesaleMinimum} artículos, vuelve al detalle.`}</>
             : retailOnly ? <><strong>Precios al detalle</strong>Es como compra tu cuenta.</>
               : missing <= 0 ? pricing ? <strong>Cambiando a precios al por mayor…</strong> : <><strong>Ya te toca al por mayor</strong>No pudimos cargar esos precios. Winky te confirma el total por WhatsApp.</>
                 : <><strong>Estos precios son al detalle</strong>{units === 0 ? `¿Lo quieres al por mayor? Elige ${wholesaleMinimum} artículos, variados o del mismo.` : `Elige ${missing} más y todo te sale al por mayor.`} {later}</>}
@@ -332,7 +365,7 @@ export default function CustomerCatalog() {
           </div>
           <h2>{opened.name}</h2>
           {tag(opened)}
-          {!charged && !waiting && !retailOnly && missing > 0 && <p className="cat-about">{wholesale ? "" : "Precio al detalle. "}{units === 0 ? `Elige ${wholesaleMinimum} artículos, variados o del mismo,` : `Elige ${missing} más`} y todo te sale al por mayor.</p>}
+          {!wholesale && !waiting && !retailOnly && missing > 0 && <p className="cat-about">Precio al detalle. {units === 0 ? `Elige ${wholesaleMinimum} artículos, variados o del mismo,` : `Elige ${missing} más`} y todo te sale al por mayor.</p>}
           {opened.photos.length > 1 && <SaveButton key={opened.id} name={opened.name} photos={opened.photos}>Guardar las {opened.photos.length} fotos</SaveButton>}
           {opened.photos[0] && <StatusButton key={`estado-${opened.id}`} name={opened.name} photos={opened.photos}>{opened.photos.length > 1 ? `Publicar las ${opened.photos.length} fotos en mi estado` : "Publicar en mi estado"}</StatusButton>}
           {opened.description && <p className="cat-about">{opened.description}</p>}
@@ -358,22 +391,22 @@ export default function CustomerCatalog() {
               {lines.map(({ item, option, quantity }) => (
                 <li key={option.id}>
                   {option.photo ? <Image src={option.photo} alt="" width={64} height={64} /> : <span />}
-                  <span><strong>{item.name}</strong><small>{[option.name, price(toPay(item) * quantity)].filter(Boolean).join(" · ")}</small></span>
+                  <span><strong>{item.name}</strong><small>{[option.name, price(each(item) * quantity)].filter(Boolean).join(" · ")}</small></span>
                   <Stepper name={item.name} quantity={quantity} max={maxOf(item, option)} onChange={(next) => setQuantity(option.id, next)} />
                 </li>
               ))}
             </ul>
-            <p className="cat-total"><span>Total al {charged ? "por mayor" : "detalle"}</span><strong>{price(total)}</strong></p>
-            {!charged && !retailOnly && missing > 0 && <p className="cat-about">Con {wholesaleMinimum} artículos, variados o del mismo, todo te sale al por mayor. Te {missing === 1 ? "falta" : "faltan"} {missing}. {later}</p>}
-            {!charged && !retailOnly && missing <= 0 && !pricing && <p className="cat-about">Llevas {units} artículos: te toca al por mayor. Winky te confirma el total por WhatsApp.</p>}
-            <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(toPay(item) * quantity) })), price(total), charged !== null)} onSend={() => { sendingRef.current = Date.now(); }} />
+            <p className="cat-total"><span>Total al {wholesale ? "por mayor" : "detalle"}</span><strong>{price(total)}</strong></p>
+            {!wholesale && !retailOnly && missing > 0 && <p className="cat-about">Con {wholesaleMinimum} artículos, variados o del mismo, todo te sale al por mayor. Te {missing === 1 ? "falta" : "faltan"} {missing}. {later}</p>}
+            {!wholesale && !retailOnly && missing <= 0 && !pricing && <p className="cat-about">Llevas {units} artículos: te toca al por mayor. Winky te confirma el total por WhatsApp.</p>}
+            <SendOrder text={catalogOrderText(lines.map(({ item, option, quantity }) => ({ name: item.name, option: option.name, quantity, amount: price(each(item) * quantity) })), price(total), wholesale !== null)} onSend={() => { sendingRef.current = Date.now(); }} />
             <p className="cat-about">Se abre WhatsApp con tu pedido escrito: solo toca enviar. Winky, nuestra asistente, te contesta por ahí para apartártelo.</p>
             <button className="cat-clear" type="button" onClick={() => { save({}); close(); }}>Vaciar la lista</button>
           </>}
         </Sheet>
       )}
 
-      {units > 0 && !open && <button className="cat-bar" type="button" onClick={() => show("lista")}><span><strong>{units} {units === 1 ? "artículo" : "artículos"}</strong>{price(total)} {charged ? "al por mayor" : "al detalle"}</span><b>Enviar mi pedido</b></button>}
+      {units > 0 && !open && <button className="cat-bar" type="button" onClick={() => show("lista")}><span><strong>{units} {units === 1 ? "artículo" : "artículos"}</strong>{price(total)} {wholesale ? "al por mayor" : "al detalle"}</span><b>Enviar mi pedido</b></button>}
     </main>
   );
 }

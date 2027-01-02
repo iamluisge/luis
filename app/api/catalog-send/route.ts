@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { catalogLink, catalogMessage, catalogPath, catalogViewOf } from "@/lib/customer-catalog";
+import { catalogLink, catalogMessage, catalogPath } from "@/lib/customer-catalog";
 import { publicSite } from "@/lib/deliveries";
 import { getAccessToken, getSupabaseClient, isSelling } from "@/lib/supabase-server";
 import { sendFailures, sendWhatsApp } from "@/lib/whaticket";
@@ -30,9 +30,9 @@ export async function POST(request: Request) {
   const { data: customer, error } = await client.from("customers").select("first_name, price_type").eq("phone", phone).limit(1).maybeSingle();
   if (error) console.error("No se pudo buscar el nombre del cliente; el catálogo sale sin él.", error);
   const name = customer?.first_name ?? "";
-  const view = catalogViewOf(Boolean(customer), customer?.price_type ?? null);
-  const link = catalogLink(publicSite(), view);
-  const failure = await sendWhatsApp([{ phone, name: name || phone, body: catalogMessage(name, link, view), variables: [name || "cliente", link] }], { campaign: "Catálogo", template: "catalog", urgent: true, needsCredits: true });
+  const wholesale = customer?.price_type === "wholesale";
+  const link = catalogLink(publicSite(), wholesale);
+  const failure = await sendWhatsApp([{ phone, name: name || phone, body: catalogMessage(name, link, wholesale), variables: [name || "cliente", link] }], { campaign: "Catálogo", template: "catalog", urgent: true, needsCredits: true });
   if (failure) return fail(sendFailures[failure].message, sendFailures[failure].status);
   return NextResponse.json({ name });
 }

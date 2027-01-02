@@ -1,7 +1,7 @@
 import { compressPhoto } from "@/lib/photo";
 
 /** El iPhone solo guarda en Fotos desde su menú de compartir; en los demás basta con descargar, y la galería la enseña sola. */
-const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+export const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 
 const ready = new Map<string, Promise<Blob>>();
 
@@ -19,6 +19,11 @@ function photoFile(url: string) {
   loading.catch(() => ready.delete(url));
   return loading;
 }
+
+/** Las va bajando, para que al tocar el botón ya estén. */
+export const preparePhotos = (urls: string[]) => { for (const url of urls) photoFile(url).catch(() => { /* Se intenta otra vez al compartirla. */ }); };
+/** Este navegador puede mandar fotos a otra aplicación. */
+export const canShareFiles = () => navigator.canShare?.({ files: [new File(["x"], "foto.jpg", { type: "image/jpeg" })] }) ?? false;
 
 async function photoFiles(name: string, urls: string[]) {
   const clean = name.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim() || "Winkel";
@@ -40,7 +45,7 @@ async function shareFiles(files: File[]): Promise<"saved" | "again" | "cancelled
 /** Cuántas fotos acepta Chrome en Android cada vez que se comparte. */
 export const photosPerShare = 10;
 
-/** Para subirlas al estado de WhatsApp. WhatsApp no deja que una página abra el estado directamente: se llega por el menú de compartir. "downloaded": este navegador no comparte fotos, y quedaron guardadas. */
+/** Para subirlas al estado de WhatsApp. WhatsApp solo deja abrir el estado directamente a las aplicaciones instaladas, y de una en una: desde una página se llega por el menú de compartir. "downloaded": este navegador no comparte fotos, y quedaron guardadas. */
 export async function publishPhotos(name: string, urls: string[]): Promise<"saved" | "again" | "cancelled" | "downloaded"> {
   const files = await photoFiles(name, urls);
   if (navigator.canShare?.({ files })) return shareFiles(files);
